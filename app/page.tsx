@@ -1057,6 +1057,7 @@ function calcDay(
     reason = "Nochebuena · jornada normal abonada";
   }
   if (d.special === "MODIFICACION") {
+    const scheduledMinutes = workedMinutes;
     if (
       d.modificationPlacement === "PERSONALIZADO" &&
       d.customStart &&
@@ -1065,7 +1066,6 @@ function calcDay(
       start = d.customStart;
       end = d.customEnd;
       const customMinutes = elapsedMinutes(start, end);
-      value += (customMinutes - workedMinutes) / 60;
       workedMinutes = customMinutes;
     } else {
       const delta = d.modificationPlacement === "AMBOS"
@@ -1078,7 +1078,16 @@ function calcDay(
       } else if ((d.modificationPlacement || "FINAL") === "INICIO")
         start = clockLabel(clockMinutes(start) - delta);
       else end = clockLabel(clockMinutes(end) + delta);
-      value += delta / 60;
+    }
+    if (workedMinutes !== scheduledMinutes) {
+      if (!autumn && !isFullTime(profile) && !isSummer(profile)) {
+        // The schedule table shows a balance calculated with rounded shift hours.
+        // Recover its reference and use the exact adjusted duration.
+        const referenceHours = decimalHoursFromMinutes(scheduledMinutes) - value;
+        value = workedMinutes / 60 - referenceHours;
+      } else {
+        value += (workedMinutes - scheduledMinutes) / 60;
+      }
     }
     reason = "Modificación de jornada";
   }
