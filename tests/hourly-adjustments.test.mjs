@@ -24,6 +24,27 @@ test('recover or enjoy one hour, either endpoint, either year: only the differen
     assert.equal(c.modificationError(d,[d],2026,7,profile),'');
   }
 });
+test('four extra minutes use exact durations and the reference for each T8 profile', () => {
+  for (const [contract, basis] of [['85.81', 6.71], ['85', 6.65], ['78.91', 6.17], ['78.14', 6.11], ['75', 5.87]]) {
+    for (const date of [16, 17, 20, 21]) {
+      const selectedProfile = { ...profile, contract, subturn: 'T8.4' };
+      const base = day(date);
+      const calculate = d => c.calcDay(d, [d], 2026, 11, selectedProfile);
+      const scheduled = calculate(base);
+      const modification = { ...base, special: 'MODIFICACION', modificationAccount: 'ACTUAL', extraHours: 4 / 60 };
+      const expected = Number(((scheduled.workedMinutes + 4) / 60 - basis).toFixed(2));
+      for (const placement of ['INICIO', 'FINAL', 'AMBOS']) {
+        const result = calculate({ ...modification, modificationPlacement: placement, startExtraMinutes: 2, endExtraMinutes: 2 });
+        assert.equal(result.workedMinutes, scheduled.workedMinutes + 4);
+        assert.equal(result.value, expected);
+      }
+      if (contract === '85.81' && date <= 17) assert.equal(expected, -0.58);
+      assert.equal(calculate({ ...modification, modificationAccount: 'ANTERIOR' }).value, scheduled.value);
+      assert.equal(calculate({ ...modification, extraHours: 0 }).value, scheduled.value);
+    }
+  }
+});
+
 test('both endpoints, midnight, custom hours, and no double full-day credit', () => {
   const d = day(23, { status: 'COMPUTO_ANTERIOR', special:'MODIFICACION', modificationAccount:'ANTERIOR', modificationPlacement:'AMBOS', startExtraMinutes:30, endExtraMinutes:30 });
   const result = calc(d);
