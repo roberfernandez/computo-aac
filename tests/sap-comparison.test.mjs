@@ -44,7 +44,7 @@ test("validates full year before replacing a stored export",()=>{
   const alternate=fixture();alternate.valoraciones["202610"]=alternate.valoraciones["2026-10"];delete alternate.valoraciones["2026-10"];
   assert.ok(Array.isArray(validateSapExport(alternate).valoraciones["2026-10"]));
 });
-test("compares closed month totals without presuming SAP is correct",()=>{
+test("compares dated values without presuming SAP is correct",()=>{
   const report=compareSapToComputo(validateSapExport(fixture()),facts());
   assert.equal(report.ready,true);
   const a=report.rows.find(x=>x.period==="2026-10"&&x.concept==="Prima Hora Nona");
@@ -75,21 +75,57 @@ test("detects retroactive official changes without overwriting previous evidence
 });
 
 test('night units assigned to the next civil date are temporal, not an invented unpaid claim',()=>{
- const doc=fixture(),f=facts();doc.valoraciones['2026-10']=[{Date:'/Date('+Date.UTC(2026,9,20)+')/',LongText:'Nocturnidad Variable',Number:'1.00'}];f.months[10].days[18].metrics.nightPayableHours.value=1;const r=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==='2026-10'&&r.concept==='Nocturnidad variable');assert.equal(r.status,'temporal');assert.equal(r.sap,1);assert.equal(r.computed,1);assert.equal(r.difference,0);
+ const doc=fixture(),f=facts();doc.valoraciones['2026-10']=[{Date:'2026-10-19',LongText:'Nocturnidad Variable',Number:'0'},{Date:'2026-10-20',LongText:'Nocturnidad Variable',Number:'1.00'}];f.months[10].days[18].metrics.nightPayableHours.value=1;const r=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==='2026-10'&&r.concept==='Nocturnidad variable');assert.equal(r.status,'temporal');assert.equal(r.sap,1);assert.equal(r.computed,1);assert.equal(r.difference,0);
 });
 test('worked-holiday E uses actual entitlement conditions instead of raw Sunday metric',()=>{
  const doc=fixture(),f=facts(),m=f.months[10];m.period='2026-10';m.profile={percent:85.81};for(const d of m.days){d.schedule='—';d.activity={version:1,status:'FEST',working:false,ordinary:false,weeklyRest:true,scheduleResolved:true,vacation:false};d.metrics.plusFestiuDays.value=1;}
  const d=m.days[10];d.schedule='18:00–19:00';d.activity={...d.activity,status:'AGCG',working:true,ordinary:true,weeklyRest:false};doc.valoraciones['2026-10'].push({Date:'/Date('+Date.UTC(2026,9,11)+')/',LongText:'P.Festivo Trabajado E',Number:'1'});let row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==='2026-10'&&r.concept==='P.Festivo Trabajado E');assert.equal(row.computed,0);assert.equal(row.status,'diff');d.schedule='18:00–20:00';row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==='2026-10'&&r.concept==='P.Festivo Trabajado E');assert.equal(row.computed,1);assert.equal(row.status,'match');
 });
 
-test("a closed month with no confirmed official E and zero SAP E is a match, not pending",()=>{
+test("an absent official E stays pending and an explicit SAP zero can match",()=>{
  const doc=fixture(),f=facts(),m=f.months[10];
  // Un altre mes té la modalitat E: el comparador coneix el concepte.
  doc.valoraciones["2026-09"].push({Date:"/Date("+Date.UTC(2026,8,11)+")/",LongText:"P.Festivo Oficial E",Number:"1"});
  m.period="2026-10";m.profile={percent:85.81};
  for(const d of m.days)d.activity={...d.activity,working:true,scheduleResolved:true,officialHolidayMode:null};
- const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==="2026-10"&&r.id==="official-holiday-e");
+ const compare=()=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==="2026-10"&&r.id==="official-holiday-e");
+ assert.equal(compare().status,"pending");
+ assert.equal(compare().sap,null);
+ doc.valoraciones["2026-10"].push({Date:"2026-10-12",LongText:"P.Festivo Oficial E",Number:"0"});
+ const row=compare();
  assert.equal(row.status,"match");assert.equal(row.sap,0);assert.equal(row.computed,0);
+});
+
+test("partial November and missing December keep forecasted Hora Nona outside discrepancies",()=>{
+ const doc=fixture(),f=facts();
+ doc.extraido="2026-12-01T10:00:00Z";
+ f.months={
+   11:{days:[7,20,21,27].map((day,i)=>({date:`2026-11-${String(day).padStart(2,"0")}`,metrics:{horaNonaHours:{state:"known",value:[.75,.25,.5,.25][i]}}}))},
+   12:{days:[{date:"2026-12-04",metrics:{horaNonaHours:{state:"known",value:.25}}}]},
+ };
+ doc.valoraciones["2026-11"]=[
+   {Date:"2026-11-07",LongText:"Prima Hora Nona",Number:"0.75"},
+   {Date:"2026-11-18",LongText:"Plus Convenio",Number:"1"},
+ ];
+ const find=month=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period===`2026-${month}`&&r.id==="horaNonaHours");
+ assert.deepEqual([find(11).status,find(11).sap,find(11).computed,find(11).pendingDays],["pending",.75,.75,3]);
+ assert.deepEqual([find(12).status,find(12).sap,find(12).computed,find(12).pendingDays],["pending",null,null,1]);
+ doc.valoraciones["2026-11"].push({Date:"2026-11-20",LongText:"Prima Hora Nona",Number:"0"});
+ assert.equal(find(11).status,"diff");
+ assert.equal(find(11).pendingDays,2);
+ assert.deepEqual(find(11).days,[{date:"2026-11-20",sap:0,computed:.25,difference:.25}]);
+});
+
+test("ordinary hours compare only the daytime or nighttime component supplied by SAP",()=>{
+ const doc=fixture(),f=facts(),d=f.months[10].days[0];
+ d.metrics.ordinaryHours.value=6;
+ doc.valoraciones["2026-10"]=[{Date:d.date,LongText:"Horas Ordinarias Diurnas",Number:"3"}];
+ const compare=()=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==="2026-10"&&r.id==="ordinaryHours");
+ assert.equal(compare().computed,null);
+ d.metrics.ordinarySapDayHours={state:"known",value:3};
+ assert.deepEqual([compare().status,compare().sap,compare().computed,compare().pendingDays],["pending",3,3,1]);
+ doc.valoraciones["2026-10"].push({Date:d.date,LongText:"Horas Ordinarias Nocturna",Number:"3"});
+ assert.deepEqual([compare().status,compare().sap,compare().computed],["match",6,6]);
 });
 test("official E in SAP but no confirmed Còmput E is a difference requiring review",()=>{
  const doc=fixture(),f=facts(),m=f.months[10];

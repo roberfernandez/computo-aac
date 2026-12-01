@@ -16,5 +16,5 @@ test('SAP ordinary basis distinguishes prior-year recovery and already paid exte
  const base={day:7,baseStatus:'AGCG',status:'AGCG',special:'MODIFICACION',modificationPlacement:'FINAL',extraHours:1};
  const paid={...base,paidExtensionMinutes:60};const a=api.calcDay(base,[base],2026,7,api.DEFAULT_PROFILE),b=api.calcDay(paid,[paid],2026,7,api.DEFAULT_PROFILE);
  for(const k of ['workedMinutes','value','creditedMinutes','nightHours','ordinaryHours','horaNona'])assert.equal(a[k],b[k],k);
- assert.equal(api.sapOrdinaryHoursFor(paid,b),6.06);const prior={...base,day:9,status:'COMPUTO_ANTERIOR',special:'NINGUNA',extraHours:0};const c=api.calcDay(prior,[prior],2026,3,api.DEFAULT_PROFILE);assert.equal(api.sapOrdinaryHoursFor(prior,c),0);assert.ok(c.ordinaryHours>6);
+ assert.equal(api.sapOrdinaryHoursFor(paid,b).sapHours,6.06);const prior={...base,day:9,status:'COMPUTO_ANTERIOR',special:'NINGUNA',extraHours:0};const c=api.calcDay(prior,[prior],2026,3,api.DEFAULT_PROFILE);assert.equal(api.sapOrdinaryHoursFor(prior,c).sapHours,0);assert.ok(c.ordinaryHours>6);
 });

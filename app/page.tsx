@@ -879,7 +879,7 @@ function nightForDay(d: DayData, profile: UserProfile, code: string | null | und
 
 // Ordinary work and SAP segment rounding are separate from credited service time.
 function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
-  if(!/^\d{2}:\d{2}$/.test(start)||!Number.isFinite(minutes)||minutes<0||minutes>2880)return {minutes:NaN,sapHours:NaN};
+  if(!/^\d{2}:\d{2}$/.test(start)||!Number.isFinite(minutes)||minutes<0||minutes>2880)return {minutes:NaN,sapHours:NaN,dayHours:NaN,nightHours:NaN};
   const begin=clockMinutes(start),end=begin+minutes;
   let absentStart=Infinity,absentEnd=Infinity;
   if(d.status==="REVISION_MEDICA"&&d.medicalStart&&d.medicalEnd){
@@ -893,15 +893,15 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
     const clock=((t%1440)+1440)%1440;
     if(clock>=360&&clock<1320)day++;else night++;
   }
-  return {minutes:day+night,sapHours:Math.round((Math.round(day/60*100)/100+Math.round(night/60*100)/100)*100)/100};
+  const dayHours=Math.round(day/60*100)/100,nightHours=Math.round(night/60*100)/100;
+  return {minutes:day+night,sapHours:Number((dayHours+nightHours).toFixed(2)),dayHours,nightHours};
 }
 
 function sapOrdinaryHoursFor(d: DayData,c: DayCalculation){
-  if(d.status==="COMPUTO_ANTERIOR")return 0;
-  if(c.ordinaryHours===0)return 0;
+  if(d.status==="COMPUTO_ANTERIOR"||c.ordinaryHours===0)return {sapHours:0,dayHours:0,nightHours:0};
   const duration=Number(c.hours.split(":")[0])*60+Number(c.hours.split(":")[1]),paid=d.paidExtensionMinutes||0;
-  if(!Number.isInteger(paid)||paid<0||paid>duration)return NaN;
-  return ordinaryBreakdown(d,c.shift.split("–")[0],duration-paid).sapHours;
+  if(!Number.isInteger(paid)||paid<0||paid>duration)return {sapHours:NaN,dayHours:NaN,nightHours:NaN};
+  return ordinaryBreakdown(d,c.shift.split("–")[0],duration-paid);
 }
 
 function calcDay(
@@ -1250,6 +1250,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
     const days = stored.days.map(d => {
       const c = calcDay(d, stored.days, year, month, profile), uncertain = needsReview(d.status);
       const schedulePending = uncertain || c.scheduleReview;
+      const sapOrdinary = sapOrdinaryHoursFor(d,c);
       return { date: `${period}-${String(d.day).padStart(2, "0")}`, schedule: c.shift,
         activity: {
           version: 1,
@@ -1271,7 +1272,9 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
         },
         metrics: {
           ordinaryHours: metric(schedulePending ? NaN : c.ordinaryHours, "h"),
-          ordinarySapHours: metric(schedulePending ? NaN : c.ordinaryHours === 0 ? 0 : sapOrdinaryHoursFor(d,c),"h"),
+          ordinarySapHours: metric(schedulePending ? NaN : sapOrdinary.sapHours,"h"),
+          ordinarySapDayHours: metric(schedulePending ? NaN : sapOrdinary.dayHours,"h"),
+          ordinarySapNightHours: metric(schedulePending ? NaN : sapOrdinary.nightHours,"h"),
           nightPayableMinutes: metric(schedulePending || c.nightReason ? NaN : c.nightPayableMinutes, "min"),
           nightPayableHours: metric(schedulePending || c.nightReason ? NaN : c.nightHours, "h"),
           horaNonaHours: metric(schedulePending ? NaN : c.horaNona, "h"),
