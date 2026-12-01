@@ -10,7 +10,7 @@ import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string};
 type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>};
 type StoredDoc = {key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[]};
-type Difference = {period:string;id:string;concept:string;unit:string;sap:number;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number}[];note:string;status:string;reason:string};
+type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number}[];note:string;status:string;reason:string;pendingDates:string[]};
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
@@ -269,11 +269,8 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
   if(auth!=="owner")return null;
   const comparison=saved?compareSapToComputo(saved.doc,facts??localFacts(year)):null;
   const differences:Difference[]=comparison?.ready?comparison.rows.filter((r:Difference)=>r.status==="diff"||r.status==="temporal"):[];
-  // Un període obert/futur no és una discrepància ni una comprovació
-  // que l'usuari hagi de resoldre: només presentem manca de dades ja tancades.
-  const extractedMonth=saved?.doc.extraido?.slice(0,7)||"";
   const pending:Difference[]=comparison?.ready?comparison.rows.filter(
-    (r:Difference)=>r.status==="pending"&&r.period<extractedMonth
+    (r:Difference)=>r.pendingDates.length>0
   ):[];
   const accepted=differences.filter(r=>isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
   const toReview=differences.filter(r=>!isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
@@ -535,14 +532,14 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
             </div>
           </details>}
           {pending.length>0&&<details className="rounded border border-white/15 p-3 text-xs">
-            <summary className="cursor-pointer">{pending.length} comprovacions que encara no es poden completar</summary>
+            <summary className="cursor-pointer">Pendents de contrastar ({pending.length})</summary>
             <ul className="mt-2 space-y-1">
               {pendingGroups.map(([reason,count])=><li key={reason} className="flex justify-between gap-3"><span>{reason}</span><b>{count}</b></li>)}
             </ul>
             <details className="mt-3 border-t border-white/10 pt-2">
               <summary>Veure els mesos i motius</summary>
               <ul className="mt-2 space-y-2">
-                {pending.map(r=><li key={r.period+":"+r.id}><b>{r.period} · {r.concept}</b>: {r.reason}</li>)}
+                {pending.map(r=><li key={r.period+":"+r.id}><b>{r.period} · {r.concept}</b>: {r.reason} Dies {r.pendingDates.map(date=>date.slice(-2)).join(", ")}.</li>)}
               </ul>
             </details>
           </details>}
