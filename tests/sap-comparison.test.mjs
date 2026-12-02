@@ -127,6 +127,30 @@ test("ordinary hours compare only the daytime or nighttime component supplied by
  doc.valoraciones["2026-10"].push({Date:d.date,LongText:"Horas Ordinarias Nocturna",Number:"3"});
  assert.deepEqual([compare().status,compare().sap,compare().computed],["match",6,6]);
 });
+
+test("a late finish matches scheduled ordinary hours only when SAP confirms the supplied components",()=>{
+ const doc=fixture(),f=facts(),d=f.months[10].days[0];
+ const known=value=>({state:"known",value});
+ Object.assign(d.metrics,{
+   ordinarySapHours:known(6.13),ordinarySapDayHours:known(3.23),ordinarySapNightHours:known(2.90),
+   scheduledOrdinarySapDayHours:known(3.23),scheduledOrdinarySapNightHours:known(2.83),
+   nightPayableHours:known(2.90),
+ });
+ const day={Date:d.date,LongText:"Horas Ordinarias Diurnas",Number:"3.23"};
+ const night={Date:d.date,LongText:"Horas Ordinarias Nocturna",Number:"2.83"};
+ const premium={Date:d.date,LongText:"Nocturnidad Variable",Number:"2.90"};
+ doc.valoraciones["2026-10"]=[day,night,premium];
+ const compare=id=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==="2026-10"&&r.id===id);
+ assert.deepEqual([compare("ordinaryHours").status,compare("ordinaryHours").computed],["match",6.06]);
+ assert.equal(compare("nightPayableHours").computed,2.90);
+ night.Number="2.90";
+ assert.deepEqual([compare("ordinaryHours").status,compare("ordinaryHours").computed],["match",6.13]);
+ day.Number="3.21";night.Number="2.85"; // Same scheduled total, different components.
+ assert.equal(compare("ordinaryHours").status,"diff");
+ day.Number="3.23";night.Number="2.83";
+ delete d.metrics.scheduledOrdinarySapNightHours;
+ assert.equal(compare("ordinaryHours").status,"diff");
+});
 test("official E in SAP but no confirmed Còmput E is a difference requiring review",()=>{
  const doc=fixture(),f=facts(),m=f.months[10];
  m.period="2026-10";m.profile={percent:85.81};

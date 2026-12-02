@@ -18,3 +18,15 @@ test('SAP ordinary basis distinguishes prior-year recovery and already paid exte
  for(const k of ['workedMinutes','value','creditedMinutes','nightHours','ordinaryHours','horaNona'])assert.equal(a[k],b[k],k);
  assert.equal(api.sapOrdinaryHoursFor(paid,b).sapHours,6.06);const prior={...base,day:9,status:'COMPUTO_ANTERIOR',special:'NINGUNA',extraHours:0};const c=api.calcDay(prior,[prior],2026,3,api.DEFAULT_PROFILE);assert.equal(api.sapOrdinaryHoursFor(prior,c).sapHours,0);assert.ok(c.ordinaryHours>6);
 });
+
+test('a late finish exports scheduled hours as an alternative while retaining actual hours and premium',()=>{
+ const d={day:16,baseStatus:'AGCG',status:'AGCG',special:'MODIFICACION',modificationPlacement:'FINAL',extraHours:4/60};
+ const metrics=day=>api.payrollFactsFor({11:{days:[day]}},2026,api.DEFAULT_PROFILE).months[11].days[0].metrics;
+ const actual=metrics(d);
+ assert.equal(actual.ordinarySapHours.value,6.13);
+ assert.equal(actual.nightPayableHours.value,2.90);
+ assert.equal(actual.scheduledOrdinarySapDayHours.value,3.23);
+ assert.equal(actual.scheduledOrdinarySapNightHours.value,2.83);
+ assert.equal(metrics({...d,modificationPlacement:'INICIO'}).scheduledOrdinarySapDayHours,undefined);
+ assert.equal(metrics({...d,extraHours:-4/60}).scheduledOrdinarySapDayHours,undefined);
+});
