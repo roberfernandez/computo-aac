@@ -449,8 +449,8 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
       {saved&&<>
         <div className="rounded-lg border border-white/10 bg-[#0b2029] p-3 text-xs">
           <p>Última extracció: <b>{dayFmt(saved.doc.extraido)}</b></p>
-          <p className="mt-1">Còpia activa: {year} · {Object.keys(saved.doc.valoraciones).length} mesos · {Object.values(saved.doc.valoraciones).reduce((sum,rows)=>sum+rows.length,0)} registres · {saved.history.length} importacions registrades (màxim 12).</p>
-          <p className="mt-1 text-white/60">Les importacions noves vàlides substitueixen la còpia activa. Una extracció incompleta o anterior no la pot substituir.</p>
+          <p className="mt-1">Còpia activa: {year} · {Object.values(saved.doc.valoraciones).reduce((sum,rows)=>sum+rows.length,0)} registres SAP.</p>
+          <p className="mt-1 text-white/60">Cada importació vàlida més recent actualitza la còpia activa del mateix any. Pots tornar a importar dades quan vulguis.</p>
         </div>
         {!comparison?.ready?<p className="text-sm text-amber-200">{comparison?.reason||"No hi ha dades de Còmput per comparar."}</p>:<>
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">

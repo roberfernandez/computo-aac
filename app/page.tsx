@@ -5295,6 +5295,7 @@ export default function Home() {
   const [periods, setPeriods] = useState<PeriodRecord[]>([]),
     [priorEntitlement, setPriorEntitlement] = useState(0),
     [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
+  const periodFormRef = useRef<HTMLDetailsElement>(null);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileDraft, setProfileDraft] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileOpen, setProfileOpen] = useState(true),
@@ -6115,11 +6116,13 @@ export default function Home() {
     setPeriodStart("");
     setPeriodEnd("");
     setEditingPeriodId(null);
+    if (periodFormRef.current) periodFormRef.current.open = false;
     setMessage(
       `${statusLabel[periodKind]} registrado en ${applied} días laborables. Los DCOM y FEST originales se conservan.`,
     );
   }
   function editPeriod(record: PeriodRecord) {
+    if (periodFormRef.current) periodFormRef.current.open = true;
     setEditingPeriodId(record.id);
     setPeriodKind(record.kind);
     setPeriodYear(
@@ -6694,18 +6697,14 @@ export default function Home() {
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
           <SapReviewPanel year={year} facts={payrollFactsFor(plan,year,profile)} />
           <section className="panel p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <CalendarRange className="text-[#71d7cc]" size={19} />
-              <div>
-                <h2 className="font-semibold">
+            <details ref={periodFormRef}>
+              <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[#71d7cc]">
+                <span className="inline-flex items-center gap-2 align-middle">
+                  <CalendarRange size={19} aria-hidden="true" />
                   {editingPeriodId ? "Editar periodo" : "Añadir periodo"}
-                </h2>
-                <p className="text-xs text-white/40">
-                  Vacaciones o mini · año actual o anterior
-                </p>
-              </div>
-            </div>
-            <div className="space-y-3">
+                </span>
+              </summary>
+            <div className="space-y-3 pt-2">
               <div>
                 <Label>Tipo</Label>
                 <Select
@@ -6793,6 +6792,7 @@ export default function Home() {
                 del periodo.
               </p>
             </div>
+            </details>
             {periods.length > 0 && (
               <div className="mt-5 border-t border-white/8 pt-4">
                 <p className="eyebrow mb-2">Periodos añadidos</p>
