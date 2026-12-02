@@ -1251,6 +1251,12 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const c = calcDay(d, stored.days, year, month, profile), uncertain = needsReview(d.status);
       const schedulePending = uncertain || c.scheduleReview;
       const sapOrdinary = sapOrdinaryHoursFor(d,c);
+      const lateFinish = !schedulePending && ["AGCG","VISPERA_FESTIVO"].includes(d.status) &&
+        d.special === "MODIFICACION" && (d.modificationPlacement || "FINAL") === "FINAL" &&
+        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes;
+      const scheduledOrdinary = lateFinish
+        ? sapOrdinaryHoursFor(d,calcDay({...d,special:"NINGUNA"},stored.days,year,month,profile))
+        : null;
       return { date: `${period}-${String(d.day).padStart(2, "0")}`, schedule: c.shift,
         activity: {
           version: 1,
@@ -1275,6 +1281,10 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
           ordinarySapHours: metric(schedulePending ? NaN : sapOrdinary.sapHours,"h"),
           ordinarySapDayHours: metric(schedulePending ? NaN : sapOrdinary.dayHours,"h"),
           ordinarySapNightHours: metric(schedulePending ? NaN : sapOrdinary.nightHours,"h"),
+          ...(scheduledOrdinary ? {
+            scheduledOrdinarySapDayHours: metric(scheduledOrdinary.dayHours,"h"),
+            scheduledOrdinarySapNightHours: metric(scheduledOrdinary.nightHours,"h"),
+          } : {}),
           nightPayableMinutes: metric(schedulePending || c.nightReason ? NaN : c.nightPayableMinutes, "min"),
           nightPayableHours: metric(schedulePending || c.nightReason ? NaN : c.nightHours, "h"),
           horaNonaHours: metric(schedulePending ? NaN : c.horaNona, "h"),

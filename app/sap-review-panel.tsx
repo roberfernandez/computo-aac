@@ -484,6 +484,9 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
             Una diferència no implica necessàriament una reclamació. Pots marcar-la com a revisada sense alterar els càlculs;
             si les dades de SAP o de Còmput canvien, reapareixerà automàticament.
           </p>
+          <p className="text-xs text-white/70">
+            <strong>Sortides amb retard.</strong> Quan SAP manté les hores ordinàries del torn previst, Còmput les dona per conciliades amb aquest horari.
+          </p>
           {toReview.length>0&&<button type="button" className="w-full rounded border border-white/20 px-3 py-2 text-sm" onClick={()=>setExpanded(v=>!v)}>
             {expanded?"Amagar diferències":"Veure detall de les diferències"} ({toReview.length})
           </button>}
