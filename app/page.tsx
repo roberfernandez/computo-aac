@@ -1232,7 +1232,7 @@ function plusFestiuCount(days: DayData[], year: number, month: number) {
   ).length;
 }
 function plusConvenioCount(days: DayData[]) {
-  return days.filter((d) => d.status !== "FEST" && !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY")).length;
+  return days.filter((d) => d.status !== "FEST" && d.status !== "HUELGA_LEGAL" && !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY")).length;
 }
 function specialRetributiveDaysCount(days: DayData[], year: number, month: number) {
   return days.filter(
