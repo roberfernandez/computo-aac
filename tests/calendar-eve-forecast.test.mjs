@@ -49,6 +49,24 @@ test('the first Sunday of April cannot mark the last Saturday of March as a cloc
   assert.equal(mod.calendarClockChange(2029,3,24),true);
 });
 
+test('calendar views mark only the Saturday service, preserving Sunday calculation metadata',()=>{
+  for(const [year,month,saturday] of [[2024,3,30],[2024,10,26],[2025,3,29],[2025,10,25],[2026,3,28],[2026,10,24],[2027,3,27],[2027,10,30]]){
+    assert.equal(mod.calendarServiceClockChange(year,month,saturday),true);
+    assert.equal(mod.calendarServiceClockChange(year,month,saturday+1),false);
+  }
+  assert.equal(mod.calendarClockChange(2027,3,28),true);
+  assert.equal(mod.calendarClockChange(2027,10,31),true);
+  assert.equal(mod.calendarCategory(2027,3,28).code,'FESTIU_ESPECIAL');
+  assert.equal(calculate(3,28).workedMinutes,484);
+  assert.equal(calculate(3,28).value,1.36);
+  assert.equal(mod.calendarServiceClockChange(2029,3,31),false);
+  assert.equal(mod.calendarServiceLabel('DIUMENGE CANVI HORA'),'DIUMENGE');
+  assert.equal(mod.calendarServiceLabel('DISSABTE_CANVI_HORA'),'DISSABTE');
+  assert.equal(mod.calendarServiceLabel('T4 · DIUMENGE CANVI HORA · còmput pendent'),'T4 · DIUMENGE · còmput pendent');
+  assert.equal(mod.calendarServiceLabel('FESTIU ESPECIAL'),'FESTIU ESPECIAL');
+  assert.equal(mod.calendarServiceLabel(undefined),undefined);
+});
+
 test('non-stop, Christmas Eve, ordinary Sundays, other holiday eves and unresolved weekend holidays retain their rules',()=>{
   const cases=[
     [6,23,'VIGILIA_NON_STOP'],[9,23,'VIGILIA_NON_STOP'],[12,31,'VIGILIA_NON_STOP'],

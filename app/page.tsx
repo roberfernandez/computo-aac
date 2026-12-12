@@ -5,7 +5,7 @@ import { computoText } from "@/lib/computo-language";
 import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORY_RULES, calendarCategory, calendarClockChange, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
+import { CATEGORY_RULES, calendarCategory, calendarClockChange, calendarServiceClockChange, calendarServiceLabel, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
 import {
   UploadCloud,
   CheckCircle2,
@@ -7543,9 +7543,9 @@ export default function Home() {
                 {(() => {
                   const category = calendarCategory(year, month, selected.day);
                   return <p className="mt-2 rounded-xl border border-[#eeb64b]/25 p-3 text-sm">
-                    {category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {category.code?.replaceAll("_", " ") || "No disponible · còmput pendent"}.
+                    {category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {calendarServiceLabel(category.code?.replaceAll("_", " ") || "No disponible · còmput pendent")}.
                     {category.source === "estimated" ? " S’actualitzarà quan es carregui el calendari oficial." : " Es consulta per data i no es modifica des del calendari personal."}
-                    {calendarClockChange(year, month, selected.day) && !category.code?.includes("CANVI_HORA") && " També és dia de canvi d’hora."}
+                    {calendarServiceClockChange(year, month, selected.day) && " Aquest servei de dissabte travessa el canvi d’hora."}
                   </p>;
                 })()}
               </div>
@@ -8140,10 +8140,10 @@ function MonthView({
                 <small>
                   {d.status !== d.baseStatus
                     ? `Original: ${d.baseStatus}`
-                    : computoText(c.reason)}
+                    : computoText(calendarServiceLabel(c.reason))}
                 </small>
                 <div className="day-marks">
-                  {calendarClockChange(year, month, d.day) && !calendarCategory(year, month, d.day).code?.includes("CANVI_HORA") && (
+                  {calendarServiceClockChange(year, month, d.day) && (
                     <i>CANVI HORA</i>
                   )}
                   {d.special !== "NINGUNA" ? (
@@ -8317,7 +8317,7 @@ function MonthView({
                   <TableCell>{d.baseStatus}</TableCell>
                   <TableCell>
                     <Badge variant="outline">{computoText(situationLabel(d))}</Badge>
-                    {calendarClockChange(year, month, d.day) && !calendarCategory(year, month, d.day).code?.includes("CANVI_HORA") && (
+                    {calendarServiceClockChange(year, month, d.day) && (
                       <small className="ml-2 text-[#eeb64b]">Canvi d’hora</small>
                     )}
                     {(calendarCategory(year, month, d.day).code === "VIGILIA_NON_STOP") && isWorking(d.status) && (
