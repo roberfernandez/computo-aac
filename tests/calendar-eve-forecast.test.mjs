@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+import {calendarContext,fixtures} from './helpers/calendar-context.mjs';
+
+const calendarSource=readFileSync(new URL('../lib/official-calendar.ts',import.meta.url),'utf8');
+const pageSource=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+class ForecastDate extends Date {
+  constructor(...args){super(...(args.length?args:['2026-12-12T12:00:00Z']));}
+  static now(){return Date.parse('2026-12-12T12:00:00Z');}
+}
+function calendar(rows=fixtures){
+  const c=vm.createContext({exports:{},Date:ForecastDate,AbortController,setTimeout,clearTimeout,URL,
+    fetch:async url=>({ok:true,json:async()=>rows.filter(r=>r.fecha.startsWith(new URL(url).searchParams.get('anio').slice(3)))})});
+  vm.runInContext(ts.transpileModule(calendarSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,c);
+  return c.exports;
+}
+const mod=calendar();
+await Promise.all([2024,2025,2026].map(y=>mod.officialCalendar.load(y)));
+const c=await calendarContext();Object.assign(c,mod,{Date:ForecastDate});
+const ast=ts.createSourceFile('page.tsx',pageSource.slice(0,pageSource.indexOf('export default function Home')),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+vm.runInContext(ts.transpileModule(ast.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
+const profiles=[...['85.81','85','78.91','78.14'].map(contract=>({turn:'T8',contract,fiestaLetter:'M'})),...['T8.1','T8.2','T8.3','T8.4','T8.5'].map(subturn=>({turn:'T8',contract:'75',subturn,fiestaLetter:'M'}))];
+const workday=day=>({day,status:'AGCG',baseStatus:'AGCG',special:'NINGUNA',extraHours:0,officialHoliday:false,note:''});
+const calculate=(m,d,p=profiles[0],change={})=>c.calcDay({...workday(d),...change},[workday(d)],2027,m,p);
+
+test('holiday eves win over the Sunday marker, while both clock-change days remain visible',()=>{
+  for(const [m,d] of [[3,28],[10,31]]){
+    assert.equal(mod.calendarCategory(2027,m,d).code,'FESTIU_ESPECIAL');
+    assert.equal(mod.calendarCategory(2027,m,d).source,'estimated');
+    assert.equal(mod.calendarClockChange(2027,m,d),true);
+    const result=calculate(m,d);
+    assert.equal(result.shift,'18:46–02:50');assert.equal(result.workedMinutes,484);assert.equal(result.value,1.36);
+    assert.equal(result.ordinaryHours,8.07);assert.equal(result.nightHours,8.07);
+  }
+  assert.equal(mod.calendarCategory(2027,3,27).code,'DISSABTE_CANVI_HORA');
+  assert.equal(mod.calendarCategory(2027,10,30).code,'DISSABTE_CANVI_HORA');
+  assert.equal(mod.calendarClockChange(2027,3,27),true);
+  assert.equal(mod.calendarClockChange(2027,10,30),true);
+});
+
+test('the first Sunday of April cannot mark the last Saturday of March as a clock change',()=>{
+  assert.equal(mod.calendarCategory(2029,3,31).code,'DISSABTE');
+  assert.equal(mod.calendarClockChange(2029,3,31),false);
+  assert.equal(mod.calendarCategory(2029,3,24).code,'DISSABTE_CANVI_HORA');
+  assert.equal(mod.calendarCategory(2029,3,25).code,'DIUMENGE_CANVI_HORA');
+  assert.equal(mod.calendarClockChange(2029,3,24),true);
+});
+
+test('non-stop, Christmas Eve, ordinary Sundays, other holiday eves and unresolved weekend holidays retain their rules',()=>{
+  const cases=[
+    [6,23,'VIGILIA_NON_STOP'],[9,23,'VIGILIA_NON_STOP'],[12,31,'VIGILIA_NON_STOP'],
+    [12,24,'DIVENDRES_NO_LECTIU_FINS_23H'],[3,14,'DIUMENGE'],[10,24,'DIUMENGE'],
+    [1,5,'DIVENDRES_VIG_FESTIU'],[5,16,'FESTIU_ESPECIAL'],[10,11,'DIVENDRES_VIG_FESTIU'],[12,5,'FESTIU_ESPECIAL'],
+    [1,1,'FESTIU'],[3,26,'FESTIU'],[5,1,'FESTIU'],[9,11,'FESTIU'],[9,24,'FESTIU'],[12,25,'FESTIU'],
+  ];
+  for(const [m,d,code] of cases)assert.equal(mod.calendarCategory(2027,m,d).code,code,`${m}/${d}`);
+  assert.equal(mod.calendarClockChange(2027,3,14),false);
+});
+
+test('all official 2024–2026 rows and a future official category take precedence over estimates',async()=>{
+  for(const row of fixtures){
+    const [y,m,d]=row.fecha.split('-').map(Number),result=mod.calendarCategory(y,m,d);
+    assert.equal(result.code,row.categoria_codigo,row.fecha);
+    assert.equal(result.source,row.categoria_codigo?'official':'unavailable',row.fecha);
+  }
+  const future=Array.from({length:365},(_,i)=>({fecha:new Date(Date.UTC(2027,0,i+1)).toISOString().slice(0,10),categoria_codigo:'FEINER'}));
+  const official=calendar(future);await official.officialCalendar.load(2027);
+  assert.equal(official.calendarCategory(2027,3,28).code,'FEINER');
+  assert.equal(official.calendarCategory(2027,3,28).source,'official');
+});
+
+test('all nine T8 profiles use their own eve schedule for the affected working dates of each letter',()=>{
+  for(const p of profiles) for(const [letter,m,d] of [['K',3,28],['M',3,28],['L',10,31],['N',10,31]]){
+    const plan=c.makeCycleYearPlan(2027,c.cyclePhaseForLetter(2027,letter),letter);
+    assert.equal(plan[m].days[d-1].status,'AGCG');
+    const actual=calculate(m,d,{...p,fiestaLetter:letter}),reference=c.shiftFor(p,'FRIDAY_EVE',4,2027,m);
+    assert.equal(actual.workedMinutes,reference.minutes,`${letter}/${p.contract}/${p.subturn}`);
+    assert.equal(actual.value,reference.value);
+    const normal=c.shiftFor(p,'NORMAL',6,2027,m);
+    assert.equal(actual.workedMinutes-normal.minutes,120);
+    assert.ok(Math.abs(actual.value-normal.value-2)<1e-10);
+  }
+});
+
+test('manual schedules and absences are preserved; the rounding adapter keeps its clock-change exclusion',()=>{
+  const manual=calculate(3,28,profiles[0],{special:'MODIFICACION',modificationPlacement:'PERSONALIZADO',customStart:'19:00',customEnd:'01:00'});
+  assert.equal(manual.shift,'19:00–01:00');assert.equal(manual.workedMinutes,360);
+  for(const status of ['DCOM','FEST','VACACIONES','HUELGA_LEGAL'])assert.equal(calculate(3,28,profiles[0],{status}).workedMinutes,0,status);
+  const plan={3:{days:[workday(28)],confirmed:false}},output=c.roundingFactsFor(plan,2027,profiles[0]);
+  assert.equal(output.days[0].balanceEligible,false);
+  assert.equal(output.days[0].workedMinutes,484);
+});
+
+test('KLMN base calendars, annual rest exceptions and fixed full-time schedules remain unchanged',()=>{
+  const fixture=JSON.parse(readFileSync(new URL('./fixtures/letter-calendar-2027.json',import.meta.url),'utf8'));
+  for(const letter of 'KLMN'){
+    const plan=c.makeCycleYearPlan(2027,c.cyclePhaseForLetter(2027,letter),letter);
+    for(let m=1;m<=12;m++)assert.deepEqual(Array.from(plan[m].days,d=>d.status),[...fixture.months[letter][m-1]].map(code=>fixture.legend[code]));
+  }
+  for(const turn of ['T1','T2','T4','T5']){
+    const p={...profiles[0],turn};
+    assert.equal(calculate(3,28,p).workedMinutes,c.shiftFor(p,'NORMAL',6,2027,3).minutes);
+  }
+});

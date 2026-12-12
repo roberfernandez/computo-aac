@@ -116,8 +116,20 @@ function estimatedHolidayKeys(year: number) {
 }
 
 function isLastSunday(year: number, month: number, day: number) {
+  const current = new Date(Date.UTC(year, month - 1, day));
   const next = new Date(Date.UTC(year, month - 1, day + 7));
-  return weekday(year, month, day) === 0 && next.getUTCMonth() !== month - 1;
+  return current.getUTCFullYear() === year && current.getUTCMonth() === month - 1 &&
+    current.getUTCDay() === 0 && next.getUTCMonth() !== month - 1;
+}
+
+// The clock-change marker is independent of the schedule category. A Sunday
+// may also be a holiday eve, which must keep its longer evening schedule.
+export function calendarClockChange(year: number, month: number, day: number) {
+  const category = calendarCategory(year, month, day);
+  if (category.code?.includes("CANVI_HORA")) return true;
+  if (category.source !== "estimated" || (month !== 3 && month !== 10)) return false;
+  return isLastSunday(year, month, day) ||
+    (weekday(year, month, day) === 6 && isLastSunday(year, month, day + 1));
 }
 
 function estimatedCategory(year: number, month: number, day: number): OfficialCategory {
@@ -130,6 +142,8 @@ function estimatedCategory(year: number, month: number, day: number): OfficialCa
     return "VIGILIA_NON_STOP";
   if (month === 12 && day === 24)
     return dow === 5 ? "DIVENDRES_NO_LECTIU_FINS_23H" : "FEINER_NO_LECTIU_FINS_23H";
+  if (dow === 0 && holidays.has(tomorrowKey))
+    return "FESTIU_ESPECIAL";
   if (dow === 0 && (month === 3 || month === 10) && isLastSunday(year, month, day))
     return "DIUMENGE_CANVI_HORA";
   if (dow === 6 && (month === 3 || month === 10) && isLastSunday(year, month, day + 1))
@@ -216,3 +230,4 @@ export function officialHolidayFor(year: number, month: number, day: number) {
   if (!holidays) return false;
   return holidays.has(key);
 }
+

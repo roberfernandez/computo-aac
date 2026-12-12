@@ -141,3 +141,43 @@ Sólo se añaden este informe y el script de auditoría a una rama de investigac
 `main` y la aplicación publicada conservan sus cálculos. La fuente original del
 PDF permanece en el adjunto del proyecto; su SHA-256 está en
 `docs/calendaris-lletres-anuals.md`.
+
+## Corrección autorizada — 12/12/2026
+
+Róber ha autorizado implantar los cambios después de leer el diagnóstico.
+El candidato da prioridad a la víspera festiva cuando coincide con el domingo
+de cambio de hora. Conserva una marca informativa independiente en el calendario,
+el detalle diario y la ficha del día. La exclusión de cambio de hora del análisis
+de arrodoniment se mantiene, aunque la categoría de jornada pase a ser de víspera.
+
+`isLastSunday` comprueba además que el domingo pertenece al mes solicitado;
+el 31/03/2029 deja de clasificarse como cambio de hora. Los calendarios operativos
+oficiales cargados conservan su prioridad sobre las estimaciones.
+
+Las seis fechas de viernes/sábado señaladas en la auditoría y los servicios
+Non Stop extraordinarios permanecen pendientes de su fuente operativa. No se
+ha deducido un horario nuevo para esas fechas ni se presenta 2027 como un
+calendario operativo completo. Las reglas de Hora Nona, descansos por letra,
+contratos y abonos por cambio de hora no se modifican.
+
+Pruebas nuevas: las dos vísperas y sus marcadores, el límite de mes de 2029,
+los nueve perfiles T8 y cuatro letras, las 1.096 categorías históricas oficiales,
+la prioridad de una futura fuente oficial, Non Stop, Nochebuena, otros domingos,
+festivos todavía sin contraste, horarios personalizados, ausencias, exclusión
+del arrodoniment y los horarios fijos a tiempo completo. El candidato queda
+pendiente de la comprobación expresa de Róber después de publicarlo.
+
+La comparación completa de los 365 días antes/después cambia únicamente las
+categorías del 28/03 y del 31/10 de 2027. En las 36 combinaciones de nueve perfiles
+T8 por cuatro letras, sin modificaciones personales, cambia una jornada de
+trabajo por combinación: marzo para K/M y octubre para L/N. El aumento anual
+es de 120 minutos de jornada y +2,00 h de cómputo en cada combinación. Para el
+85,81 %, la nocturnidad calculada de esa jornada pasa de 2,83 a 8,07 h según
+las reglas ya existentes. No es una nueva regla de abono.
+
+Validación local del candidato: 76 pruebas superadas y una prueba opcional de
+imagen privada omitida; las siete pruebas nuevas de previsión están incluidas
+en la validación de PR. La comprobación de la fuente operativa histórica cubre
+las 1.096 fechas sin modificar sus categorías. Las correcciones de víspera y
+límite de mes eliminan dos discrepancias de la simulación histórica; las otras
+20 no se han convertido en reglas nuevas sin datos de servicio de 2027.
