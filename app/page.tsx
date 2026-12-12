@@ -45,7 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushStorageKey, syncComputoStorage, type SyncState } from "./computo-sync";
+import { deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, syncComputoStorage, type SyncState } from "./computo-sync";
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
 import SapReviewPanel from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
@@ -5356,11 +5356,13 @@ export default function Home() {
     [priorEntitlement, setPriorEntitlement] = useState(0),
     [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
   const periodFormRef = useRef<HTMLDetailsElement>(null);
+  const yearLoadRequest = useRef(0);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileDraft, setProfileDraft] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileOpen, setProfileOpen] = useState(true),
     [profileLoaded, setProfileLoaded] = useState(false);
-  function loadYear(y: number, selectedMonth = month) {
+  async function loadYear(y: number, selectedMonth = month) {
+    const request = ++yearLoadRequest.current;
     if (y !== year) {
       setAnnualFile(null);
       setAnnualPreview("");
@@ -5405,7 +5407,6 @@ export default function Home() {
             savedDetectorVersion === ANNUAL_DETECTOR_VERSION,
           parsed = JSON.parse(raw) as YearPlan,
           normalized = repairStoredPlan(parsed, y, activeProfile);
-        localStorage.setItem(`metro-year-${y}`, JSON.stringify(normalized));
         setDetectorVersion(savedDetectorVersion);
         setPlan(normalized);
         setDays(normalized[selectedMonth]?.days || makeDays(y, selectedMonth));
@@ -5427,9 +5428,20 @@ export default function Home() {
             if (revision && planDiffersFromCanonical) {
               const backupKey = `metro-calendar-backup-${y}-${revision}-${activeProfile.fiestaLetter}`;
               if (!localStorage.getItem(backupKey)) {
-                localStorage.setItem(backupKey, raw);
-                markStorageKeyPending(backupKey);
-                void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
+                try {
+                  localStorage.setItem(backupKey, raw);
+                  markStorageKeyPending(backupKey);
+                  void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
+                } catch (error) {
+                  if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+                  if (!await pushCalendarBackupSnapshot(backupKey, raw))
+                    throw new Error("No account backup available");
+                  if (request !== yearLoadRequest.current) return;
+                  if (localStorage.getItem(`metro-year-${y}`) !== raw) {
+                    setMessage("El calendari ha canviat mentre es desava la còpia. Es mantenen els canvis més recents; torna a obrir l’any per actualitzar les festes.");
+                    return;
+                  }
+                }
               }
             }
             const yearKey = `metro-year-${y}`,
@@ -5451,6 +5463,8 @@ export default function Home() {
             return;
           }
         }
+        if (JSON.stringify(normalized) !== raw)
+          localStorage.setItem(`metro-year-${y}`, JSON.stringify(normalized));
         setMessage(
           generatedByLetter
             ? `Calendari ${y} recuperat segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`
@@ -5461,7 +5475,13 @@ export default function Home() {
             : "Puja el calendari anual per crear la previsió completa.",
         );
         return;
-      } catch {}
+      } catch {
+        // A failed migration/backup must never fall through to a fresh forecast:
+        // that would discard personal days and leave saved periods unassigned.
+        if (request === yearLoadRequest.current)
+          setMessage("No s’ha pogut actualitzar el calendari. Es conserven les dades desades; torna-ho a provar amb connexió i espai disponible.");
+        return;
+      }
     setDetectorVersion(0);
     if (y >= 2027 && !isSummer(activeProfile)) {
       const phase = cyclePhaseForLetter(y, activeProfile.fiestaLetter),

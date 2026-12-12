@@ -78,6 +78,20 @@ export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
   return next;
 }
 
+// Recovery snapshots may exceed the remaining localStorage quota. Preserve
+// them directly in the authenticated account, once per revision, before edits.
+export async function pushCalendarBackupSnapshot(key:string, raw:string): Promise<boolean> {
+  if(!key.startsWith("metro-calendar-backup-")) return false;
+  const session=readSharedSession(); if(!session) return false;
+  const userId=await authenticatedUserId(session); if(!userId) return false;
+  const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{
+    method:"POST",headers:{...headers(session.access_token),Prefer:"resolution=ignore-duplicates,return=minimal"},
+    body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})
+  });
+  if(!response.ok) throw new Error(`sync calendar backup ${response.status}`);
+  return true;
+}
+
 export async function deleteStorageKeys(keys:string[]){
   const valid=keys.filter(isComputoStorageKey);
   valid.forEach(key=>{ localStorage.removeItem(key); markPendingDelete(key); });
