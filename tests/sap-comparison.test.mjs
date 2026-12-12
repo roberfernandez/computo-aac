@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {validateSapExport,compareSapToComputo,sapDate,sapChangeCount} from "../lib/sap-comparison.js";
 import {comparisonFingerprint,isAcceptedReview} from "../lib/sap-difference-reviews.js";
+import {calculateEntitlement} from "../lib/payroll-entitlements.js";
 
 function fixture(){
   const year=2026, calendario=[];
@@ -309,5 +310,28 @@ test("temporal allocation still recognises a missing concept on another qualifie
  const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='nightPayableHours');
  assert.equal(row.status,'temporal');assert.equal(row.difference,0);
  assert.equal(row.days[0].date,'2026-10-19');assert.equal(row.days[0].sapMissing,true);
+});
+
+test("a special-day forecast with unreconciled SAP allocation is not turned into a missing-payment difference",()=>{
+ const doc=fixture(),f={year:2026,months:{9:{period:'2026-09',profile:{percent:85.81},days:[]}}},m=f.months[9];
+ for(let day=1;day<=30;day++)m.days.push({date:`2026-09-${String(day).padStart(2,'0')}`,schedule:'—',activity:{working:false,ordinary:false,weeklyRest:true,scheduleResolved:true}});
+ const eve=m.days[22];eve.schedule='18:46–02:50';
+ eve.activity={working:true,ordinary:true,weeklyRest:false,scheduleResolved:true};
+ const forecast=calculateEntitlement('special-day',{facts:m,profile:m.profile,period:m.period,history:[m]});
+ assert.equal(forecast.labour.value,1);assert.deepEqual(forecast.dates,['2026-09-24']);
+ doc.valoraciones['2026-09']=[
+  {Date:'2026-09-23',LongText:'P.Festivo Trabajado E',Number:'1'},
+  {Date:'2026-09-24',LongText:'Festivos',Number:'1'},
+  {Date:'2026-09-25',LongText:'P.Festivo Trabajado E',Number:'1'},
+ ];
+ const before=JSON.stringify(doc),report=compareSapToComputo(validateSapExport(doc),f);
+ assert.equal(report.rows.find(r=>r.id==='special-day'),undefined);
+ assert.equal(JSON.stringify(doc),before);
+ // Original annotations remain comparable; the safeguard does not hide an
+ // explicit zero or assert that another premium paid the special-day unit.
+ doc.valoraciones['2026-09'].push({Date:'2026-09-24',LongText:'Plus día Especial',Number:'0'});
+ const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='special-day');
+ assert.equal(row.status,'diff');assert.equal(row.sap,0);assert.equal(row.computed,1);
+ assert.equal(row.days[0].sapMissing,undefined);
 });
 

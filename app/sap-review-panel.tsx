@@ -3,7 +3,7 @@
 import {useEffect,useState} from "react";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
-import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview} from "@/lib/sap-difference-reviews";
+import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
 
@@ -272,7 +272,7 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
   const accepted=differences.filter(r=>isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
   const toReview=differences.filter(r=>!isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
   const completed=(comparison?.summary?.match||0)+(comparison?.summary?.diff||0)+(comparison?.summary?.temporal||0);
-  const categories=Object.entries(toReview.reduce((acc:Record<string,number>,r)=>{acc[r.concept]=(acc[r.concept]||0)+1;return acc;},{}));
+  const reviewDays=differenceDaySummary(toReview),acceptedDays=differenceDaySummary(accepted);
   async function launchSap(){
     // En ordinador cal el pont de Chrome; no generem tiquets inútils.
     if(bridgePlatform==="desktop"&&!desktopBridge){
@@ -459,11 +459,11 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-amber-400/25 bg-[#0b2029] p-3">
-              <b className="block text-2xl text-amber-200">{toReview.length}</b>
-              <span className="text-xs">Diferències per revisar</span>
+              <b className="block text-2xl text-amber-200">{reviewDays.total}</b>
+              <span className="text-xs">Diferències diàries per revisar</span>
             </div>
             <div className="rounded-lg border border-white/15 bg-[#0b2029] p-3">
-              <b className="block text-2xl text-emerald-200">{accepted.length}</b>
+              <b className="block text-2xl text-emerald-200">{acceptedDays.total}</b>
               <span className="text-xs">Revisades i acceptades</span>
             </div>
           </div>
@@ -472,12 +472,13 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
             <div className="rounded-lg border border-amber-400/20 bg-[#0b2029] p-3">
               <p className="text-sm font-semibold text-amber-200">Què cal revisar?</p>
               <ul className="mt-2 space-y-1 text-sm">
-                {categories.map(([concept,count])=><li key={concept} className="flex justify-between gap-3"><span>{concept}</span><b>{count}</b></li>)}
+                {reviewDays.concepts.map(({concept,days})=><li key={concept} className="flex justify-between gap-3"><span>{concept}</span><b>{days} {days===1?"dia":"dies"}</b></li>)}
               </ul>
             </div>
           }
           {reviewState==="error"&&<p role="alert" className="text-xs text-amber-200">No s&apos;han pogut carregar les revisions privades. No es poden desar acceptacions fins a recuperar la connexió.</p>}
           <p className="text-xs text-white/60">
+            Les diferències es compten per dia i concepte; el detall s&apos;agrupa per mesos. {" "}
             Una diferència no implica necessàriament una reclamació. Pots marcar-la com a revisada sense alterar els càlculs;
             si les dades de SAP o de Còmput canvien, reapareixerà automàticament.
           </p>
@@ -485,7 +486,7 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
             <strong>Sortides amb retard.</strong> Quan SAP manté les hores ordinàries del torn previst, Còmput les dona per conciliades amb aquest horari.
           </p>
           {toReview.length>0&&<button type="button" className="w-full rounded border border-white/20 px-3 py-2 text-sm" onClick={()=>setExpanded(v=>!v)}>
-            {expanded?"Amagar diferències":"Veure detall de les diferències"} ({toReview.length})
+            {expanded?"Amagar diferències":"Veure detall de les diferències"} ({reviewDays.total})
           </button>}
           {expanded&&toReview.length>0&&<div className="max-h-[30rem] space-y-2 overflow-y-auto">
             {toReview.map(r=>{
@@ -508,13 +509,13 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
                 <button type="button" disabled={reviewState!=="ready"||!!reviewSaving}
                   className="mt-2 rounded border border-emerald-400/40 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50"
                   onClick={()=>void recordReview(r,true)}>
-                    {reviewSaving===key?"Desant…":"Marcar com a revisada"}
+                    {reviewSaving===key?"Desant…":"Marcar aquest grup com a revisat"}
                 </button>
               </details>;
             })}
           </div>}
           {accepted.length>0&&<details className="rounded border border-emerald-400/25 p-3 text-xs">
-            <summary className="cursor-pointer font-medium">Veure les {accepted.length} diferències revisades i acceptades</summary>
+            <summary className="cursor-pointer font-medium">Veure els {accepted.length} grups revisats i acceptats</summary>
             <div className="mt-2 space-y-2">
               {accepted.map(r=>{
                 const key=comparisonReviewKey(r),review=reviews[key];
