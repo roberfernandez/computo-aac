@@ -81,6 +81,22 @@ en qualsevol error. S’afegeixen regressions per a quota plena, còpia remota
 fallida i preservació d’assignacions. Les dates dels períodes es conserven;
 cal comprovar les assignacions del compte afectat en acabar la publicació.
 
+La correcció de quota s’ha publicat a `cbfb629` (PR #71), amb CI
+`48957274093` i desplegament `48957437904` correctes. S’han recuperat els
+períodes del compte afectat amb les funcions reals d’aplicació de períodes,
+conservant intervals, originals i festes, i s’ha regenerat l’exportació
+derivada amb `payrollFactsFor`. Les còpies de recuperació són privades dins
+del compte. S’ha verificat la persistència en remot i després de recarregar.
+
+El diagnòstic d’espai ha identificat també un error en la neteja existent de
+còpies derivades: el patró de claus contenia una barra invertida sobrera i
+la comparació JSON depenia de l’ordre de les propietats. Es corregeixen
+amb un patró de quatre dígits i una comparació estructural. Només s’eliminen
+còpies de `metro-payroll-facts-v1-ANY` demostrades equivalents a la resposta
+del compte autenticat. Es preserven les còpies diferents, les de calendaris
+personals i les dades actives. Una regressió reprodueix la fallada anterior
+i comprova els tres casos amb JSON que ordena les claus de manera diferent.
+
 ## Procediment per als anys següents
 
 1. Róber aporta el PDF oficial d’aquell any. Consultar abans aquest document,
