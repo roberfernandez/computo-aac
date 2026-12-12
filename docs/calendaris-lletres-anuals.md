@@ -64,6 +64,23 @@ recarregar. Per recuperar-la, comprovar primer la revisió i el compte, restaura
 el seu JSON a `metro-year-ANY` i sincronitzar amb una versió que no torni a
 aplicar la revisió descartada. No publicar dades personals a GitHub.
 
+Si no hi ha espai local per a la còpia, s’envia directament al compte autenticat
+abans de canviar el calendari; no se substitueix una còpia remota de la mateixa
+revisió. Si tampoc es pot guardar en remot, s’atura la migració i es conserva
+el calendari anterior. Un error de lectura, normalització o còpia mai ha de
+continuar per la branca de generació d’un any nou. La càrrega asíncrona
+descarta resultats si s’ha canviat d’any o s’han desat canvis mentre s’esperava.
+
+## Incidència detectada en la verificació real
+
+La primera publicació `b1928e3` va activar una branca de recuperació incorrecta
+quan no hi havia espai per a la còpia: el `catch` existent continuava generant
+una previsió nova. Això podia deixar períodes guardats sense dies assignats.
+Es corregeix amb còpia remota directa en cas de quota i una sortida segura
+en qualsevol error. S’afegeixen regressions per a quota plena, còpia remota
+fallida i preservació d’assignacions. Les dates dels períodes es conserven;
+cal comprovar les assignacions del compte afectat en acabar la publicació.
+
 ## Procediment per als anys següents
 
 1. Róber aporta el PDF oficial d’aquell any. Consultar abans aquest document,

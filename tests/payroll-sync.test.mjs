@@ -36,6 +36,15 @@ test('annual calendar backup uses the account sync and retains the original snap
  assert.equal(bodies[0].storage_key,backupKey);
  assert.deepEqual(bodies[0].payload,snapshot);
 });
+
+test('direct calendar backup does not require local storage and never replaces an existing revision',async()=>{
+ const bodies=[],{api}=setup(async(url,options)=>{bodies.push({headers:options.headers,body:JSON.parse(options.body)});return {ok:true};});
+ assert.equal(await api.pushCalendarBackupSnapshot('metro-calendar-backup-2027-2027-klmn-1-M','{"original":true}'),true);
+ assert.equal(bodies[0].headers.Prefer,'resolution=ignore-duplicates,return=minimal');
+ assert.equal(bodies[0].body.user_id,'synthetic-user');
+ assert.deepEqual(bodies[0].body.payload,{original:true});
+ assert.equal(await api.pushCalendarBackupSnapshot('metro-year-2027','{}'),false);
+});
 test('annual deletion cannot be overwritten by an older in-flight export',async()=>{
  let release,start;const started=new Promise(r=>start=r),bodies=[];
  const {values,api}=setup(async(url,options)=>{bodies.push(JSON.parse(options.body));if(bodies.length===1){start();await new Promise(r=>release=r);}return {ok:true};});

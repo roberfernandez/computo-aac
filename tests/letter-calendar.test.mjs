@@ -20,17 +20,22 @@ function legacy(letter){
     for(const day of month[collection]) day.status=day.baseStatus=c.phaseStatus(2027,+m,day.day,phase);
   return plan;
 }
-function load(year,letter,saved){
+function load(year,letter,saved,{quota=false,remoteOk=true}={}){
   const storage=new Map([['metro-profile-v2',JSON.stringify({...c.api.DEFAULT_PROFILE,fiestaLetter:letter})]]);
   if(saved) storage.set(`metro-year-${year}`,JSON.stringify(saved));
   Object.assign(c,{
     year:2026,month:1,profile:c.api.DEFAULT_PROFILE,
-    localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
+    localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>{
+      if(quota && key.startsWith('metro-calendar-backup-')) throw new DOMException('Full','QuotaExceededError');
+      storage.set(key,value);
+    }},
+    yearLoadRequest:{current:0},DOMException,
+    pushCalendarBackupSnapshot:async(key,raw)=>{if(remoteOk) storage.set('synthetic-cloud-backup',raw);return remoteOk;},
     navigator:{onLine:true},markStorageKeyPending(){},pushStorageKey:async()=>true,
   });
   for(const name of ['Year','Month','MultiSelectActive','MultiSelectedDays','BulkSituation','EditingPeriodId','PeriodKind','PeriodYear','PeriodStart','PeriodEnd','AnnualFile','AnnualPreview','CloudAnnualPreview','Periods','PriorEntitlement','DetectorVersion','Plan','Days','Message','SyncState']) c[`set${name}`]=()=>{};
-  c.loadYear(year,1);
-  return {storage,plan:JSON.parse(storage.get(`metro-year-${year}`))};
+  const completion=c.loadYear(year,1);
+  return {storage,completion,plan:JSON.parse(storage.get(`metro-year-${year}`))};
 }
 
 test('every published annual registry matches all four extracted official KLMN pages, including every D/F',()=>{
@@ -127,6 +132,23 @@ test('a displaced automatic Laudo moves to the next MINI in the same period',()=
   assert.equal(updated[3].days[29].status,'LAUDO');
   assert.equal(updated[3].days[29].periodId,'mini1');
   assert.deepEqual(old,before);
+});
+
+test('full local storage preserves a cloud backup before migration and keeps personal periods',async()=>{
+  const old=legacy('M');Object.assign(old[8].days[2],{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+  const {storage,completion}=load(2027,'M',old,{quota:true});
+  await completion;
+  assert.deepEqual(JSON.parse(storage.get('synthetic-cloud-backup')),old);
+  const result=JSON.parse(storage.get('metro-year-2027'));
+  assert.equal(result[8].days[2].periodId,'p1');assert.equal(result[8].days[2].status,'VACACIONES');
+  assert.equal(result[3].days[28].status,'FEST');
+});
+
+test('failed backup never falls through to a fresh forecast or removes existing period allocations',async()=>{
+  const old=legacy('M');Object.assign(old[8].days[2],{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+  const {storage,completion}=load(2027,'M',old,{quota:true,remoteOk:false});
+  await completion;
+  assert.deepEqual(JSON.parse(storage.get('metro-year-2027')),old);
 });
 
 test('new periods skip accompaniment rests, for every standard letter',()=>{
