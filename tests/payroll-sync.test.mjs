@@ -4,13 +4,59 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 const key='metro-payroll-facts-v1-2026';
-function setup(request){
- const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k),get length(){return values.size;},key:i=>[...values.keys()][i]??null};
- const context=vm.createContext({exports:{},localStorage:storage,navigator:{onLine:true},readSharedSession:()=>({access_token:'synthetic'}),authenticatedUserId:async()=> 'synthetic-user',SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLIC_KEY:'synthetic',fetch:request});
+function setup(request,{quota=()=>false}={}){
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>{if(quota(k,v,values))throw new DOMException('Full','QuotaExceededError');values.set(k,v);},removeItem:k=>values.delete(k),get length(){return values.size;},key:i=>[...values.keys()][i]??null};
+ const context=vm.createContext({exports:{},DOMException,localStorage:storage,navigator:{onLine:true},readSharedSession:()=>({access_token:'synthetic'}),authenticatedUserId:async()=> 'synthetic-user',SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLIC_KEY:'synthetic',fetch:request});
  const source=readFileSync(new URL('../app/computo-sync.ts',import.meta.url),'utf8').replace(/^import .*?;\s*/,'');
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,context);
  return {values,api:context.exports};
 }
+
+test('quota recovery releases only an equivalent cloud-backed payroll cache and preserves all calendars and backups',async()=>{
+ const target='metro-year-2028',phase='metro-cycle-phase-2028-M',version='metro-detector-version-2028';
+ const payload={months:{1:{hours:8,status:'AGCG'}}},requests=[];
+ const {values,api}=setup(async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>[{storage_key:key,payload}]};},
+  {quota:(k,v,values)=>k===target&&values.has(key)});
+ const calendar='{"1":{"days":[{"day":1,"status":"VACACIONES","periodId":"p1"}]}}';
+ values.set('metro-year-2026',calendar);
+ values.set('metro-calendar-backup-2027-original-M','{"recovery":true}');
+ values.set(key,JSON.stringify({months:{1:{status:'AGCG',hours:8}}}));
+ const beforeYear=values.get('metro-year-2026');
+ await api.storeCalendarYearSnapshot(2028,'{"forecast":true}',{[phase]:'19',[version]:'5'});
+ assert.equal(values.get(target),'{"forecast":true}');assert.equal(values.get(phase),'19');
+ assert.equal(values.has(key),false);
+ assert.equal(values.get('metro-year-2026'),beforeYear);
+ assert.equal(values.get('metro-calendar-backup-2027-original-M'),'{"recovery":true}');
+ assert.ok(JSON.parse(values.get('computo-sync-pending-v1')).includes(target));
+ assert.equal(requests.length,1);assert.equal(requests[0].options.cache,'no-store');
+ assert.match(requests[0].url,/user_id=eq.synthetic-user/);
+});
+
+test('quota failure rolls back metadata and never removes divergent, unsynced or unbacked facts',async()=>{
+ for(const kind of ['different','pending','missing-source','no-cloud']){
+  const payload={months:{1:{hours:8}}},target='metro-year-2028',phase='metro-cycle-phase-2028-M';
+  const {values,api}=setup(async()=>({ok:kind!=='no-cloud',json:async()=>[{storage_key:key,payload:kind==='different'?{changed:true}:payload}]}),{quota:k=>k===target});
+  values.set(key,JSON.stringify(payload));
+  if(kind!=='missing-source')values.set('metro-year-2026','{"1":{"days":[]}}');
+  if(kind==='pending')values.set('computo-sync-pending-v1',JSON.stringify([key]));
+  values.set(phase,'7');values.set('computo-sync-pending-delete-v1',JSON.stringify([target]));
+  const before=JSON.stringify([...values]);
+  await assert.rejects(api.storeCalendarYearSnapshot(2028,'{}',{[phase]:'19'}));
+  assert.equal(JSON.stringify([...values].sort()),JSON.stringify(JSON.parse(before).sort()),kind);
+ }
+});
+
+test('a calendar edited while quota recovery waits is never overwritten by the older request',async()=>{
+ let release;const payload={months:{1:{hours:8}}};
+ const {values,api}=setup(async()=>{await new Promise(resolve=>{release=resolve;});return {ok:true,json:async()=>[{storage_key:key,payload}]};},
+  {quota:(k,v,values)=>k==='metro-year-2028'&&values.has(key)});
+ values.set(key,JSON.stringify(payload));values.set('metro-year-2026','{"1":{"days":[]}}');
+ const saving=api.storeCalendarYearSnapshot(2028,'{"older":true}');
+ await new Promise(resolve=>setImmediate(resolve));
+ values.set('metro-year-2028','{"newer":true}');release();
+ await assert.rejects(saving,/Calendar changed/);
+ assert.equal(values.get('metro-year-2028'),'{"newer":true}');assert.equal(values.has(key),true);
+});
 test('payroll edits made during a pending write reach cloud in the right order',async()=>{
  let release,start;const started=new Promise(r=>start=r),bodies=[];
  const {values,api}=setup(async(url,options)=>{bodies.push(JSON.parse(options.body));if(bodies.length===1){start();await new Promise(r=>release=r);}return {ok:true};});
