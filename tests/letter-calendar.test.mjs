@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+import {calendarContext} from './helpers/calendar-context.mjs';
+
+const source=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+const ast=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const home=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='Home');
+const body=ast.statements.filter(n=>!ts.isImportDeclaration(n)&&n.pos<home.pos).map(n=>n.getText(ast)).join('\n');
+const functions=['loadYear','applyPeriod'].map(name=>home.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
+const c=await calendarContext();
+vm.runInContext(ts.transpileModule(body+'\n'+functions,{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText+'\nglobalThis.api={DEFAULT_PROFILE,LETTER_CYCLE_PHASE_2027};',c);
+const clone=x=>JSON.parse(JSON.stringify(x));
+const forecast=(letter,year=2027)=>c.makeCycleYearPlan(year,c.cyclePhaseForLetter(year,letter),letter);
+function legacy(letter){
+  const plan=clone(forecast(letter)),phase=c.cyclePhaseForLetter(2027,letter);
+  for(const [m,month] of Object.entries(plan)) for(const collection of ['original','days'])
+    for(const day of month[collection]) day.status=day.baseStatus=c.phaseStatus(2027,+m,day.day,phase);
+  return plan;
+}
+function load(year,letter,saved){
+  const storage=new Map([['metro-profile-v2',JSON.stringify({...c.api.DEFAULT_PROFILE,fiestaLetter:letter})]]);
+  if(saved) storage.set(`metro-year-${year}`,JSON.stringify(saved));
+  Object.assign(c,{
+    year:2026,month:1,profile:c.api.DEFAULT_PROFILE,
+    localStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)},
+    navigator:{onLine:true},markStorageKeyPending(){},pushStorageKey:async()=>true,
+  });
+  for(const name of ['Year','Month','MultiSelectActive','MultiSelectedDays','BulkSituation','EditingPeriodId','PeriodKind','PeriodYear','PeriodStart','PeriodEnd','AnnualFile','AnnualPreview','CloudAnnualPreview','Periods','PriorEntitlement','DetectorVersion','Plan','Days','Message','SyncState']) c[`set${name}`]=()=>{};
+  c.loadYear(year,1);
+  return {storage,plan:JSON.parse(storage.get(`metro-year-${year}`))};
+}
+
+test('every published annual registry matches all four extracted official KLMN pages, including every D/F',()=>{
+  for(const year of Object.keys(c.LETTER_CALENDARS).map(Number)) {
+  const fixture=JSON.parse(readFileSync(new URL(`./fixtures/letter-calendar-${year}.json`,import.meta.url),'utf8'));
+  assert.equal(fixture.year,year);
+  assert.equal(fixture.source.sha256,c.LETTER_CALENDARS[year].source.sha256);
+  for(const letter of 'KLMN'){
+    const plan=forecast(letter,year);
+    for(let m=1;m<=12;m++){
+      assert.deepEqual(Array.from(plan[m].days,d=>d.status),[...fixture.months[letter][m-1]].map(code=>fixture.legend[code]),`${letter}/${m}`);
+      assert.equal(plan[m].confirmed,false);
+    }
+    assert.equal(Object.values(plan).flatMap(m=>m.days).length,(Date.UTC(year+1,0,1)-Date.UTC(year,0,1))/86400000);
+  }
+  }
+});
+
+test('only the eleven published accompaniment dates change; the cycle and other years stay intact',()=>{
+  const expected={K:[],L:['01-06','05-17','06-24','09-24','11-01','12-08'],M:['03-29','10-12','12-06'],N:['01-01','03-26']};
+  assert.deepEqual(clone(c.api.LETTER_CYCLE_PHASE_2027),{K:4,L:25,M:18,N:11});
+  for(const letter of 'KLMN'){
+    const plan=forecast(letter),changed=[];
+    for(let m=1;m<=12;m++) for(const d of plan[m].days) if(d.status!==c.phaseStatus(2027,m,d.day,c.cyclePhaseForLetter(2027,letter))){
+      changed.push(`${String(m).padStart(2,'0')}-${String(d.day).padStart(2,'0')}`);
+      assert.equal(d.status,'FEST');
+    }
+    assert.deepEqual(changed,expected[letter]);
+    for(const year of [2026,2028,2029]){
+      const phase=c.cyclePhaseForLetter(year,letter),other=c.makeCycleYearPlan(year,phase,letter);
+      for(const [m,month] of Object.entries(other)) for(const d of month.days)
+        assert.equal(d.status,c.phaseStatus(year,+m,d.day,phase));
+    }
+  }
+  assert.equal(c.hasOfficialLetterCalendar(2028),false);
+});
+
+test('first hydration uses the saved letter for both an existing and a new forecast',()=>{
+  for(const letter of 'KLMN') for(const saved of [undefined,legacy(letter)]){
+    const {plan,storage}=load(2027,letter,saved);
+    assert.deepEqual(plan,clone(forecast(letter)));
+    assert.equal(storage.get(`metro-cycle-phase-2027-${letter}`),String(c.cyclePhaseForLetter(2027,letter)));
+    if(saved && letter!=='K') assert.deepEqual(JSON.parse(storage.get(`metro-calendar-backup-2027-2027-klmn-1-${letter}`)),saved);
+    const again=load(2027,letter,plan).plan;
+    assert.deepEqual(again,plan,'reload must be idempotent');
+  }
+});
+
+test('migration preserves manual work, notes, hours, confirmations and uploaded months',()=>{
+  const old=legacy('M');old[3].confirmed=true;
+  Object.assign(old[3].days[28],{manualEdited:true,calendarOriginalStatus:'AGCG',note:'servei canviat',customStart:'12:00',customEnd:'20:00',extraHours:1});
+  Object.assign(old[10].days[11],{status:'PERMISO',permissionKind:'FAMILY_MEDICAL_FULL_DAY',note:'permís'});
+  const uploaded=clone(old[12]);uploaded.original.forEach(d=>d.note='');old[12]=uploaded;
+  delete old[8];
+  const before=clone(old),updated=c.reconcileGeneratedYearPlan(old,forecast('M'));
+  assert.deepEqual(old,before,'source must not be mutated');
+  const day=updated[3].days[28];
+  assert.equal(day.status,'AGCG');assert.equal(day.baseStatus,'FEST');assert.equal(day.calendarOriginalStatus,'FEST');
+  for(const key of ['note','customStart','customEnd','extraHours','manualEdited']) assert.equal(day[key],before[3].days[28][key]);
+  assert.equal(updated[3].confirmed,true);
+  assert.equal(updated[10].days[11].status,'PERMISO');
+  assert.equal(updated[10].days[11].baseStatus,'FEST');
+  assert.deepEqual(updated[12],uploaded);assert.equal(updated[8],undefined);
+  assert.deepEqual(c.reconcileGeneratedYearPlan(updated,forecast('M')),updated);
+});
+
+test('an automatic vacation allocation on a new rest is released; the other period days remain',()=>{
+  const old=legacy('M');
+  for(const d of old[3].days.filter(d=>[29,30].includes(d.day))) Object.assign(d,{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+  const result=c.reconcileGeneratedYearPlan(old,forecast('M'));
+  assert.equal(result[3].days[28].status,'FEST');assert.equal(result[3].days[28].periodId,undefined);
+  assert.equal(result[3].days[29].status,'VACACIONES');assert.equal(result[3].days[29].periodId,'p1');
+});
+
+test('a displaced automatic Laudo moves to the next MINI in the same period',()=>{
+  const old=legacy('M');
+  Object.assign(old[3].days[28],{status:'LAUDO',periodId:'mini1',note:'Laude vinculat al miniperíode'});
+  Object.assign(old[3].days[29],{status:'MINI',periodId:'mini1',note:'Miniperíode'});
+  const before=clone(old),updated=c.reconcileGeneratedYearPlan(old,forecast('M'));
+  assert.equal(updated[3].days[28].status,'FEST');
+  assert.equal(updated[3].days[29].status,'LAUDO');
+  assert.equal(updated[3].days[29].periodId,'mini1');
+  assert.deepEqual(old,before);
+});
+
+test('new periods skip accompaniment rests, for every standard letter',()=>{
+  for(const letter of ['L','M','N']){
+    const plan=forecast(letter),phase=c.cyclePhaseForLetter(2027,letter);
+    let result;
+    Object.assign(c,{
+      year:2027,month:1,profile:{...c.api.DEFAULT_PROFILE,fiestaLetter:letter},plan,
+      periods:[],editingPeriodId:null,periodStart:'2027-01-01',periodEnd:'2027-12-31',periodKind:'VACACIONES',periodYear:'ACTUAL',
+      periodFormRef:{current:{open:true}},localStorage:{getItem:()=>String(phase)},persist:x=>{result=x;},persistPeriods(){},
+    });
+    c.applyPeriod();
+    for(const date of c.LETTER_CALENDARS[2027].rests[letter]){
+      const [m,d]=date.split('-').map(Number);
+      assert.equal(result[m].days[d-1].status,'FEST',`${letter}/${date}`);
+      assert.equal(result[m].days[d-1].periodId,undefined);
+    }
+    assert.ok(Object.values(result).flatMap(m=>m.days).some(d=>d.status==='VACACIONES'));
+  }
+});
+
+test('new letter rests contribute no ordinary work, nocturnity or Plus Convenio across supported contracts',()=>{
+  const plan=forecast('M'),d=plan[3].days[28];
+  for(const turn of ['T1','T2','T4','T5','T8']) for(const contract of ['85.81','85','78.91','78.14','75']) for(const subturn of ['T8.1','T8.2','T8.3','T8.4','T8.5']){
+    const result=c.calcDay(d,plan[3].days,2027,3,{...c.api.DEFAULT_PROFILE,turn,contract,subturn});
+    assert.equal(result.workedMinutes,0);assert.equal(result.nightHours,0);assert.equal(result.ordinaryHours,0);
+    assert.equal(c.plusConvenioCount([d]),0);
+  }
+});

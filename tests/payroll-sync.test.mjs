@@ -23,6 +23,19 @@ test('failed payroll sync retains the export in the retry queue',async()=>{
  await assert.rejects(api.pushStorageKey(key));
  assert.ok(JSON.parse(values.get('computo-sync-pending-v1')).includes(key));
 });
+
+test('annual calendar backup uses the account sync and retains the original snapshot',async()=>{
+ const backupKey='metro-calendar-backup-2027-2027-klmn-1-M',bodies=[];
+ const {values,api}=setup(async(url,options)=>{bodies.push(JSON.parse(options.body));return {ok:true};});
+ const snapshot={3:{confirmed:true,days:[{day:29,status:'VACACIONES',periodId:'p1'}]}};
+ values.set(backupKey,JSON.stringify(snapshot));
+ api.markStorageKeyPending(backupKey);
+ assert.ok(JSON.parse(values.get('computo-sync-pending-v1')).includes(backupKey));
+ await api.pushStorageKey(backupKey);
+ assert.equal(bodies[0].user_id,'synthetic-user');
+ assert.equal(bodies[0].storage_key,backupKey);
+ assert.deepEqual(bodies[0].payload,snapshot);
+});
 test('annual deletion cannot be overwritten by an older in-flight export',async()=>{
  let release,start;const started=new Promise(r=>start=r),bodies=[];
  const {values,api}=setup(async(url,options)=>{bodies.push(JSON.parse(options.body));if(bodies.length===1){start();await new Promise(r=>release=r);}return {ok:true};});
@@ -61,3 +74,4 @@ test('restoration during an in-flight deletion is republished after the tombston
  assert.equal(bodies.at(-1).payload.revision,'restored');
  assert.equal(values.has(key),true);
 });
+
