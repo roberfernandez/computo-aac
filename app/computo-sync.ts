@@ -1,7 +1,7 @@
 import { authenticatedUserId, readSharedSession, SUPABASE_PUBLIC_KEY, SUPABASE_URL } from "./tmb-session";
 
 export type SyncState = "local" | "syncing" | "synced" | "offline" | "error";
-const PREFIXES = ["metro-payroll-facts-v1-", "metro-year-", "metro-periods-", "metro-prior-", "metro-detector-version-", "metro-cycle-phase-"];
+const PREFIXES = ["metro-payroll-facts-v1-", "metro-year-", "metro-periods-", "metro-prior-", "metro-detector-version-", "metro-cycle-phase-", "metro-calendar-backup-"];
 const EXACT = new Set(["metro-profile-v1", "metro-profile-v2"]);
 const PENDING_KEY = "computo-sync-pending-v1";
 const PENDING_DELETE_KEY = "computo-sync-pending-delete-v1";
@@ -180,3 +180,4 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     onState?.("synced");
   }catch{ onState?.(navigator.onLine ? "error":"offline"); }
 }
+

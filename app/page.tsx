@@ -2,6 +2,7 @@
 "use client";
 
 import { computoText } from "@/lib/computo-language";
+import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_RULES, calendarCategory, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
@@ -586,6 +587,12 @@ function makeDays(year: number, month: number, reviewing = true): DayData[] {
     modificationPlacement: "FINAL",
     note: "",
   }));
+}
+function hasPersonalDayAdjustments(day: DayData) {
+  return !!(day.manualEdited || day.special !== "NINGUNA" || day.extraHours ||
+    day.startExtraMinutes || day.endExtraMinutes || day.paidExtensionMinutes ||
+    day.customStart || day.customEnd || day.medicalStart || day.medicalEnd ||
+    day.permissionKind || day.officialHolidayMode);
 }
 function normalizeDays(raw: DayData[], year: number, month: number) {
   return raw.map((d: any) => {
@@ -3705,6 +3712,18 @@ function storedCyclePhase(raw: string | null): number | undefined {
   const phase = Number(raw);
   return Number.isInteger(phase) && phase >= 0 && phase < 28 ? phase : undefined;
 }
+function letterCalendarStatus(year: number, month: number, day: number, phase: number, letter: FiestaLetter): BaseStatus {
+  // A different phase may belong to a personal letter change. Annual KLMN
+  // additions only apply to the matching canonical rotation.
+  return (phase === cyclePhaseForLetter(year, letter)
+    ? officialLetterRest(year, month, day, letter) : undefined)
+    ?? phaseStatus(year, month, day, phase);
+}
+function letterCalendarDescription(year: number, letter: FiestaLetter) {
+  return hasOfficialLetterCalendar(year)
+    ? `el calendari de la lletra ${letter}, amb les festes d’acompanyament oficials de ${year}`
+    : `el calendari perpetu de la lletra ${letter}; festes d’acompanyament pendents del calendari oficial`;
+}
 function makeCycleYearPlan(
   year: number,
   phase: number,
@@ -3713,7 +3732,7 @@ function makeCycleYearPlan(
   const result: YearPlan = {};
   for (let month = 1; month <= 12; month++) {
     const days = makeDays(year, month, false).map((day) => {
-      const status = phaseStatus(year, month, day.day, phase);
+      const status = letterCalendarStatus(year, month, day.day, phase, fiestaLetter);
       return {
         ...day,
         baseStatus: status,
@@ -3726,6 +3745,60 @@ function makeCycleYearPlan(
       days,
       confirmed: false,
     };
+  }
+  return result;
+}
+function reconcileGeneratedYearPlan(source: YearPlan, canonical: YearPlan): YearPlan {
+  const result: YearPlan = {};
+  const displacedLaudo = new Set<string>();
+  const prefix = "Previsión automática · continuidad de la letra ";
+  for (const [monthKey, previousMonth] of Object.entries(source)) {
+    const month = Number(monthKey), base = canonical[month];
+    // Imported calendars (including a mid-year letter change) are evidence.
+    // Never replace them with a forecast inferred from the current profile.
+    if (!base || !previousMonth.original.length ||
+      !previousMonth.original.every(day => day.note.startsWith(prefix))) {
+      result[month] = previousMonth;
+      continue;
+    }
+    result[month] = {
+      ...previousMonth,
+      original: base.original,
+      days: base.days.map(baseDay => {
+        const previous = previousMonth.days.find(day => day.day === baseDay.day);
+        if (!previous) return baseDay;
+        const manuallyChanged = hasPersonalDayAdjustments(previous);
+        // Period dates remain saved. A newly published rest day no longer
+        // consumes a day of that automatically applied period.
+        if (previous.periodId && !manuallyChanged &&
+          previous.baseStatus === "AGCG" && baseDay.baseStatus === "FEST" &&
+          ["VACACIONES", "MINI", "LAUDO", "RJ", "PATERNIDAD", "VAC_ANTERIOR"].includes(previous.status)) {
+          if (previous.status === "LAUDO") displacedLaudo.add(previous.periodId);
+          return { ...previous, ...baseDay, periodId: undefined, priorOrigin: undefined,
+            ...(previous.calendarOriginalStatus !== undefined ? { calendarOriginalStatus: baseDay.baseStatus } : {}) };
+        }
+        const personal = manuallyChanged || previous.periodId || previous.status !== previous.baseStatus ||
+          (previous.note && !previous.note.startsWith(prefix));
+        return {
+          ...previous,
+          baseStatus: baseDay.baseStatus,
+          ...(previous.calendarOriginalStatus !== undefined
+            ? { calendarOriginalStatus: baseDay.baseStatus } : {}),
+          ...(!personal ? { status: baseDay.status, note: baseDay.note } : {}),
+        };
+      }),
+    };
+  }
+  for (const id of displacedLaudo) {
+    const remaining = Object.values(result).flatMap(month => month.days)
+      .filter(day => day.periodId === id);
+    if (remaining.some(day => day.status === "LAUDO")) continue;
+    const firstMini = remaining.find(day => day.status === "MINI" && !day.manualEdited);
+    if (firstMini) for (const [monthKey, month] of Object.entries(result)) {
+      if (!month.days.includes(firstMini)) continue;
+      result[Number(monthKey)] = { ...month, days: month.days.map(day => day === firstMini
+        ? { ...day, status: "LAUDO", note: "Laude vinculat al miniperíode" } : day) };
+    }
   }
   return result;
 }
@@ -5092,9 +5165,8 @@ function repairStoredPlan(
         const untouched =
           d.status === d.baseStatus &&
           !d.periodId &&
-          d.special === "NINGUNA" &&
-          !d.extraHours &&
-          !d.manualEdited;
+          !hasPersonalDayAdjustments(d) &&
+          (!d.note || d.note === corrected.note);
         return untouched
           ? { ...corrected }
           : {
@@ -5315,6 +5387,13 @@ export default function Home() {
       setPeriods([]);
       setPriorEntitlement(0);
     }
+    let activeProfile = profile;
+    try {
+      const savedProfile = JSON.parse(localStorage.getItem("metro-profile-v2") ||
+        localStorage.getItem("metro-profile-v1") || "null") as UserProfile | null;
+      if (savedProfile && savedProfile.contract in CONTRACT_LABELS)
+        activeProfile = { ...DEFAULT_PROFILE, ...savedProfile };
+    } catch { /* Keep the active profile if the saved profile is malformed. */ }
     const raw = localStorage.getItem(`metro-year-${y}`);
     if (raw)
       try {
@@ -5325,15 +5404,6 @@ export default function Home() {
           detectorIsCurrent =
             savedDetectorVersion === ANNUAL_DETECTOR_VERSION,
           parsed = JSON.parse(raw) as YearPlan,
-          storedProfile = JSON.parse(
-            localStorage.getItem("metro-profile-v2") ||
-              localStorage.getItem("metro-profile-v1") ||
-              "null",
-          ) as UserProfile | null,
-          activeProfile =
-            storedProfile && storedProfile.contract in CONTRACT_LABELS
-              ? { ...DEFAULT_PROFILE, ...storedProfile }
-              : profile,
           normalized = repairStoredPlan(parsed, y, activeProfile);
         localStorage.setItem(`metro-year-${y}`, JSON.stringify(normalized));
         setDetectorVersion(savedDetectorVersion);
@@ -5344,50 +5414,26 @@ export default function Home() {
             day.note.startsWith("Previsión automática · continuidad de la letra "),
           ),
         );
-        if (generatedByLetter && y >= 2027 && !isSummer(profile)) {
-          const phase = cyclePhaseForLetter(y, profile.fiestaLetter),
+        if (generatedByLetter && y >= 2027 && !isSummer(activeProfile)) {
+          const phase = cyclePhaseForLetter(y, activeProfile.fiestaLetter),
             storedPhase = storedCyclePhase(
-              localStorage.getItem(`metro-cycle-phase-${y}-${profile.fiestaLetter}`),
+              localStorage.getItem(`metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`),
             ),
-            canonicalPlan = makeCycleYearPlan(y, phase, profile.fiestaLetter),
-            planDiffersFromCanonical = Object.entries(normalized).some(([monthKey, previousMonth]) => {
-              const m = Number(monthKey), canonicalMonth = canonicalPlan[m];
-              return previousMonth.original.some((originalDay) => {
-                const canonicalDay = canonicalMonth.days.find((day) => day.day === originalDay.day);
-                return canonicalDay &&
-                  (originalDay.status !== canonicalDay.status || originalDay.baseStatus !== canonicalDay.baseStatus);
-              }) || previousMonth.days.some((previousDay) => {
-                if (previousDay.manualEdited || previousDay.periodId) return false;
-                const canonicalDay = canonicalMonth.days.find((day) => day.day === previousDay.day);
-                return canonicalDay &&
-                  (previousDay.status !== canonicalDay.status || previousDay.baseStatus !== canonicalDay.baseStatus);
-              });
-            });
+            canonicalPlan = makeCycleYearPlan(y, phase, activeProfile.fiestaLetter),
+            corrected = reconcileGeneratedYearPlan(normalized, canonicalPlan),
+            planDiffersFromCanonical = JSON.stringify(normalized) !== JSON.stringify(corrected);
           if (storedPhase !== phase || planDiffersFromCanonical) {
-            const corrected = canonicalPlan;
-            for (let m = 1; m <= 12; m++) {
-              const previousMonth = normalized[m];
-              if (!previousMonth) {
-                delete corrected[m];
-                continue;
+            const revision = letterCalendarRevision(y);
+            if (revision && planDiffersFromCanonical) {
+              const backupKey = `metro-calendar-backup-${y}-${revision}-${activeProfile.fiestaLetter}`;
+              if (!localStorage.getItem(backupKey)) {
+                localStorage.setItem(backupKey, raw);
+                markStorageKeyPending(backupKey);
+                void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
               }
-              if (!previousMonth.original.every(day => day.note.startsWith("Previsión automática · continuidad de la letra "))) {
-                corrected[m] = previousMonth;
-                continue;
-              }
-              corrected[m] = {
-                ...corrected[m],
-                confirmed: previousMonth.confirmed,
-                days: corrected[m].days.map((baseDay) => {
-                  const previousDay = previousMonth.days.find((day) => day.day === baseDay.day);
-                  if (!previousDay) return baseDay;
-                  if (!previousDay.manualEdited && !previousDay.periodId) return baseDay;
-                  return { ...previousDay, baseStatus: baseDay.baseStatus };
-                }),
-              };
             }
             const yearKey = `metro-year-${y}`,
-              phaseKey = `metro-cycle-phase-${y}-${profile.fiestaLetter}`,
+              phaseKey = `metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`,
               detectorKey = `metro-detector-version-${y}`;
             localStorage.setItem(yearKey, JSON.stringify(corrected));
             localStorage.setItem(phaseKey, String(phase));
@@ -5401,13 +5447,13 @@ export default function Home() {
             setDetectorVersion(ANNUAL_DETECTOR_VERSION);
             setPlan(corrected);
             setDays(corrected[selectedMonth]?.days || makeDays(y, selectedMonth));
-            setMessage(`Previsió ${y} corregida segons el calendari perpetu de la lletra ${profile.fiestaLetter}.`);
+            setMessage(`Previsió ${y} actualitzada segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`);
             return;
           }
         }
         setMessage(
           generatedByLetter
-            ? `Calendari ${y} recuperat · continuïtat de la lletra ${profile.fiestaLetter}.`
+            ? `Calendari ${y} recuperat segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`
             : Object.keys(normalized).length
             ? detectorIsCurrent
               ? `Previsió anual recuperada · detector v${ANNUAL_DETECTOR_VERSION}.`
@@ -5417,11 +5463,11 @@ export default function Home() {
         return;
       } catch {}
     setDetectorVersion(0);
-    if (y >= 2027 && !isSummer(profile)) {
-      const phase = cyclePhaseForLetter(y, profile.fiestaLetter),
-        generated = makeCycleYearPlan(y, phase, profile.fiestaLetter),
+    if (y >= 2027 && !isSummer(activeProfile)) {
+      const phase = cyclePhaseForLetter(y, activeProfile.fiestaLetter),
+        generated = makeCycleYearPlan(y, phase, activeProfile.fiestaLetter),
         yearKey = `metro-year-${y}`,
-        phaseKey = `metro-cycle-phase-${y}-${profile.fiestaLetter}`,
+        phaseKey = `metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`,
         detectorKey = `metro-detector-version-${y}`;
       localStorage.setItem(yearKey, JSON.stringify(generated));
       localStorage.setItem(phaseKey, String(phase));
@@ -5436,7 +5482,7 @@ export default function Home() {
       setPlan(generated);
       setDays(generated[selectedMonth]?.days || makeDays(y, selectedMonth));
       setMessage(
-        `Calendari ${y} generat segons el calendari perpetu de la lletra ${profile.fiestaLetter}.`,
+        `Calendari ${y} generat segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`,
       );
       return;
     }
@@ -6024,7 +6070,7 @@ export default function Home() {
         const date = new Date(year, m - 1, d.day, 12),
           cycleBase =
             cyclePhase !== undefined
-              ? phaseStatus(year, m, d.day, cyclePhase)
+              ? letterCalendarStatus(year, m, d.day, cyclePhase, profile.fiestaLetter)
               : d.baseStatus,
           canApplyPeriod = periodDayAvailable(d, cycleBase);
         if (

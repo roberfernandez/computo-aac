@@ -78,7 +78,7 @@ test('payroll activity exports resolved status, rest and vacation without notes 
  assert.equal(unknown.activity.working,null);assert.equal(unknown.activity.vacation,null);
 });
 
-test('editable summary shares Nòmina conditions, includes eve, and keeps positive or pending counters',()=>{
+test('editable summary shares Nòmina conditions, includes eve, and keeps resolved nonzero counters',()=>{
  const days=Array.from({length:31},(_,i)=>({...day,day:i+1,baseStatus:'FEST',status:'FEST'}));
  for(const n of [1,5,6,18])Object.assign(days[n-1],{baseStatus:'AGCG',status:'AGCG'});
  const before=payrollFactsFor({12:{days:Array.from({length:31},(_,i)=>({...day,day:i+1,baseStatus:'FEST',status:'FEST'}))}},2025,DEFAULT_PROFILE);
@@ -87,7 +87,7 @@ test('editable summary shares Nòmina conditions, includes eve, and keeps positi
  assert.equal(rows.find(r=>r.id==='official-holiday').value,2);
  assert.equal(rows.find(r=>r.id==='worked-holiday-e').value,1);
  assert.equal(rows.find(r=>r.id==='vacation-premiums').value,0);
- assert.match(source,/payrollConcepts.filter\(item => item.value === null \|\| item.value > 0\)/);
+ assert.match(source,/payrollConcepts\.filter\(item => item\.value !== null && Number\.isFinite\(item\.value\) && item\.value !== 0\)/);
 });
 
 test('payroll export sends the exact daily-rounded night hours shown in Còmput',()=>{
@@ -97,3 +97,4 @@ test('payroll export sends the exact daily-rounded night hours shown in Còmput'
  assert.equal(Number(out.totals.nightPayableHours.value.toFixed(2)),5.66);
  assert.equal(out.totals.nightPayableMinutes.value,340);
 });
+
