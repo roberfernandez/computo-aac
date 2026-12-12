@@ -181,3 +181,23 @@ en la validación de PR. La comprobación de la fuente operativa histórica cubr
 las 1.096 fechas sin modificar sus categorías. Las correcciones de víspera y
 límite de mes eliminan dos discrepancias de la simulación histórica; las otras
 20 no se han convertido en reglas nuevas sin datos de servicio de 2027.
+
+## Marca vinculada al servicio del sábado — 12/12/2026
+
+Róber ha confirmado que el aviso debe identificarse con el servicio continuado
+del sábado que atraviesa la madrugada, aunque el cambio civil se produzca el
+domingo. En 2027 se muestra en 27/03 y 30/10, sin aviso en 28/03 ni 31/10.
+
+Se separa la presentación con `calendarServiceClockChange` y
+`calendarServiceLabel`. Las tarjetas, el detalle diario y la ficha marcan
+sólo el sábado. Las etiquetas generadas de domingo se presentan como domingo;
+los códigos operativos originales y sus metadatos permanecen intactos.
+Se conserva `calendarClockChange` para cálculos y exclusiones ya existentes:
+no se modifica la jornada de víspera de 8:04, el +1,36 del 28/03 de Róber,
+las reglas de abono, los horarios, los períodos ni los datos de SAP.
+
+La regresión cubre los sábados y domingos de primavera/otoño de 2024–2027,
+el límite de mes de 2029 y la conservación de la categoría, duración y saldo
+de la víspera. Es una corrección de presentación, candidata hasta que Róber
+confirme su funcionamiento. La comprobación local quedó interrumpida por
+una reconexión del entorno; se usa la validación del repositorio para el candidato.

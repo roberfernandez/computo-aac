@@ -132,6 +132,16 @@ export function calendarClockChange(year: number, month: number, day: number) {
     (weekday(year, month, day) === 6 && isLastSunday(year, month, day + 1));
 }
 
+// Calendar views identify the service that crosses the overnight change.
+// Civil-date metadata above remains unchanged for calculation/audit purposes.
+export function calendarServiceClockChange(year: number, month: number, day: number) {
+  return weekday(year, month, day) === 6 && calendarClockChange(year, month, day);
+}
+
+export function calendarServiceLabel(value: string) {
+  return typeof value === "string" ? value.replace(/\b(DIUMENGE|DISSABTE)[ _]CANVI[ _]HORA\b/g, "$1") : value;
+}
+
 function estimatedCategory(year: number, month: number, day: number): OfficialCategory {
   const dow = weekday(year, month, day), key = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
     tomorrow = new Date(Date.UTC(year, month - 1, day + 1)),
