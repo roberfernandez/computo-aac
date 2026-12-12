@@ -5,7 +5,7 @@ import { computoText } from "@/lib/computo-language";
 import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORY_RULES, calendarCategory, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
+import { CATEGORY_RULES, calendarCategory, calendarClockChange, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
 import {
   UploadCloud,
   CheckCircle2,
@@ -1348,7 +1348,7 @@ function roundingFactsFor(plan: YearPlan, year: number, profile: UserProfile): R
       const code = calendarCategory(year, month, d.day).code;
       const standardBalance = ["AGCG", "VISPERA_FESTIVO"].includes(d.status) &&
         !d.paidExtensionMinutes && d.modificationAccount !== "ANTERIOR" &&
-        d.special !== "NON_STOP_EXTRA" && !code?.includes("CANVI_HORA") &&
+        d.special !== "NON_STOP_EXTRA" && !calendarClockChange(year, month, d.day) &&
         !code?.endsWith("_FINS_23H");
       const balanceEligible = known && working === true && standardBalance && Number.isFinite(c.value) && Number.isFinite(c.workedMinutes);
       const nightEligible = known && working === true && !c.nightReason && Number.isFinite(c.nightPayableMinutes) && Number.isFinite(c.nightHours);
@@ -7545,6 +7545,7 @@ export default function Home() {
                   return <p className="mt-2 rounded-xl border border-[#eeb64b]/25 p-3 text-sm">
                     {category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {category.code?.replaceAll("_", " ") || "No disponible · còmput pendent"}.
                     {category.source === "estimated" ? " S’actualitzarà quan es carregui el calendari oficial." : " Es consulta per data i no es modifica des del calendari personal."}
+                    {calendarClockChange(year, month, selected.day) && !category.code?.includes("CANVI_HORA") && " També és dia de canvi d’hora."}
                   </p>;
                 })()}
               </div>
@@ -8142,6 +8143,9 @@ function MonthView({
                     : computoText(c.reason)}
                 </small>
                 <div className="day-marks">
+                  {calendarClockChange(year, month, d.day) && !calendarCategory(year, month, d.day).code?.includes("CANVI_HORA") && (
+                    <i>CANVI HORA</i>
+                  )}
                   {d.special !== "NINGUNA" ? (
                     <i>{computoText(specialMark(d.special))}</i>
                   ) : (calendarCategory(year, month, d.day).code === "VIGILIA_NON_STOP") && isWorking(d.status) ? (
@@ -8313,6 +8317,9 @@ function MonthView({
                   <TableCell>{d.baseStatus}</TableCell>
                   <TableCell>
                     <Badge variant="outline">{computoText(situationLabel(d))}</Badge>
+                    {calendarClockChange(year, month, d.day) && !calendarCategory(year, month, d.day).code?.includes("CANVI_HORA") && (
+                      <small className="ml-2 text-[#eeb64b]">Canvi d’hora</small>
+                    )}
                     {(calendarCategory(year, month, d.day).code === "VIGILIA_NON_STOP") && isWorking(d.status) && (
                       <small className="ml-2 text-[#eeb64b]">
                         Non stop pactat
