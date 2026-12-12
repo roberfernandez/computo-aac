@@ -35,8 +35,9 @@ Esta revisión sustituye el criterio anterior de fecha + concepto obligatorio.
   La conciliación por retrasos requiere que las dos partes del horario previsto
   coincidan con SAP, incluidas las partes previstas a cero y sin anotación.
 - Los derechos económicos con equivalencia y condiciones resueltas se revisan
-  aunque SAP no haya utilizado ese concepto en otro mes. Los datos insuficientes
-  siguen sin generar diferencias ficticias.
+  aunque SAP no haya utilizado ese concepto en otro mes, siempre que su
+  imputación sea comparable. Los datos insuficientes siguen sin generar
+  diferencias ficticias.
 - Se conservan las diferencias de imputación entre fechas y las revisiones
   aceptadas. Una previsión en un día sin calificar no reabre una revisión;
   una nueva valoración que revela una diferencia sí la reabre.
@@ -61,3 +62,26 @@ Se verifica también que las previsiones de noviembre y diciembre sin valoració
 diaria no reaparezcan. Verificación local: 52 pruebas superadas y ESLint sin
 diagnósticos en los dos módulos modificados. CI y publicación pendientes;
 la validación funcional del usuario requiere su confirmación expresa.
+
+## Corrección de contadores y de la alerta de Día Especial — 12/12/2026
+
+La PR #77 conservó un contador de filas mensuales: cuatro omisiones de Hora Nona
+en tres meses se presentaban como tres diferencias. Los contadores, el resumen
+por concepto y el botón de detalle pasan a contar fechas por concepto. El detalle
+y las revisiones guardadas siguen agrupados por mes; las claves y huellas de las
+revisiones no cambian. Una misma fecha en conceptos distintos son dos diferencias.
+
+La ampliación a conceptos económicos de #77 también convirtió una previsión de
+Día Especial en una diferencia por ausencia de anotación. El cálculo de ese
+concepto declara pendiente de conciliación su imputación en SAP. Se conserva la
+previsión laboral, pero la ausencia de esa anotación no puede interpretarse como
+cero hasta confirmar la equivalencia temporal. El comparador marca este concepto
+con `compareMissing: false`: las valoraciones expresas siguen siendo comparables.
+
+Es una salvaguarda general del concepto, no una excepción personal por fecha,
+descanso o cobro de otro plus. No se afirma que Festivo Trabajado E sustituya a
+Día Especial ni se cambian derechos, compatibilidades, importes o registros SAP.
+Los cuatro días de Hora Nona y la exclusión de días sin calificar se conservan.
+Verificación local de esta revisión: 54 pruebas superadas y ESLint sin
+diagnósticos en los tres módulos modificados. CI y publicación pendientes;
+la confirmación funcional del usuario se registra por separado.
