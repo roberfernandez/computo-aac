@@ -1,56 +1,63 @@
-# Contraste limitado a valoraciones registradas en SAP
+# Contraste de días ya calificados por SAP
 
-## Criterio autorizado — 12/12/2026
+## Norma general confirmada — 12/12/2026
 
-Róber solicita que el contraste muestre diferencias únicamente cuando SAP ya
-ha registrado la valoración correspondiente. Los días todavía sin valoración
-quedan fuera; no deben aparecer como «Pendents de contrastar» ni como incidencias.
-Base del cambio: `6709e75a74f2ce1b90de9b1abaf34a36be5e6005`.
+Róber solicita excluir los días que SAP aún no ha calificado y mantener las
+diferencias en los que sí lo ha hecho. La regla se aplica a todos los usuarios,
+letras, contratos y conceptos comparables. No se codifican excepciones para
+sus cuatro fechas de Hora Nona ni se cambia la regla laboral de ese concepto.
+Base: `7117d5638a8706ab47e883dd70382d71d8115b6f` (PR #76).
 
-La unidad de comparación es **fecha + concepto**. Que SAP haya valorado otro
-concepto del mismo día, que exista el calendario anual, que se haya descargado
-el mes o que la fecha ya haya pasado no demuestra que la valoración ausente
-sea un cero confirmado. Los ceros explícitos de SAP sí se comparan.
+La interpretación de #76 era demasiado restrictiva: exigía una anotación del
+mismo concepto para compararlo. Ocultaba la ausencia de Hora Nona en días
+que ya tenían otras valoraciones SAP. Róber ha rechazado ese comportamiento.
+Esta revisión sustituye el criterio anterior de fecha + concepto obligatorio.
 
-## Comportamiento
+## Evidencia y comparación
 
-- Un concepto/mes sin valoraciones SAP no genera una fila de comparación.
-- Un día de Còmput sin la valoración SAP correspondiente queda excluido de
-  totales, diferencias y contadores de pendientes del contraste.
-- Sólo se comparan las partes diurna/nocturna que SAP haya suministrado en
-  horas ordinarias; la parte ausente no se presume cero ni genera un pendiente.
-- Una valoración SAP explícita distinta de la cifra comparable de Còmput
-  sigue generando una diferencia, incluidos los ceros expresos.
-- Si SAP tiene una valoración pero Còmput aún no dispone de la cifra, se
-  conserva el estado interno de dato no comparable; no se inventa una
-  diferencia ni se presenta como una incidencia pendiente de SAP.
-- Desaparece el apartado «Pendents de contrastar». El resumen indica que el
-  alcance son las fechas y conceptos con valoraciones comparables. Los estados
-  internos de datos desconocidos no se convierten en coincidencias ficticias.
-- Se conservan las diferencias de imputación entre fechas, la conciliación de
-  retrasos cuando SAP confirma el horario previsto y las revisiones aceptadas.
-  Una previsión sin valoración SAP no reabre una revisión; nuevas valoraciones
-  diferentes sí pueden invalidar su huella y requerir revisión otra vez.
+- Un día está calificado cuando la extracción contiene al menos una fila de
+  valoración SAP fechada en ese día, con independencia del concepto. Un cero
+  explícito también es una valoración. El calendario anual, la fecha de
+  extracción, que el día haya pasado o que se haya valorado otro día del mes
+  no bastan para calificarlo.
+- Si no hay ninguna valoración en esa fecha, sus previsiones quedan fuera de
+  los totales comparados, las diferencias y los contadores de pendientes.
+- En un día calificado, se compara cada concepto con las unidades conocidas
+  de Còmput. Si falta la anotación y Còmput calcula una cantidad distinta de
+  cero, se muestran 0 unidades registradas en SAP y la diferencia. Se indica
+  «sense anotació del concepte» para distinguirlo de un cero explícito.
+- La ausencia de una fila no crea ni modifica registros SAP. Se conserva la
+  evidencia original; las unidades ausentes sólo se usan en la comparación.
+- No se inventan importes de Còmput desconocidos. Un dato no comparable se
+  conserva internamente y no se presenta como diferencia ni coincidencia.
+- Las horas ordinarias incluyen ambas partes conocidas de Còmput. La parte
+  omitida por SAP en un día calificado ya no se oculta comparando sólo la otra.
+  La conciliación por retrasos requiere que las dos partes del horario previsto
+  coincidan con SAP, incluidas las partes previstas a cero y sin anotación.
+- Los derechos económicos con equivalencia y condiciones resueltas se revisan
+  aunque SAP no haya utilizado ese concepto en otro mes. Los datos insuficientes
+  siguen sin generar diferencias ficticias.
+- Se conservan las diferencias de imputación entre fechas y las revisiones
+  aceptadas. Una previsión en un día sin calificar no reabre una revisión;
+  una nueva valoración que revela una diferencia sí la reabre.
 
-No se modifican las valoraciones originales, el importador, los puentes,
-permisos, reglas laborales ni calendarios personales. No hace falta reimportar:
-el contraste se recalcula al abrir el panel con las copias existentes.
+El apartado «Pendents de contrastar» sigue eliminado. La explicación del panel
+describe la calificación del día y la ausencia de conceptos en días calificados.
+No se modifican importadores, puentes, permisos, reglas laborales ni calendarios
+personales. No hace falta reimportar SAP: se recalcula con la copia existente.
 La incidencia intermitente de visibilidad del panel (#75) es independiente.
 
-## Verificación y continuidad
+## Comprobaciones y estado
 
-`tests/sap-comparison.test.mjs` cubre ausencia total de valoraciones, meses
-parciales y futuros, conceptos ausentes en días con otras valoraciones, ceros
-explícitos, cifras de Còmput desconocidas, partes de horas ordinarias y
-conservación/invalidez de revisiones aceptadas. Las expectativas anteriores
-que contaban fechas sin valoración como pendientes se sustituyen por el
-criterio solicitado. Se mantienen los casos de retrasos, nocturnidad temporal,
-festivos E y diferencias reales ya existentes.
+Las regresiones cubren la calificación por fecha en los seis conceptos directos,
+ausencia total de valoraciones, meses parcialmente valorados, fechas pasadas
+sin calificar, ceros explícitos, importes desconocidos, conceptos económicos
+omitidos, partes de horas ordinarias, retrasos y revisiones aceptadas.
 
-Verificación local: 46 pruebas superadas en comparación SAP, revisiones,
-plus de convenio en huelga, festivos entre meses, conceptos mensuales, hechos
-laborales y sincronización SAP. ESLint de los dos módulos modificados sin
-diagnósticos. La validación y compilación del repositorio se ejecutan en la PR
-sobre la base actual de main, conservando el aviso de cambio de hora del sábado.
-Publicación pendiente de esas comprobaciones. La confirmación de funcionamiento
-del usuario se registra por separado, sin darla por hecha.
+Las fechas 05/01, 02/04, 30/04 y 23/09 de 2026 son casos de regresión de la norma
+general, con datos sintéticos y varios perfiles T8/T4 y letras K/L/M/N. No se
+usan como excepciones de producción ni como prueba de la regla de Hora Nona.
+Se verifica también que las previsiones de noviembre y diciembre sin valoración
+diaria no reaparezcan. Verificación local: 52 pruebas superadas y ESLint sin
+diagnósticos en los dos módulos modificados. CI y publicación pendientes;
+la validación funcional del usuario requiere su confirmación expresa.
