@@ -29,3 +29,9 @@ Una execució exploratòria de proves històriques va trobar dependències de co
 ## Recuperació i continuïtat
 
 El canvi es pot revertir amb Git sense cap migració. No s'afegeixen dades personals, credencials ni calendaris al repositori. La validació visual i qualsevol errata detectada després de publicar es registraran separadament.
+
+## Revisió visual de publicació
+
+S’han revisat al navegador la portada, el perfil, el calendari mensual i les regles. La revisió ha detectat textos curts dels valors de resum (vacances, dies naturals, pendents i diumenges); es completen en català. L’ajuda del Plus Conveni descriu les exclusions de vaga legal i acompanyament mèdic familiar que el comptador ja aplicava, sense modificar-ne la regla.
+
+Després d’aquests ajustos: 16 proves afectades correctes, nova compilació correcta i novament 109 funcions i 372 mesos d’exportació idèntics. Continua pendent la confirmació de Róber.

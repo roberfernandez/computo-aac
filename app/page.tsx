@@ -6912,15 +6912,15 @@ export default function Home() {
                     label="Període detectat"
                     value={
                       summerSpan
-                        ? `${summerSpan.label} · ${summerSpan.naturalDays} días`
-                        : "Pendiente de calendario"
+                        ? `${summerSpan.label} · ${summerSpan.naturalDays} dies`
+                        : "Pendent del calendari"
                     }
                   />
                   <Stat
                     label="Hores del contracte"
                     value={
                       summerTargetHours === undefined
-                        ? "Pendiente"
+                        ? "Pendent"
                         : computoText(formatHours(summerTargetHours))
                     }
                   />
@@ -6929,7 +6929,7 @@ export default function Home() {
                     value={
                       Object.keys(plan).length
                         ? computoText(formatHours(annualOrdinaryHours))
-                        : "Sin calendario"
+                        : "Sense calendari"
                     }
                   />
                 </>
@@ -6940,13 +6940,13 @@ export default function Home() {
                     label="Vacances de l’any"
                     value={
                       vacationSatisfiedDays
-                        ? `${vacationSatisfiedDays}/22 · ${vacationOwed ? `Se te debe ${vacationOwed}` : "Completo"}${followingYearVacationUse ? ` · ${followingYearVacationUse} usados en ${year + 1}` : ""}`
-                        : "Sin asignar"
+                        ? `${vacationSatisfiedDays}/22 · ${vacationOwed ? `Et deuen ${vacationOwed}` : "Complet"}${followingYearVacationUse ? ` · ${followingYearVacationUse} utilitzats el ${year + 1}` : ""}`
+                        : "Sense assignar"
                     }
                   />
                   <Stat
                     label="Anys anteriors utilitzats"
-                    value={`${priorUsed} días`}
+                    value={`${priorUsed} dies`}
                   />
                   <div className="bg-[#0c2028] p-4">
                     <Label
@@ -7774,7 +7774,7 @@ function AnnualView({
                   label="Hores del contracte"
                   value={
                     summerTargetHours === undefined
-                      ? "Pendiente de calendario"
+                      ? "Pendent del calendari"
                       : computoText(formatHours(summerTargetHours))
                   }
                 />
@@ -7782,8 +7782,8 @@ function AnnualView({
                   label="Període detectat"
                   value={
                     summerSpan
-                      ? `${summerSpan.label} · ${summerSpan.naturalDays} días`
-                      : "Pendiente de calendario"
+                      ? `${summerSpan.label} · ${summerSpan.naturalDays} dies`
+                      : "Pendent del calendari"
                   }
                 />
                 <AnnualStat
@@ -7792,7 +7792,7 @@ function AnnualView({
                 />
                 <AnnualStat
                   label={summer.percentage === "75" ? "Lletra + AT" : "Lletra + torn"}
-                  value={summerAssignmentSummary || "Pendiente"}
+                  value={summerAssignmentSummary || "Pendent"}
                 />
                 <AnnualStat
                   label="Nocturnitat variable"
@@ -7816,7 +7816,7 @@ function AnnualView({
                 {annualPlusFestiu > 0 && (
                   <AnnualStat
                     label="Diumenges treballats · calendari"
-                    value={`${annualPlusFestiu} domingos`}
+                    value={`${annualPlusFestiu} diumenges`}
                   />
                 )}
                 <AnnualStat label="Lletra de festa" value={profile.fiestaLetter} />
@@ -8420,7 +8420,7 @@ function Rules({ profile, year }: { profile: UserProfile; year: number }) {
       <Rule
         n="14"
         title="Plus Conveni"
-        text="Compta tots els dies del mes excepte els de tipus FEST, inclosos els descansos DCOM, MINI, LAUDO i les vacances. El resultat és provisional mentre quedin dies pendents de revisió."
+        text="Compta tots els dies del mes excepte els de tipus FEST, els de vaga legal i els permisos d’acompanyament mèdic familiar de jornada completa. Inclou els descansos DCOM, MINI, LAUDO i les vacances. El resultat és provisional mentre quedin dies pendents de revisió."
       />
     </div>
   );
