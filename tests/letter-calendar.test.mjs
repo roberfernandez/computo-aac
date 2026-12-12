@@ -83,6 +83,7 @@ test('migration preserves manual work, notes, hours, confirmations and uploaded 
   const old=legacy('M');old[3].confirmed=true;
   Object.assign(old[3].days[28],{manualEdited:true,calendarOriginalStatus:'AGCG',note:'servei canviat',customStart:'12:00',customEnd:'20:00',extraHours:1});
   Object.assign(old[10].days[11],{status:'PERMISO',permissionKind:'FAMILY_MEDICAL_FULL_DAY',note:'permís'});
+  Object.assign(old[1].days[0],{paidExtensionMinutes:12});
   const uploaded=clone(old[12]);uploaded.original.forEach(d=>d.note='');old[12]=uploaded;
   delete old[8];
   const before=clone(old),updated=c.reconcileGeneratedYearPlan(old,forecast('M'));
@@ -93,8 +94,20 @@ test('migration preserves manual work, notes, hours, confirmations and uploaded 
   assert.equal(updated[3].confirmed,true);
   assert.equal(updated[10].days[11].status,'PERMISO');
   assert.equal(updated[10].days[11].baseStatus,'FEST');
+  assert.equal(updated[1].days[0].paidExtensionMinutes,12);
   assert.deepEqual(updated[12],uploaded);assert.equal(updated[8],undefined);
   assert.deepEqual(c.reconcileGeneratedYearPlan(updated,forecast('M')),updated);
+});
+
+test('a paid extension without a legacy manual flag is still retained on a new official rest',()=>{
+  const old=legacy('M');old[3].days[28].paidExtensionMinutes=12;
+  old[10].days[11].note='Anotació personal';
+  const updated=load(2027,'M',old).plan;
+  assert.equal(updated[3].days[28].status,'AGCG');
+  assert.equal(updated[3].days[28].baseStatus,'FEST');
+  assert.equal(updated[3].days[28].paidExtensionMinutes,12);
+  assert.equal(updated[10].days[11].note,'Anotació personal');
+  assert.equal(updated[10].days[11].status,'AGCG');
 });
 
 test('an automatic vacation allocation on a new rest is released; the other period days remain',()=>{

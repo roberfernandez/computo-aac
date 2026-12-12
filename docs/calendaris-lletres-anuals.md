@@ -100,3 +100,14 @@ reconciliació idempotent, canvis manuals i imatges preservats, reassignació
 de períodes/LAUDO i descansos sense hores ordinàries/nocturnitat/Plus Convenio
 en els perfils compatibles. `tests/payroll-sync.test.mjs` comprova també
 la còpia de recuperació dins el compte.
+
+Verificació del candidat: extracció validada de les 1.460 dates i comprovació
+visual de les pàgines; suite local de 69 proves superades i una
+prova opcional d’imatge privada omesa, inclosa la càrrega d’una ampliació pagada
+sense marca manual i una anotació personal. ESLint sense errors i build de producció correcte.
+CI del primer commit `f2f1da6` completat correctament (execució `48956126082`).
+La comprovació TypeScript completa mostra els mateixos vuit diagnòstics que
+la base `05a7d4f`, sense diagnòstics nous: no es declara aquesta comprovació
+com a superada. El build manté la configuració existent que no la bloqueja.
+S’ha actualitzat una asserció antiga del resum retributiu perquè verifiqui
+la presentació ja publicada dels valors resolts diferents de zero.

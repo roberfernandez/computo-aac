@@ -588,6 +588,12 @@ function makeDays(year: number, month: number, reviewing = true): DayData[] {
     note: "",
   }));
 }
+function hasPersonalDayAdjustments(day: DayData) {
+  return !!(day.manualEdited || day.special !== "NINGUNA" || day.extraHours ||
+    day.startExtraMinutes || day.endExtraMinutes || day.paidExtensionMinutes ||
+    day.customStart || day.customEnd || day.medicalStart || day.medicalEnd ||
+    day.permissionKind || day.officialHolidayMode);
+}
 function normalizeDays(raw: DayData[], year: number, month: number) {
   return raw.map((d: any) => {
     const legacyEve = d.status === "VISPERA_FESTIVO",
@@ -3761,18 +3767,17 @@ function reconcileGeneratedYearPlan(source: YearPlan, canonical: YearPlan): Year
       days: base.days.map(baseDay => {
         const previous = previousMonth.days.find(day => day.day === baseDay.day);
         if (!previous) return baseDay;
+        const manuallyChanged = hasPersonalDayAdjustments(previous);
         // Period dates remain saved. A newly published rest day no longer
         // consumes a day of that automatically applied period.
-        if (previous.periodId && !previous.manualEdited &&
+        if (previous.periodId && !manuallyChanged &&
           previous.baseStatus === "AGCG" && baseDay.baseStatus === "FEST" &&
           ["VACACIONES", "MINI", "LAUDO", "RJ", "PATERNIDAD", "VAC_ANTERIOR"].includes(previous.status)) {
           if (previous.status === "LAUDO") displacedLaudo.add(previous.periodId);
           return { ...previous, ...baseDay, periodId: undefined, priorOrigin: undefined,
             ...(previous.calendarOriginalStatus !== undefined ? { calendarOriginalStatus: baseDay.baseStatus } : {}) };
         }
-        const personal = previous.manualEdited || previous.periodId ||
-          previous.status !== previous.baseStatus || previous.special !== "NINGUNA" ||
-          previous.extraHours || previous.customStart || previous.customEnd ||
+        const personal = manuallyChanged || previous.periodId || previous.status !== previous.baseStatus ||
           (previous.note && !previous.note.startsWith(prefix));
         return {
           ...previous,
@@ -5160,9 +5165,8 @@ function repairStoredPlan(
         const untouched =
           d.status === d.baseStatus &&
           !d.periodId &&
-          d.special === "NINGUNA" &&
-          !d.extraHours &&
-          !d.manualEdited;
+          !hasPersonalDayAdjustments(d) &&
+          (!d.note || d.note === corrected.note);
         return untouched
           ? { ...corrected }
           : {
