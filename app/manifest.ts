@@ -4,14 +4,14 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Cómputo AAC",
-    short_name: "Cómputo AAC",
-    description: "Previsión y seguimiento del cómputo laboral AAC.",
+    name: "Còmput AAC",
+    short_name: "Còmput AAC",
+    description: "Previsió i seguiment del còmput laboral AAC.",
     start_url: "/computo-aac/",
     display: "standalone",
     background_color: "#07151b",
     theme_color: "#07151b",
-    lang: "es",
+    lang: "ca",
     icons: [
       {
         src: "/computo-aac/computo-aac-v3-192.png",
@@ -27,3 +27,4 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
   };
 }
+

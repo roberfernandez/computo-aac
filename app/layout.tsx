@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Cómputo AAC",
-  description: "Calculadora del calendario laboral AAC: cómputo diario, semanal, mensual y anual.",
-  applicationName: "Cómputo AAC",
+  title: "Còmput AAC",
+  description: "Calculadora del calendari laboral AAC: còmput diari, setmanal, mensual i anual.",
+  applicationName: "Còmput AAC",
   manifest: "/computo-aac/manifest.webmanifest",
   icons: {
     icon: [{ url: "/computo-aac/computo-aac-v3-192.png", sizes: "192x192", type: "image/png" }],
@@ -14,5 +14,6 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({children}:{children:React.ReactNode}){
-  return <html lang="es"><body>{children}</body></html>;
+  return <html lang="ca"><body>{children}</body></html>;
 }
+

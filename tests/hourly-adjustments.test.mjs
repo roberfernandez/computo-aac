@@ -103,9 +103,10 @@ test('the real bulk action applies hourly adjustments atomically and restores th
   c.applyBulkSituation();
   assert.deepEqual(Array.from(saved,d=>calc(d).shift),['17:46–00:50','17:46–02:50','20:30–05:00']);
   assert.equal(c.previousYearCreditMinutes({7:{days:saved}},2026,profile),120);
-  assert.match(message,/2 días/);
+  assert.match(message,/2 dies/);
   saved=null;c.bulkModification.extraHours=-24;c.applyBulkSituation();
   assert.equal(saved,null);assert.match(message,/Día 23/);
   c.bulkSituation='restore';c.plan={7:{original:[day(23),day(24),day(25)]}};c.applyBulkSituation();
   assert.ok(saved.every(d=>d.special==='NINGUNA'));
 });
+
