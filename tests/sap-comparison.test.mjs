@@ -116,14 +116,14 @@ test("partial November and missing December keep forecasted Hora Nona outside di
  assert.deepEqual(find(11).days,[{date:"2026-11-20",sap:0,computed:.25,difference:.25}]);
 });
 
-test("ordinary hours compare only the daytime or nighttime component supplied by SAP",()=>{
+test("ordinary hours include an omitted nonzero part on a day SAP has already qualified",()=>{
  const doc=fixture(),f=facts(),d=f.months[10].days[0];
  d.metrics.ordinaryHours.value=6;
  doc.valoraciones["2026-10"]=[{Date:d.date,LongText:"Horas Ordinarias Diurnas",Number:"3"}];
  const compare=()=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.period==="2026-10"&&r.id==="ordinaryHours");
- assert.equal(compare().computed,null);
+ assert.deepEqual([compare().status,compare().sap,compare().computed],["diff",3,6]);
  d.metrics.ordinarySapDayHours={state:"known",value:3};
- assert.deepEqual([compare().status,compare().sap,compare().computed,compare().pendingDays],["match",3,3,0]);
+ assert.deepEqual([compare().status,compare().sap,compare().computed,compare().pendingDays],["diff",3,6,0]);
  doc.valoraciones["2026-10"].push({Date:d.date,LongText:"Horas Ordinarias Nocturna",Number:"3"});
  assert.deepEqual([compare().status,compare().sap,compare().computed],["match",6,6]);
 });
@@ -177,12 +177,14 @@ test("an annual calendar and successful extraction without valuations create no 
  assert.equal(JSON.stringify({doc,f}),before);
 });
 
-test("rating another concept on a date does not turn an absent valuation into zero or a pending incident",()=>{
+test("a rated day reveals an omitted concept while another unrated day is excluded",()=>{
  const doc=fixture(),f=facts();
  doc.valoraciones['2026-10']=doc.valoraciones['2026-10'].filter(r=>r.LongText==='Plus Convenio');
  f.months[10].days[1].metrics.plusConveniDays.value=1;
  const report=compareSapToComputo(validateSapExport(doc),f);
- assert.equal(report.rows.find(r=>r.id==='horaNonaHours'),undefined);
+ const nona=report.rows.find(r=>r.id==='horaNonaHours');
+ assert.equal(nona.status,'diff');assert.equal(nona.pendingDays,0);
+ assert.deepEqual(nona.days,[{date:'2026-10-01',sap:0,computed:.5,difference:.5,sapMissing:true}]);
  const row=report.rows.find(r=>r.id==='plusConveniDays');
  assert.equal(row.status,'match');assert.equal(row.pendingDays,0);
  assert.equal(row.sap,1);assert.equal(row.computed,1);
@@ -206,13 +208,13 @@ test("a rated SAP date with unknown Còmput values never becomes a fabricated di
  assert.deepEqual(row.pendingDates,['2026-10-01']);
 });
 
-test("a difference in one rated ordinary-hours component is visible without inventing the absent component",()=>{
+test("the rated ordinary-hours total includes both parts of the known Còmput amount",()=>{
  const doc=fixture(),f=facts(),d=f.months[10].days[0];
  Object.assign(d.metrics,{ordinaryHours:{state:'known',value:6},ordinarySapDayHours:{state:'known',value:3}});
  doc.valoraciones['2026-10']=[{Date:d.date,LongText:'Horas Ordinarias Diurnas',Number:'3.5'}];
  const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='ordinaryHours');
- assert.equal(row.status,'diff');assert.equal(row.sap,3.5);assert.equal(row.computed,3);
- assert.equal(row.pendingDays,0);assert.deepEqual(row.days,[{date:d.date,sap:3.5,computed:3,difference:-.5}]);
+ assert.equal(row.status,'diff');assert.equal(row.sap,3.5);assert.equal(row.computed,6);
+ assert.equal(row.pendingDays,0);assert.deepEqual(row.days,[{date:d.date,sap:3.5,computed:6,difference:2.5}]);
 });
 
 test("unrated forecasts do not reopen an accepted difference; a new rated difference does",()=>{
@@ -225,5 +227,87 @@ test("unrated forecasts do not reopen an accepted difference; a new rated differ
  doc.valoraciones['2026-10'].push({Date:'2026-10-02',LongText:'Prima Hora Nona',Number:'0'});
  assert.equal(isAcceptedReview(compare(),accepted),false);
  assert.equal(compare().days.length,2);
+});
+
+test("qualification is per day for every directly comparable concept, without month or extraction cutoffs",()=>{
+ const cases=[['horaNonaHours',.5],['plusConveniDays',1],['nightPayableHours',4.2],['ordinaryHours',6.06],['dcom',1],['fest',1]];
+ for(const [id,value] of cases){
+   const doc=fixture(),f=facts(),[rated,unrated]=f.months[10].days;
+   doc.extraido='2026-12-01T10:00:00Z';
+   doc.valoraciones['2026-10']=[{Date:rated.date,LongText:'Valoració diària SAP',Number:'1'}];
+   for(const d of f.months[10].days)for(const metric of Object.values(d.metrics))metric.value=0;
+   for(const d of [rated,unrated]){
+     if(id==='dcom')d.activity.calendarBaseStatus='DCOM';
+     else if(id==='fest')d.activity.weeklyRest=true;
+     else d.metrics[id].value=value;
+   }
+   const before=JSON.stringify(doc),report=compareSapToComputo(validateSapExport(doc),f);
+   const row=report.rows.find(r=>r.id===id);
+   assert.equal(row.status,'diff',id);assert.equal(row.pendingDays,0,id);
+   assert.deepEqual(row.days,[{date:rated.date,sap:0,computed:value,difference:value,sapMissing:true}],id);
+   assert.equal(JSON.stringify(doc),before);
+   // Calendar, past date and a rated neighbour never qualify the other date.
+   assert.equal(report.rows.some(r=>r.days.some(d=>d.date===unrated.date)),false,id);
+ }
+});
+
+test("the four reported Hora Nona omissions are visible by the general rule for all letter and contract profiles",()=>{
+ const dates=['2026-01-05','2026-04-02','2026-04-30','2026-09-23'];
+ for(const letter of ['K','L','M','N'])for(const [turn,percent] of [['T8',85.81],['T8',75],['T8',50],['T4',100]]){
+   const doc=fixture(),f={year:2026,profile:{letter,turn,percent},months:{}};
+   for(const period of Object.keys(doc.valoraciones))doc.valoraciones[period]=[];
+   for(const date of [...dates,'2026-11-20','2026-12-04']){
+     const month=Number(date.slice(5,7)),period=date.slice(0,7);
+     f.months[month]??={days:[]};
+     f.months[month].days.push({date,schedule:'18:46–02:50',activity:{working:true},metrics:{horaNonaHours:{state:'known',value:.25}}});
+     if(dates.includes(date))doc.valoraciones[period].push({Date:date,LongText:'Plus Convenio',Number:'1'});
+   }
+   const rows=compareSapToComputo(validateSapExport(doc),f).rows.filter(r=>r.id==='horaNonaHours');
+   assert.deepEqual(rows.flatMap(r=>r.days.map(d=>d.date)),dates,`${letter} ${turn} ${percent}`);
+   assert.equal(rows.every(r=>r.status==='diff'&&r.pendingDays===0),true);
+   assert.equal(rows.flatMap(r=>r.days).every(d=>d.sapMissing&&d.sap===0&&d.computed===.25),true);
+ }
+});
+
+test("a newly qualified day exposes its missing concept and reopens the relevant accepted review",()=>{
+ const doc=fixture(),f=facts();
+ const compare=()=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='horaNonaHours');
+ const entry={fingerprint:comparisonFingerprint(compare()),note:'Reviewed'};
+ f.months[10].days[1].metrics.horaNonaHours.value=.75;
+ assert.equal(isAcceptedReview(compare(),entry),true);
+ doc.valoraciones['2026-10'].push({Date:'2026-10-02',LongText:'Plus Convenio',Number:'1'});
+ assert.equal(isAcceptedReview(compare(),entry),false);
+ assert.deepEqual(compare().days[1],{date:'2026-10-02',sap:0,computed:.75,difference:.75,sapMissing:true});
+});
+
+test("a known economic entitlement omitted on a rated day is compared even if SAP never uses that concept",()=>{
+ const doc=fixture(),f=facts(),m=f.months[10];
+ m.period='2026-10';m.profile={percent:85.81};
+ for(const d of m.days)d.activity={...d.activity,working:false,scheduleResolved:true,officialHolidayMode:null};
+ const d=m.days[0];d.schedule='08:00–14:00';
+ d.activity={...d.activity,working:true,ordinary:true,officialHolidayMode:'E'};
+ const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='official-holiday-e');
+ assert.equal(row.status,'diff');
+ assert.deepEqual(row.days,[{date:d.date,sap:0,computed:1,difference:1,sapMissing:true}]);
+});
+
+test("the late-finish exception cannot conceal a missing nonzero scheduled ordinary-hours part",()=>{
+ const doc=fixture(),f=facts(),d=f.months[10].days[0],known=value=>({state:'known',value});
+ Object.assign(d.metrics,{ordinarySapHours:known(6.13),scheduledOrdinarySapDayHours:known(3.23),scheduledOrdinarySapNightHours:known(2.83)});
+ doc.valoraciones['2026-10']=[{Date:d.date,LongText:'Horas Ordinarias Diurnas',Number:'3.23'}];
+ const compare=()=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='ordinaryHours');
+ assert.equal(compare().status,'diff');assert.equal(compare().computed,6.13);
+ // A genuinely zero scheduled night part can still reconcile a late finish.
+ d.metrics.scheduledOrdinarySapNightHours=known(0);
+ assert.equal(compare().status,'match');assert.equal(compare().computed,3.23);
+});
+
+test("temporal allocation still recognises a missing concept on another qualified day",()=>{
+ const doc=fixture(),f=facts();
+ doc.valoraciones['2026-10']=[{Date:'2026-10-19',LongText:'Plus Convenio',Number:'1'},{Date:'2026-10-20',LongText:'Nocturnidad Variable',Number:'1'}];
+ f.months[10].days[18].metrics.nightPayableHours.value=1;
+ const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='nightPayableHours');
+ assert.equal(row.status,'temporal');assert.equal(row.difference,0);
+ assert.equal(row.days[0].date,'2026-10-19');assert.equal(row.days[0].sapMissing,true);
 });
 

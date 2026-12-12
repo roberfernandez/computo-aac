@@ -10,7 +10,7 @@ import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string};
 type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>};
 type StoredDoc = {key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[]};
-type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number}[];note:string;status:string;reason:string;pendingDates:string[]};
+type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number;sapMissing?:boolean}[];note:string;status:string;reason:string;pendingDates:string[]};
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
@@ -455,7 +455,7 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
               {completed>0 ? `${comparison.summary.match} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
               Cada comprovació correspon a un concepte laboral en un mes, no a un dia ni a una nòmina.
             </p>
-            <p className="mt-1 text-xs text-white/70">Només es comparen les dates i els conceptes amb una valoració registrada a SAP i dades comparables a Còmput. Les dates encara sense valorar queden fora del contrast.</p>
+            <p className="mt-1 text-xs text-white/70">Només es comparen els dies que SAP ja ha valorat i amb dades comparables a Còmput. Si falta un concepte en un dia ja valorat i Còmput en calcula unitats, es mostra la diferència. Els dies encara sense valorar queden fora del contrast.</p>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-amber-400/25 bg-[#0b2029] p-3">
@@ -497,7 +497,7 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
                 </summary>
                 {r.note&&<p className="mt-2 text-xs text-white/70">{r.note}</p>}
                 <ul className="mt-2 space-y-1">{r.days.slice(0,35).map(d=><li key={d.date} className="text-xs">
-                  {d.date}: TMB {showNum(d.sap)}, Còmput {showNum(d.computed)}
+                  {d.date}: TMB {showNum(d.sap)}{d.sapMissing?" (sense anotació del concepte)":""}, Còmput {showNum(d.computed)}
                 </li>)}</ul>
                 <label className="mt-3 block text-xs text-white/80" htmlFor={"sap-review-"+key}>Observació opcional</label>
                 <textarea id={"sap-review-"+key} rows={2} maxLength={500}
