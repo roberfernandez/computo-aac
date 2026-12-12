@@ -58,5 +58,6 @@ test("monthly pay tiles render after the calendar and omit zero or unknown conce
   assert.match(page,/showMonthlyConcept\(monthOrdinaryHours\) && <div className="month-kpi"/);
   assert.match(page,/showMonthlyConcept\(monthPlusConvenio\) && <div className="month-kpi payroll"/);
   assert.match(page,/className="month-kpis month-kpis-below"/);
-  assert.match(page,/Unidades estimadas según condiciones/);
+  assert.match(page,/Unitats estimades segons les condicions/);
 });
+

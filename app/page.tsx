@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-img-element, react-hooks/set-state-in-effect */
 "use client";
 
+import { computoText } from "@/lib/computo-language";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_RULES, calendarCategory, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
@@ -178,21 +179,8 @@ type ShiftDefinition = {
   value: number;
 };
 
-const MONTHS = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
-];
-const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
+const MONTHS = ["gener","febrer","març","abril","maig","juny","juliol","agost","setembre","octubre","novembre","desembre"];
+const WEEKDAYS = ["Dl","Dt","Dc","Dj","Dv","Ds","Dg"];
 const INITIAL_YEAR = new Date().getFullYear();
 const APP_BUILD = (process.env.NEXT_PUBLIC_GIT_SHA || "local").slice(0, 7);
 const DEFAULT_PROFILE: UserProfile = {
@@ -5237,14 +5225,14 @@ export default function Home() {
     [days, setDays] = useState<DayData[]>(() => makeDays(INITIAL_YEAR, 1));
   const [syncState, setSyncState] = useState<SyncState>("local");
   const [officialRevision, setOfficialRevision] = useState(0);
-  const [calendarStatus, setCalendarStatus] = useState("Cargando calendario oficial…");
+  const [calendarStatus, setCalendarStatus] = useState("Carregant el calendari oficial…");
   const [calendarRetry, setCalendarRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const projectedYear = year > new Date().getFullYear();
     setCalendarStatus(projectedYear
-      ? `Previsión orientativa ${year}: se aplican la continuidad de la letra y categorías estimadas hasta cargar el calendario TMB.`
-      : `Cargando calendario oficial ${year}…`);
+      ? `Previsió orientativa ${year}: s’apliquen la continuïtat de la lletra i les categories estimades fins que es carregui el calendari TMB.`
+      : `Carregant el calendari oficial ${year}…`);
     const sourceYears = [year];
     // Only load an adjacent year if saved credited work actually needs its rules.
     try {
@@ -5256,16 +5244,16 @@ export default function Home() {
       const missing = calendars.flatMap(c => [...c].filter(([, code]) => code === null).map(([date]) => date));
       setCalendarStatus(missing.length
         ? projectedYear
-          ? `Calendario oficial ${year} cargado. ${missing.length} fechas sin categoría usan una estimación hasta que se complete el calendario.`
-          : `Calendario oficial cargado. Categoría no disponible: ${missing.join(", ")}. Solo quedan pendientes los cálculos que necesiten esas categorías.`
-        : `Calendario oficial ${year} cargado y disponible en esta sesión.`);
+          ? `Calendari oficial ${year} carregat. ${missing.length} dates sense categoria utilitzen una estimació fins que es completi el calendari.`
+          : `Calendari oficial carregat. Categoria no disponible: ${missing.join(", ")}. Només queden pendents els càlculs que necessitin aquestes categories.`
+        : `Calendari oficial ${year} carregat i disponible en aquesta sessió.`);
       setOfficialRevision(v => v + 1);
     }).catch(() => {
       if (cancelled) return;
       setOfficialRevision(v => v + 1);
       setCalendarStatus(projectedYear
-        ? `Calendario TMB ${year} aún no disponible. Se muestra una previsión orientativa con categorías estimadas; al cargar el calendario intranet se actualizarán los cálculos.`
-        : "No se ha podido cargar el calendario oficial. El reconocimiento de colores sigue disponible; las jornadas sin categoría y sus totales quedan pendientes. Reintenta la carga.");
+        ? `Calendari TMB ${year} encara no disponible. Es mostra una previsió orientativa amb categories estimades; en carregar el calendari de la intranet s’actualitzaran els càlculs.`
+        : "No s’ha pogut carregar el calendari oficial. El reconeixement de colors continua disponible; les jornades sense categoria i els seus totals queden pendents. Torna a provar de carregar-lo.");
     });
     return () => { cancelled = true; };
   }, [year, calendarRetry]);
@@ -5280,7 +5268,7 @@ export default function Home() {
     [busy, setBusy] = useState(false),
     [detectorVersion, setDetectorVersion] = useState(0),
     [message, setMessage] = useState(
-      "Sube el calendario anual para crear la previsión completa.",
+      "Puja el calendari anual per crear la previsió completa.",
     );
   const [selected, setSelected] = useState<DayData | null>(null),
     [multiSelectActive, setMultiSelectActive] = useState(false),
@@ -5413,18 +5401,18 @@ export default function Home() {
             setDetectorVersion(ANNUAL_DETECTOR_VERSION);
             setPlan(corrected);
             setDays(corrected[selectedMonth]?.days || makeDays(y, selectedMonth));
-            setMessage(`Previsión ${y} corregida según el calendario perpetuo de la letra ${profile.fiestaLetter}.`);
+            setMessage(`Previsió ${y} corregida segons el calendari perpetu de la lletra ${profile.fiestaLetter}.`);
             return;
           }
         }
         setMessage(
           generatedByLetter
-            ? `Calendario ${y} recuperado · continuidad de la letra ${profile.fiestaLetter}.`
+            ? `Calendari ${y} recuperat · continuïtat de la lletra ${profile.fiestaLetter}.`
             : Object.keys(normalized).length
             ? detectorIsCurrent
-              ? `Previsión anual recuperada · detector v${ANNUAL_DETECTOR_VERSION}.`
-              : "Calendario anual recuperado. Los datos guardados se mantienen; no es necesario volver a subirlo."
-            : "Sube el calendario anual para crear la previsión completa.",
+              ? `Previsió anual recuperada · detector v${ANNUAL_DETECTOR_VERSION}.`
+              : "Calendari anual recuperat. Es mantenen les dades desades; no cal tornar-lo a pujar."
+            : "Puja el calendari anual per crear la previsió completa.",
         );
         return;
       } catch {}
@@ -5448,13 +5436,13 @@ export default function Home() {
       setPlan(generated);
       setDays(generated[selectedMonth]?.days || makeDays(y, selectedMonth));
       setMessage(
-        `Calendario ${y} generado según el calendario perpetuo de la letra ${profile.fiestaLetter}.`,
+        `Calendari ${y} generat segons el calendari perpetu de la lletra ${profile.fiestaLetter}.`,
       );
       return;
     }
     setPlan({});
     setDays(makeDays(y, selectedMonth));
-    setMessage("Sube el calendario anual para crear la previsión completa.");
+    setMessage("Puja el calendari anual per crear la previsió completa.");
   }
   // Primero sincroniza la copia compartida y después carga el año ya convergido.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5464,7 +5452,7 @@ export default function Home() {
       try{
         const session=readSharedSession(),uid=session?await authenticatedUserId(session):null;
         if(uid&&session)await applyAccountCorrections(uid,session);
-      }catch{setMessage("No se han aplicado las correcciones privadas: se conserva la planificación anterior.");}
+      }catch{setMessage("No s’han aplicat les correccions privades: es conserva la planificació anterior.");}
       loadYear(INITIAL_YEAR);
       try {
         const stored = localStorage.getItem("metro-profile-v2"),
@@ -5731,13 +5719,13 @@ export default function Home() {
     if (annualPreview) URL.revokeObjectURL(annualPreview);
     setAnnualFile(f);
     setAnnualPreview(URL.createObjectURL(f));
-    setMessage("Calendario anual preparado. Pulsa Crear previsión.");
+    setMessage("Calendari anual preparat. Prem Crea la previsió.");
   }
   function chooseMonthly(f: File) {
     if (monthlyPreview) URL.revokeObjectURL(monthlyPreview);
     setMonthlyFile(f);
     setMonthlyPreview(URL.createObjectURL(f));
-    setMessage("Captura mensual preparada. Pulsa Analizar mes.");
+    setMessage("Captura mensual preparada. Prem Analitza el mes.");
   }
   function openMonth(m: number) {
     let targetYear = year;
@@ -5773,12 +5761,12 @@ export default function Home() {
   }
   async function analyzeYear() {
     if (!annualFile) {
-      setMessage("Primero selecciona el calendario anual.");
+      setMessage("Selecciona primer el calendari anual.");
       return;
     }
     setBusy(true);
     setProgress(12);
-    setMessage("Leyendo los doce meses…");
+    setMessage("Llegint els dotze mesos…");
     try {
       // The annual request is shared with the screen loader, never per cell.
       await officialCalendar.load(year).catch(() => undefined);
@@ -5795,7 +5783,7 @@ export default function Home() {
         if (savedPreview) setCloudAnnualPreview(savedPreview);
       } catch (imageError) {
         console.warn("[Còmput AAC] No se pudo guardar la imagen anual en la nube", imageError);
-        setMessage("Previsión creada, pero no se pudo guardar la imagen en la nube.");
+        setMessage("Previsió creada, però no s’ha pogut desar la imatge al núvol.");
       }
       localStorage.setItem(
         `metro-detector-version-${year}`,
@@ -5815,15 +5803,15 @@ export default function Home() {
         0,
       );
       setMessage(
-        `Detector v${ANNUAL_DETECTOR_VERSION} · Previsión de ${year} creada: ${total} días. Geometría estable sin OpenCV interactivo: ${found.openCvFallbackMonths.length}/12 meses en modo base.${found.openCvFallbackMonths.length ? ` Fallback geométrico en meses: ${found.openCvFallbackMonths.join(", ")}.` : ""}${found.openCvError ? ` ${found.openCvError}.` : ""} Lectura directa prioritaria. Paleta auxiliar de ${found.paletteClusters} grupos recuperó ${found.paletteChanged} lecturas dudosas. Calibración local recuperó ${found.calibrated} lecturas (por mes: ${found.calibratedByMonth.join(" · ")}). Lecturas realmente dudosas: ${found.uncertain} (por mes: ${found.uncertainByMonth.join(" · ")}).${found.uncertain ? ` Días dudosos: ${found.uncertainDaysByMonth.join(" · ")}.` : ""} Azul marino por identificar: ${found.blueAmbiguous} (por mes: ${found.blueByMonth.join(" · ")}).${found.blueAmbiguous ? ` Días azules: ${found.blueDaysByMonth.join(" · ")}. Revísalos en Detalle mensual y usa la selección múltiple para asignar la categoría correcta.` : ""} Diferencias visibles respecto al ciclo base: ${found.cycleDifferences} (informativas; pueden ser vacaciones, permisos, festivos u otras excepciones reales).`,
+        `Detector v${ANNUAL_DETECTOR_VERSION} · Previsió de ${year} creada: ${total} dies. Geometria estable sense OpenCV interactiu: ${found.openCvFallbackMonths.length}/12 mesos en mode base.${found.openCvFallbackMonths.length ? ` Alternativa geomètrica en els mesos: ${found.openCvFallbackMonths.join(", ")}.` : ""}${found.openCvError ? ` ${found.openCvError}.` : ""} Lectura directa prioritària. Paleta auxiliar de ${found.paletteClusters} grups ha recuperat ${found.paletteChanged} lectures dubtoses. El calibratge local ha recuperat ${found.calibrated} lectures (per mes: ${found.calibratedByMonth.join(" · ")}). Lectures realment dubtoses: ${found.uncertain} (per mes: ${found.uncertainByMonth.join(" · ")}).${found.uncertain ? ` Dies dubtosos: ${found.uncertainDaysByMonth.join(" · ")}.` : ""} Blau marí per identificar: ${found.blueAmbiguous} (per mes: ${found.blueByMonth.join(" · ")}).${found.blueAmbiguous ? ` Dies blaus: ${found.blueDaysByMonth.join(" · ")}. Revisa’ls al detall mensual i utilitza la selecció múltiple per assignar la categoria correcta.` : ""} Diferències visibles respecte del cicle base: ${found.cycleDifferences} (informatives; poden ser vacances, permisos, festius o altres excepcions reals).`,
       );
     } catch (error) {
       const detail =
         error instanceof Error && error.message
           ? error.message
-          : "error anual desconocido";
+          : "error anual desconegut";
       console.error("[Còmput AAC] Error al analizar calendario anual:", error);
-      setMessage(`No he podido localizar con seguridad los doce calendarios. ${detail}`);
+      setMessage(`No he pogut localitzar amb seguretat els dotze calendaris. ${detail}`);
 
     } finally {
       setBusy(false);
@@ -5831,18 +5819,18 @@ export default function Home() {
   }
   async function analyzeMonth() {
     if (!monthlyFile) {
-      setMessage("Primero selecciona una captura mensual.");
+      setMessage("Selecciona primer una captura mensual.");
       return;
     }
     setBusy(true);
     setProgress(15);
-    setMessage("Comprobando el mes…");
+    setMessage("Comprovant el mes…");
     try {
       await officialCalendar.load(year).catch(() => undefined);
       const found = await classifyMonthly(monthlyFile, year, month);
       if (!found)
         throw new Error(
-          "DIAGNÓSTICO: no se ha podido localizar una cuadrícula mensual válida.",
+          "DIAGNÒSTIC: no s’ha pogut localitzar una quadrícula mensual vàlida.",
         );
       const read = makeDays(year, month).map((d) => {
           const status = found.get(d.day) || "REVISAR";
@@ -5873,7 +5861,7 @@ export default function Home() {
       setCalendarRetry(v => v + 1);
       setProgress(100);
       setMessage(
-        `${next.length} días reconocidos. ${next.filter((d) => needsReview(d.status)).length} pendientes.`,
+        `${next.length} dies reconeguts. ${next.filter((d) => needsReview(d.status)).length} pendents.`,
       );
     } catch (error) {
       const detail =
@@ -5881,7 +5869,7 @@ export default function Home() {
           ? error.message
           : typeof error === "string" && error
             ? error
-            : "error desconocido";
+            : "error desconegut";
       console.error("[Còmput AAC] Error al analizar captura mensual:", error);
       setMessage(`DIAG-MES-2 · ${detail}`);
     } finally {
@@ -5908,7 +5896,7 @@ export default function Home() {
     setBulkSituation("");
   }
   function bulkSituationLabel(value: string) {
-    if (value === "restore") return "Restaurar original";
+    if (value === "restore") return "Restaura l’original";
     if (value.startsWith("prior:")) {
       const origin = value.slice(6) as PriorOrigin;
       return priorSituationLabel[origin];
@@ -5918,7 +5906,7 @@ export default function Home() {
       return specialLabel[special];
     }
     const status = value.slice(7) as Status;
-    return statusLabel[status] || "categoría";
+    return statusLabel[status] || "categoria";
   }
   function applyBulkSituation() {
     if (!multiSelectedDays.length || !bulkSituation) return;
@@ -5996,7 +5984,7 @@ export default function Home() {
     commitMonth(nextDays);
     cancelMultiSelection();
     setMessage(
-      `${label} aplicado a ${count} ${count === 1 ? "día" : "días"} de ${MONTHS[month - 1]}.`,
+      `${label} aplicat a ${count} ${count === 1 ? "dia" : "dies"} de ${MONTHS[month - 1]}.`,
     );
   }
 
@@ -6010,7 +5998,7 @@ export default function Home() {
       start.getFullYear() !== year ||
       end.getFullYear() !== year
     ) {
-      setMessage(`Indica un intervalo válido dentro de ${year}.`);
+      setMessage(`Indica un interval vàlid dins de ${year}.`);
       return;
     }
     let applied = 0,
@@ -6060,15 +6048,15 @@ export default function Home() {
             ? priorSituationLabel[previousOrigin]
             : periodKind === "MINI"
               ? status === "LAUDO"
-                ? "Laudo ligado al miniperiodo"
-                : "Miniperiodo"
+                ? "Laude vinculat al miniperíode"
+                : "Miniperíode"
               : periodKind === "RJ"
                 ? "RJ"
                 : periodKind === "PATERNIDAD"
-                  ? "Permiso de paternidad"
+                  ? "Permís de paternitat"
                   : periodKind === "VAC_ANTERIOR"
                     ? priorOriginLabel[priorOrigin]
-                    : "Vacaciones";
+                    : "Vacances";
           return {
             ...d,
             baseStatus: "AGCG",
@@ -6090,7 +6078,7 @@ export default function Home() {
     }
     if (!applied) {
       setMessage(
-        "El periodo no contiene días laborables disponibles para asignar.",
+        "El període no conté dies laborables disponibles per assignar.",
       );
       return;
     }
@@ -6118,7 +6106,7 @@ export default function Home() {
     setEditingPeriodId(null);
     if (periodFormRef.current) periodFormRef.current.open = false;
     setMessage(
-      `${statusLabel[periodKind]} registrado en ${applied} días laborables. Los DCOM y FEST originales se conservan.`,
+      `${statusLabel[periodKind]} registrat en ${applied} dies laborables. Es conserven els DCOM i FEST originals.`,
     );
   }
   function editPeriod(record: PeriodRecord) {
@@ -6133,7 +6121,7 @@ export default function Home() {
     setPeriodEnd(record.end);
     if (record.priorOrigin) setPriorOrigin(record.priorOrigin);
     setMessage(
-      "Periodo cargado para editar. Ajusta los datos y pulsa Actualizar periodo.",
+      "Període carregat per editar. Ajusta les dades i prem Actualitza el període.",
     );
   }
   function removePeriod(id: string) {
@@ -6147,12 +6135,12 @@ export default function Home() {
       setPeriodEnd("");
     }
     setMessage(
-      "Periodo eliminado y sus días restaurados a la planificación original.",
+      "Període eliminat i dies restaurats a la planificació original.",
     );
   }
   function updateSelected() {
     if (!selected) return;
-    if(selected.status === "REVISION_MEDICA" && Boolean(selected.medicalStart)!==Boolean(selected.medicalEnd)){setMessage("Completa el inicio y el fin de la revisión médica, o deja ambos vacíos.");return;}
+    if(selected.status === "REVISION_MEDICA" && Boolean(selected.medicalStart)!==Boolean(selected.medicalEnd)){setMessage("Completa l’inici i el final de la revisió mèdica, o deixa tots dos camps buits.");return;}
     const invalid = modificationError(selected, days, year, month, profile);
     if (invalid) { setMessage(invalid); return; }
     commitMonth(
@@ -6164,7 +6152,7 @@ export default function Home() {
     );
     setSelected(null);
     setMessage(
-      "Corrección aplicada. La previsión mensual y anual se ha actualizado.",
+      "Correcció aplicada. S’ha actualitzat la previsió mensual i anual.",
     );
   }
   function restoreSelected() {
@@ -6177,7 +6165,7 @@ export default function Home() {
         ),
       );
       setSelected(null);
-      setMessage("Día restaurado a la planificación anual original.");
+      setMessage("Dia restaurat a la planificació anual original.");
     }
   }
   function toggleConfirmed(m: number) {
@@ -6208,7 +6196,7 @@ export default function Home() {
     setSelected(null);
     clearMonthlyImage();
     setMessage(
-      `${MONTHS[month - 1]} vaciado. Puedes volver a importar la captura mensual.`,
+      `${MONTHS[month - 1]} buidat. Pots tornar a importar la captura mensual.`,
     );
   }
   function resetYear() {
@@ -6239,7 +6227,7 @@ export default function Home() {
       .catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
     setDetectorVersion(0);
     setMessage(
-      "Previsión anual e imágenes cargadas vaciadas. Puedes volver a importar el calendario.",
+      "S’han buidat la previsió anual i les imatges carregades. Pots tornar a importar el calendari.",
     );
   }
 
@@ -6460,16 +6448,16 @@ export default function Home() {
               <p className="text-xs font-semibold uppercase tracking-[.22em] text-[#71d7cc]">
                 {isSummer(profile)
                   ? profileLabel(profile, year)
-                  : `Letra ${profile.fiestaLetter} · ${profileLabel(profile, year)}`} · versión {APP_BUILD} ·{" "}
+                  : `Lletra ${profile.fiestaLetter} · ${profileLabel(profile, year)}`} · versió {APP_BUILD} ·{" "}
                 <span className={syncState === "syncing" ? "text-[#eeb64b]" : ""}>
-                  {syncState === "synced" ? "☁ sincronizado" : syncState === "syncing" ? "☁ sincronizando…" : syncState === "offline" ? "☁ sin conexión" : syncState === "error" ? "☁ pendiente" : "☁ local"}
+                  {syncState === "synced" ? "☁ sincronitzat" : syncState === "syncing" ? "☁ sincronitzant…" : syncState === "offline" ? "☁ sense connexió" : syncState === "error" ? "☁ pendent" : "☁ local"}
                 </span>
                 {profileTurn(profile) === "T8" && profile.contract === "75" && profile.subturn
                   ? ` · ${profile.subturn}`
                   : ""}
               </p>
               <h1 className="text-base font-bold tracking-tight sm:text-lg lg:text-xl">
-                Cómputo AAC{" "}
+                Còmput AAC{" "}
                 <span className="text-[#eeb64b]">
                   {profile.name} - {profile.employeeNumber}
                 </span>
@@ -6490,41 +6478,41 @@ export default function Home() {
             <Badge className="border border-white/15 bg-white/5 px-3 py-1.5 text-white/70">
               {isSummer(profile)
                 ? summerSpan
-                  ? `${summerSpan.label} · ${summerSpan.naturalDays} días · ${year}`
-                  : `Periodo desde calendario · ${year}`
+                  ? `${summerSpan.label} · ${summerSpan.naturalDays} dies · ${year}`
+                  : `Període segons el calendari · ${year}`
                 : annualWorkdays
-                  ? `${annualWorkdays} días · ${year}`
-                  : `Días por definir · ${year}`}
+                  ? `${annualWorkdays} dies · ${year}`
+                  : `Dies per definir · ${year}`}
             </Badge>
-            <div className="annual-hours" aria-label={`Horas de ${year}`}>
+            <div className="annual-hours" aria-label={`Hores de ${year}`}>
               {isSummer(profile) ? (
                 <>
                   <span>
-                    Contrato · {activeSummerContract.percentage} %:{" "}
+                    Contracte · {activeSummerContract.percentage} %:{" "}
                     <b>
                       {summerTargetHours === undefined
-                        ? "pendiente de calendario"
-                        : formatHours(summerTargetHours)}
+                        ? "pendent del calendari"
+                        : computoText(formatHours(summerTargetHours))}
                     </b>
                   </span>
-                  <span title="Horas reconocidas en el calendario del contrato, incluida la formación cuando el calendario permita computarla.">
-                    Horas reconocidas:{" "}
+                  <span title="Hores reconegudes al calendari del contracte, inclosa la formació quan el calendari permeti computar-la.">
+                    Hores reconegudes:{" "}
                     <b>
                       {Object.keys(plan).length
-                        ? formatHours(annualOrdinaryHours)
-                        : "sin calendario"}
+                        ? computoText(formatHours(annualOrdinaryHours))
+                        : "sense calendari"}
                     </b>
                     {summerRemainingHours !== undefined &&
-                      ` · pendientes ${formatHours(summerRemainingHours)}`}
+                      ` · pendents ${computoText(formatHours(summerRemainingHours))}`}
                   </span>
                 </>
               ) : (
                 <>
                   <span>
-                    Teóricas · {profileLabel(profile, year)}: <b>{annualTheoreticalHours === undefined ? "por confirmar" : formatHours(annualTheoreticalHours)}</b>
+                    Teòriques · {profileLabel(profile, year)}: <b>{annualTheoreticalHours === undefined ? "per confirmar" : computoText(formatHours(annualTheoreticalHours))}</b>
                   </span>
-                  <span title="Suma de Horas ordinarias de los meses cargados, incluidos los futuros.">
-                    Horas previstas · calendario {year}: <b>{Object.keys(plan).length ? formatHours(annualOrdinaryHours) : "sin calendario"}</b>
+                  <span title="Suma de les hores ordinàries dels mesos carregats, inclosos els futurs.">
+                    Hores previstes · calendari {year}: <b>{Object.keys(plan).length ? computoText(formatHours(annualOrdinaryHours)) : "sense calendari"}</b>
                     {Object.keys(plan).length > 0 && (!planReady || allCurrentDays.some((d) => needsReview(d.status))) && " · provisional"}
                   </span>
                 </>
@@ -6534,18 +6522,18 @@ export default function Home() {
         </div>
       </header>
       <div role="status" className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">
-        {calendarStatus}
-        <Button variant="ghost" onClick={() => setCalendarRetry(v => v + 1)}>Reintentar calendario oficial</Button>
+        {computoText(calendarStatus)}
+        <Button variant="ghost" onClick={() => setCalendarRetry(v => v + 1)}>Torna a provar de carregar el calendari oficial</Button>
       </div>
-      {isFullTime(profile) && <p className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">Tiempo completo · previsión de horarios. Cómputo y conceptos retributivos pendientes de validar.{["T1", "T2"].includes(profileTurn(profile)) && " Sábados y non stop: horario histórico por confirmar."}</p>}
+      {isFullTime(profile) && <p className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">Temps complet · previsió d’horaris. Còmput i conceptes retributius pendents de validar.{["T1", "T2"].includes(profileTurn(profile)) && " Dissabtes i non stop: horari històric per confirmar."}</p>}
       {isSummer(profile) && activeSummerContract.percentage === "75" && summerMissingAssignmentMonths.length > 0 && Object.keys(plan).length > 0 && (
         <p className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">
-          Estiu 75 % · completa letra y AT para {summerMissingAssignmentMonths.map((m) => MONTHS[m - 1]).join(", ")} desde Perfil.
+          Estiu 75 % · completa la lletra i l’AT de {summerMissingAssignmentMonths.map((m) => MONTHS[m - 1]).join(", ")} des del perfil.
         </p>
       )}
       {isSummer(profile) && activeSummerContract.percentage === "100" && (
         <p className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">
-          Estiu 100 % · jornada completa T1/T2 según la asignación mensual. Sábados y non stop mantienen la misma referencia histórica pendiente de confirmar que T1/T2.
+          Estiu 100 % · jornada completa T1/T2 segons l’assignació mensual. Dissabtes i non stop mantenen la mateixa referència històrica pendent de confirmar que T1/T2.
         </p>
       )}
       <div className="mx-auto max-w-[1500px] px-4 pt-5 md:px-8">
@@ -6557,7 +6545,7 @@ export default function Home() {
               onClick={() => setScreen("year")}
             >
               <CalendarRange size={16} />
-              Previsión anual
+              Previsió anual
             </Button>
             <Button
               size="sm"
@@ -6565,17 +6553,17 @@ export default function Home() {
               onClick={() => setScreen("month")}
             >
               <CalendarDays size={16} />
-              Detalle mensual
+              Detall mensual
             </Button>
           </div>
-          <div className="year-selector" aria-label="Seleccionar año">
-            <span>Año</span>
+          <div className="year-selector" aria-label="Selecciona l’any">
+            <span>Any</span>
             <Button
               size="icon"
               variant="ghost"
               disabled={year <= 2000}
               onClick={() => loadYear(year - 1)}
-              aria-label="Año anterior"
+              aria-label="Any anterior"
             >
               <ChevronLeft size={24} strokeWidth={3.5} />
             </Button>
@@ -6585,7 +6573,7 @@ export default function Home() {
               variant="ghost"
               disabled={year >= 2035}
               onClick={() => loadYear(year + 1)}
-              aria-label="Año siguiente"
+              aria-label="Any següent"
             >
               <ChevronRight size={24} strokeWidth={3.5} />
             </Button>
@@ -6601,30 +6589,30 @@ export default function Home() {
             >
               <TabsList className="mb-4 w-full bg-[#0b2029]">
                 <TabsTrigger className="flex-1" value="annual">
-                  Calendario anual
+                  Calendari anual
                 </TabsTrigger>
                 <TabsTrigger className="flex-1" value="monthly">
-                  Comprobar mes
+                  Comprova el mes
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="annual">
                 <UploadBox
                   preview={annualPreview || cloudAnnualPreview}
-                  title="Sube el calendario anual"
+                  title="Puja el calendari anual"
                   onFile={chooseAnnual}
                 />
                 {annualFile && planReady && (
                   <Button variant="outline" className="mt-3 w-full" disabled={busy} onClick={async () => {
                     try {
                       await saveAnnualCalendarImage(year, annualFile);
-                      setMessage("Imagen del calendario guardada en la nube. Se verá en otros dispositivos sin recalcular los datos.");
+                      setMessage("Imatge del calendari desada al núvol. Es veurà en altres dispositius sense recalcular les dades.");
                       setAnnualFile(null);
                     } catch (error) {
                       console.warn("[Còmput AAC] Error al guardar imagen anual", error);
-                      setMessage("No se pudo guardar la imagen en la nube. Comprueba tu sesión y vuelve a intentarlo.");
+                      setMessage("No s’ha pogut desar la imatge al núvol. Comprova la sessió i torna-ho a provar.");
                     }
                   }}>
-                    Guardar imagen sin recalcular el calendario
+                    Desa la imatge sense recalcular el calendari
                   </Button>
                 )}
                 {busy && <Progress value={progress} className="mt-4" />}
@@ -6634,11 +6622,11 @@ export default function Home() {
                     disabled={busy}
                     className="bg-[#eeb64b] font-bold text-[#112128] hover:bg-[#ffd173]"
                   >
-                    {busy ? "Analizando…" : "Crear previsión"}
+                    {busy ? "Analitzant…" : "Crea la previsió"}
                   </Button>
                   <Button variant="outline" onClick={resetYear}>
                     <RotateCcw size={16} />
-                    Vaciar año
+                    Buida l’any
                   </Button>
                 </div>
               </TabsContent>
@@ -6669,7 +6657,7 @@ export default function Home() {
                     disabled={busy}
                     className="bg-[#eeb64b] font-bold text-[#112128] hover:bg-[#ffd173]"
                   >
-                    Analizar mes
+                    Analitza el mes
                   </Button>
                 </div>
                 <Button
@@ -6679,7 +6667,7 @@ export default function Home() {
                   className="mt-2 w-full"
                 >
                   <RotateCcw size={16} />
-                  Vaciar mes
+                  Buida el mes
                 </Button>
               </TabsContent>
             </Tabs>
@@ -6691,7 +6679,7 @@ export default function Home() {
               ) : (
                 <AlertTriangle size={17} />
               )}
-              <span>{message}</span>
+              <span>{computoText(message)}</span>
             </div>
           </section>
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
@@ -6701,12 +6689,12 @@ export default function Home() {
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[#71d7cc]">
                 <span className="inline-flex items-center gap-2 align-middle">
                   <CalendarRange size={19} aria-hidden="true" />
-                  {editingPeriodId ? "Editar periodo" : "Añadir periodo"}
+                  {editingPeriodId ? "Edita el període" : "Afegeix un període"}
                 </span>
               </summary>
             <div className="space-y-3 pt-2">
               <div>
-                <Label>Tipo</Label>
+                <Label>Tipus</Label>
                 <Select
                   value={periodKind}
                   onValueChange={(v) => setPeriodKind(v as PeriodKind)}
@@ -6715,14 +6703,14 @@ export default function Home() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="VACACIONES">Vacaciones</SelectItem>
+                    <SelectItem value="VACACIONES">Vacances</SelectItem>
                     <SelectItem value="MINI">Mini</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               {(periodKind === "VACACIONES" || periodKind === "MINI") && (
                 <div>
-                  <Label>Corresponde a</Label>
+                  <Label>Correspon a</Label>
                   <Select
                     value={periodYear}
                     onValueChange={(v) => setPeriodYear(v as PeriodYear)}
@@ -6731,15 +6719,15 @@ export default function Home() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ACTUAL">Año actual</SelectItem>
-                      <SelectItem value="ANTERIOR">Año anterior</SelectItem>
+                      <SelectItem value="ACTUAL">Any actual</SelectItem>
+                      <SelectItem value="ANTERIOR">Any anterior</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <Label>Desde</Label>
+                  <Label>Des de</Label>
                   <Input
                     type="date"
                     min={`${year}-01-01`}
@@ -6753,7 +6741,7 @@ export default function Home() {
                   />
                 </div>
                 <div>
-                  <Label>Hasta</Label>
+                  <Label>Fins a</Label>
                   <Input
                     type="date"
                     min={periodStart || `${year}-01-01`}
@@ -6769,8 +6757,8 @@ export default function Home() {
                 disabled={!planReady}
               >
                 {editingPeriodId
-                  ? "Actualizar periodo"
-                  : "Aplicar a días laborables"}
+                  ? "Actualitza el període"
+                  : "Aplica als dies laborables"}
               </Button>
               {editingPeriodId && (
                 <Button
@@ -6784,18 +6772,17 @@ export default function Home() {
                     setPeriodEnd("");
                   }}
                 >
-                  Cancelar edición
+                  Cancel·la l’edició
                 </Button>
               )}
               <p className="text-xs leading-5 text-white/35">
-                Los descansos y fiestas originales permanecen intactos dentro
-                del periodo.
+                Els descansos i les festes originals es mantenen dins del període.
               </p>
             </div>
             </details>
             {periods.length > 0 && (
               <div className="mt-5 border-t border-white/8 pt-4">
-                <p className="eyebrow mb-2">Periodos añadidos</p>
+                <p className="eyebrow mb-2">Períodes afegits</p>
                 <div className="space-y-2">
                   {periods.map((p) => {
                     const applied = allCurrentDays.filter(
@@ -6809,9 +6796,9 @@ export default function Home() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <b className="text-sm">
-                              {p.kind === "VACACIONES" || p.kind === "MINI"
-                                ? `${p.kind === "VACACIONES" ? "Vacaciones" : "Mini"} · ${p.periodYear === "ANTERIOR" ? "año anterior" : "año actual"}`
-                                : statusLabel[p.kind]}
+                              {computoText(p.kind === "VACACIONES" || p.kind === "MINI"
+                                ? `${p.kind === "VACACIONES" ? "Vacances" : "Mini"} · ${p.periodYear === "ANTERIOR" ? "any anterior" : "any actual"}`
+                                : statusLabel[p.kind])}
                             </b>
                             <p className="mt-1 text-xs text-white/45">
                               {p.start.split("-").reverse().join("/")} –{" "}
@@ -6819,7 +6806,7 @@ export default function Home() {
                             </p>
                             {p.priorOrigin && p.kind !== "VACACIONES" && p.kind !== "MINI" && (
                               <p className="mt-1 text-xs text-[#eeb64b]">
-                                {priorOriginLabel[p.priorOrigin]}
+                                {computoText(priorOriginLabel[p.priorOrigin])}
                               </p>
                             )}
                           </div>
@@ -6830,7 +6817,7 @@ export default function Home() {
                               className="h-8 w-8 text-white/40 hover:text-[#ffd173]"
                               onClick={() => editPeriod(p)}
                               disabled={p.kind !== "VACACIONES" && p.kind !== "MINI"}
-                              aria-label={`Editar periodo ${statusLabel[p.kind]}`}
+                              aria-label={computoText(`Edita el període ${statusLabel[p.kind]}`)}
                             >
                               <PencilLine size={15} />
                             </Button>
@@ -6839,14 +6826,14 @@ export default function Home() {
                               variant="ghost"
                               className="h-8 w-8 text-white/40 hover:text-[#ff8d7c]"
                               onClick={() => removePeriod(p.id)}
-                              aria-label={`Eliminar periodo ${statusLabel[p.kind]}`}
+                              aria-label={computoText(`Elimina el període ${statusLabel[p.kind]}`)}
                             >
                               <Trash2 size={15} />
                             </Button>
                           </div>
                         </div>
                         <p className="mt-2 text-xs text-[#8ee9df]">
-                          {applied} días laborables asignados
+                          {applied} dies laborables assignats
                         </p>
                       </div>
                     );
@@ -6857,35 +6844,35 @@ export default function Home() {
           </section>
           <section className="panel overflow-hidden">
             <div className="border-b border-white/8 p-5">
-              <p className="eyebrow">Previsión cómputo anual</p>
+              <p className="eyebrow">Previsió del còmput anual</p>
               <div className="mt-2 flex items-end justify-between">
                 <div>
                   <p className="text-4xl font-black tabular-nums">
                     {planReady
                       ? isSummer(profile)
                         ? summerRemainingHours === undefined
-                          ? "Pendiente"
-                          : formatHours(summerRemainingHours)
-                        : balanceLabel(profile, annual)
+                          ? "Pendent"
+                          : computoText(formatHours(summerRemainingHours))
+                        : computoText(balanceLabel(profile, annual))
                       : "—"}
                   </p>
                   <p className="text-sm text-white/50">
                     {isSummer(profile)
-                      ? "Horas pendientes del contrato"
+                      ? "Hores pendents del contracte"
                       : `Total anual ${year}`}
                   </p>
                   {incomingPreviousCreditMinutes !== 0 && (
                     <p className="mt-2 text-xs text-[#8ee9df]">
-                      Incluye {balanceLabel(profile, incomingPreviousCredit)} compensado en{" "}
+                      Inclou {computoText(balanceLabel(profile, incomingPreviousCredit))} compensat en{" "}
                       {year + 1}
                     </p>
                   )}
                   {outgoingPreviousCreditMinutes !== 0 && (
                     <p className="mt-2 text-xs text-[#eeb64b]">
-                      {balanceLabel(profile, 
+                      {computoText(balanceLabel(profile, 
                         Number((outgoingPreviousCreditMinutes / 60).toFixed(2)),
-                      )}{" "}
-                      aplicado a {year - 1}
+                      ))}{" "}
+                      aplicat a {year - 1}
                     </p>
                   )}
                 </div>
@@ -6918,11 +6905,11 @@ export default function Home() {
               {isSummer(profile) ? (
                 <>
                   <Stat
-                    label="Modalidad"
+                    label="Modalitat"
                     value={`Estiu ${activeSummerContract.percentage} %`}
                   />
                   <Stat
-                    label="Periodo detectado"
+                    label="Període detectat"
                     value={
                       summerSpan
                         ? `${summerSpan.label} · ${summerSpan.naturalDays} días`
@@ -6930,27 +6917,27 @@ export default function Home() {
                     }
                   />
                   <Stat
-                    label="Horas del contrato"
+                    label="Hores del contracte"
                     value={
                       summerTargetHours === undefined
                         ? "Pendiente"
-                        : formatHours(summerTargetHours)
+                        : computoText(formatHours(summerTargetHours))
                     }
                   />
                   <Stat
-                    label="Horas reconocidas"
+                    label="Hores reconegudes"
                     value={
                       Object.keys(plan).length
-                        ? formatHours(annualOrdinaryHours)
+                        ? computoText(formatHours(annualOrdinaryHours))
                         : "Sin calendario"
                     }
                   />
                 </>
               ) : (
                 <>
-                  <Stat label="Meses confirmados" value={`${confirmed}/12`} />
+                  <Stat label="Mesos confirmats" value={`${confirmed}/12`} />
                   <Stat
-                    label="Vacaciones del año"
+                    label="Vacances de l’any"
                     value={
                       vacationSatisfiedDays
                         ? `${vacationSatisfiedDays}/22 · ${vacationOwed ? `Se te debe ${vacationOwed}` : "Completo"}${followingYearVacationUse ? ` · ${followingYearVacationUse} usados en ${year + 1}` : ""}`
@@ -6958,7 +6945,7 @@ export default function Home() {
                     }
                   />
                   <Stat
-                    label="Años anteriores usados"
+                    label="Anys anteriors utilitzats"
                     value={`${priorUsed} días`}
                   />
                   <div className="bg-[#0c2028] p-4">
@@ -6966,7 +6953,7 @@ export default function Home() {
                       htmlFor="prior-entitlement"
                       className="text-xs text-white/40"
                     >
-                      Pendientes al empezar
+                      Pendents en començar
                     </Label>
                     <Input
                       id="prior-entitlement"
@@ -6979,7 +6966,7 @@ export default function Home() {
                     />
                     <p className="mt-2 text-xs text-[#eeb64b]">
                       {priorEntitlement
-                        ? `Quedan ${priorRemaining}`
+                        ? `Queden ${priorRemaining}`
                         : "Indica el saldo inicial"}
                     </p>
                   </div>
@@ -7058,32 +7045,31 @@ export default function Home() {
               <CalendarDays size={28} />
             </div>
             <DialogTitle className="text-2xl">
-              Configura tu perfil AAC
+              Configura el perfil AAC
             </DialogTitle>
             <DialogDescription className="text-white/50">
-              Estos datos personalizan tus previsiones y se guardan únicamente
-              en este dispositivo.
+              Aquestes dades personalitzen les teves previsions i es desen únicament en aquest dispositiu.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <Label>Turno de trabajo</Label>
-              <div className="contract-options" role="group" aria-label="Turno de trabajo">
+              <Label>Torn de treball</Label>
+              <div className="contract-options" role="group" aria-label="Torn de treball">
                 {TURNS.map((turn) => <button type="button" key={turn} aria-pressed={profileTurn(profileDraft) === turn}
                   className={profileTurn(profileDraft) === turn ? "selected" : ""}
                   onClick={() => setProfileDraft({ ...profileDraft, turn })}>
-                  <span>{turn}</span><small>{turn === "ESTIU" ? "Contrato de verano" : turn === "T8" ? "Tiempo parcial" : "Tiempo completo"}</small>
+                  <span>{turn}</span><small>{turn === "ESTIU" ? "Contracte d’estiu" : turn === "T8" ? "Temps parcial" : "Temps complet"}</small>
                 </button>)}
               </div>
               {isFullTime(profileDraft) && <p className="mt-2 text-sm text-[#eeb64b]">
-                100 % · {theoreticalHours(year, profileDraft) === undefined ? "Horas por confirmar" : formatHours(theoreticalHours(year, profileDraft)!)} en {year}.
-                {profileTurn(profileDraft) === "T5" ? " Solo T5 normal; inversos no incluidos." : ""}
-                {" "}Horario ordinario {FULL_TIME_SHIFTS[profileTurn(profileDraft) as keyof typeof FULL_TIME_SHIFTS].start}–{FULL_TIME_SHIFTS[profileTurn(profileDraft) as keyof typeof FULL_TIME_SHIFTS].end}.
-                {" "}Cómputo y compensaciones pendientes de validar.
+                100 % · {theoreticalHours(year, profileDraft) === undefined ? "Hores per confirmar" : computoText(formatHours(theoreticalHours(year, profileDraft)!))} en {year}.
+                {profileTurn(profileDraft) === "T5" ? " Només T5 normal; inversos no inclosos." : ""}
+                {" "}Horari ordinari {FULL_TIME_SHIFTS[profileTurn(profileDraft) as keyof typeof FULL_TIME_SHIFTS].start}–{FULL_TIME_SHIFTS[profileTurn(profileDraft) as keyof typeof FULL_TIME_SHIFTS].end}.
+                {" "}Còmput i compensacions pendents de validar.
               </p>}
             </div>
             <div className="sm:col-span-2">
-              <Label htmlFor="profile-name">Nombre y apellidos</Label>
+              <Label htmlFor="profile-name">Nom i cognoms</Label>
               <div className="profile-input">
                 <UserRound size={17} />
                 <Input
@@ -7093,12 +7079,12 @@ export default function Home() {
                   onChange={(e) =>
                     setProfileDraft({ ...profileDraft, name: e.target.value })
                   }
-                  placeholder="Nombre y apellidos"
+                  placeholder="Nom i cognoms"
                 />
               </div>
             </div>
             <div>
-              <Label htmlFor="profile-employee">Número de empleado</Label>
+              <Label htmlFor="profile-employee">Número d’empleat</Label>
               <div className="profile-input">
                 <IdCard size={17} />
                 <Input
@@ -7111,13 +7097,13 @@ export default function Home() {
                       employeeNumber: e.target.value,
                     })
                   }
-                  placeholder="Ej. 6099"
+                  placeholder="P. ex. 6099"
                 />
               </div>
             </div>
             {!isSummer(profileDraft) && (
               <div>
-                <Label>Letra de fiesta</Label>
+                <Label>Lletra de festa</Label>
                 <Select
                   value={profileDraft.fiestaLetter}
                   onValueChange={(value) =>
@@ -7133,7 +7119,7 @@ export default function Home() {
                   <SelectContent>
                     {(["K", "M", "L", "N"] as FiestaLetter[]).map((letter) => (
                       <SelectItem key={letter} value={letter}>
-                        Letra {letter}
+                        Lletra {letter}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -7141,7 +7127,7 @@ export default function Home() {
               </div>
             )}
             {profileTurn(profileDraft) === "T8" && <div className="sm:col-span-2">
-              <Label>Tipo de contrato T8</Label>
+              <Label>Tipus de contracte T8</Label>
               <div className="contract-options">
                 {(Object.keys(CONTRACT_LABELS) as ContractType[]).map(
                   (contract) => (
@@ -7163,19 +7149,18 @@ export default function Home() {
                       }
                     >
                       <span>{CONTRACT_LABELS[contract]}</span>
-                      <small>{ANNUAL_THEORETICAL_HOURS[year]?.[contract] === undefined ? "Horas anuales por confirmar" : `${formatHours(ANNUAL_THEORETICAL_HOURS[year][contract]!)} en ${year}`}</small>
+                      <small>{ANNUAL_THEORETICAL_HOURS[year]?.[contract] === undefined ? "Hores anuals per confirmar" : `${computoText(formatHours(ANNUAL_THEORETICAL_HOURS[year][contract]!))} en ${year}`}</small>
                     </button>
                   ),
                 )}
               </div>
               <p className="mt-2 text-xs leading-5 text-white/35">
-                Los cómputos se calculan con el horario oficial correspondiente
-                al contrato.
+                Els còmputs es calculen amb l’horari oficial corresponent al contracte.
               </p>
             </div>}
             {profileTurn(profileDraft) === "T8" && profileDraft.contract === "75" && (
               <div className="sm:col-span-2">
-                <Label>Subturno del 75 %</Label>
+                <Label>Subtorn del 75 %</Label>
                 <div className="subturn-options">
                   {SUBTURNS.map((subturn) => (
                     <button
@@ -7195,8 +7180,7 @@ export default function Home() {
                   ))}
                 </div>
                 <p className="mt-2 text-xs text-[#eeb64b]">
-                  El subturno determina la hora de entrada, salida, cómputo y
-                  nocturnidad.
+                  El subtorn determina l’hora d’entrada, sortida, còmput i nocturnitat.
                 </p>
               </div>
             )}
@@ -7205,7 +7189,7 @@ export default function Home() {
                 months = summerAssignmentMonths(plan);
               return (
                 <div className="sm:col-span-2 rounded-xl border border-[#eeb64b]/20 bg-[#eeb64b]/5 p-4">
-                  <Label>Contrato de verano</Label>
+                  <Label>Contracte d’estiu</Label>
                   <div className="contract-options mt-2">
                     {(["75", "100"] as SummerPercentage[]).map((percentage) => (
                       <button
@@ -7222,23 +7206,21 @@ export default function Home() {
                         <span>{percentage} %</span>
                         <small>
                           {percentage === "75"
-                            ? "T8 · letra + AT por mes"
+                            ? "T8 · lletra + AT per mes"
                             : "T1/T2 · jornada completa"}
                         </small>
                       </button>
                     ))}
                   </div>
                   <p className="mt-3 text-xs leading-5 text-white/45">
-                    El periodo, los días de formación y las horas del contrato se
-                    obtienen del calendario reconocido. No tienes que introducir
-                    fechas ni horas manualmente.
+                    El període, els dies de formació i les hores del contracte s’obtenen del calendari reconegut. No cal introduir dates ni hores manualment.
                   </p>
 
                   <div className="mt-4 space-y-3">
                     <p className="text-xs leading-5 text-[#eeb64b]">
                       {summer.percentage === "75"
-                        ? "En Estiu 75 % se trabaja como T8: indica la letra de fiesta y el AT86/AT87 de cada mes."
-                        : "En Estiu 100 % se trabaja a jornada completa: indica la letra de fiesta y si el mes corresponde a T1 o T2."}
+                        ? "A Estiu 75 % es treballa com a T8: indica la lletra de festa i l’AT86/AT87 de cada mes."
+                        : "A Estiu 100 % es treballa a jornada completa: indica la lletra de festa i si el mes correspon a T1 o T2."}
                     </p>
                     {months.map((summerMonth) => {
                       const assignment =
@@ -7265,11 +7247,11 @@ export default function Home() {
                               {MONTHS[summerMonth - 1]}
                             </span>
                             <small className="block text-white/35">
-                              Asignación mensual
+                              Assignació mensual
                             </small>
                           </div>
                           <div>
-                            <Label>Letra</Label>
+                            <Label>Lletra</Label>
                             <Select
                               value={assignment.fiestaLetter}
                               onValueChange={(value) =>
@@ -7295,7 +7277,7 @@ export default function Home() {
                             </Select>
                           </div>
                           <div>
-                            <Label>{summer.percentage === "75" ? "AT" : "Turno"}</Label>
+                            <Label>{summer.percentage === "75" ? "AT" : "Torn"}</Label>
                             {summer.percentage === "75" ? (
                               <Select
                                 value={assignment.shift || "AT86"}
@@ -7361,7 +7343,7 @@ export default function Home() {
             }
             onClick={saveProfile}
           >
-            Guardar y continuar
+            Desa i continua
           </Button>
         </DialogContent>
       </Dialog>
@@ -7369,20 +7351,20 @@ export default function Home() {
         <DialogContent className="max-h-[90vh] overflow-y-auto border-white/10 bg-[#0d222b] text-white sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              Editar {selected?.day} de {MONTHS[month - 1]}
+              Edita {selected?.day} de {MONTHS[month - 1]}
             </DialogTitle>
             <DialogDescription className="text-white/50">
-              La planificación anual original se conserva y podrás restaurarla.
+              Es conserva la planificació anual original i la podràs restaurar.
             </DialogDescription>
           </DialogHeader>
           {selected && (
             <div className="space-y-4">
               <div className="rounded-xl border border-white/8 bg-white/4 p-3 text-sm">
-                <span className="text-white/45">Planificación original: </span>
-                <b>{statusLabel[selected.baseStatus]}</b>
+                <span className="text-white/45">Planificació original: </span>
+                <b>{computoText(statusLabel[selected.baseStatus])}</b>
               </div>
               <div>
-                <Label>Situación actual</Label>
+                <Label>Situació actual</Label>
                 <Select
                   value={
                     selected.special !== "NINGUNA"
@@ -7457,26 +7439,26 @@ export default function Home() {
                       )
                       .map(([value, label]) => (
                         <SelectItem value={`status:${value}`} key={value}>
-                          {label}
+                          {computoText(label)}
                         </SelectItem>
                       ))}
                     <SelectItem value="status:VACACIONES">
-                      Vacaciones año actual
+                      Vacances de l’any actual
                     </SelectItem>
                     <SelectItem value="prior:VACACIONES">
-                      Vacaciones año anterior
+                      Vacances de l’any anterior
                     </SelectItem>
                     {Object.entries(priorSituationLabel).map(
                       ([value, label]) =>
                         value !== "VACACIONES" && value !== "COMPUTO" ? (
                           <SelectItem value={`prior:${value}`} key={value}>
-                            {label}
+                            {computoText(label)}
                           </SelectItem>
                         ) : null,
                     )}
                     {Object.entries(specialLabel).map(([value, label]) => (
                       <SelectItem value={`special:${value}`} key={value}>
-                        {label}
+                        {computoText(label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -7484,43 +7466,41 @@ export default function Home() {
                 {selected.special !== "NINGUNA" && (
                   <div className="mt-2 rounded-lg border border-[#eeb64b]/20 bg-[#eeb64b]/7 px-3 py-2 text-xs">
                     <span className="text-white/45">
-                      Combinación aplicada:{" "}
+                      Combinació aplicada:{" "}
                     </span>
                     <b className="text-[#ffd173]">
-                      {statusLabel[selected.status]} ·{" "}
-                      {specialLabel[selected.special]}
+                      {computoText(statusLabel[selected.status])} ·{" "}
+                      {computoText(specialLabel[selected.special])}
                     </b>
                   </div>
                 )}
                 {(() => {
                   const category = calendarCategory(year, month, selected.day);
                   return <p className="mt-2 rounded-xl border border-[#eeb64b]/25 p-3 text-sm">
-                    {category.source === "official" ? "Categoría oficial TMB" : category.source === "estimated" ? "Categoría estimada" : "Categoría oficial TMB"}: {category.code?.replaceAll("_", " ") || "No disponible · cómputo pendiente"}.
-                    {category.source === "estimated" ? " Se actualizará cuando se cargue el calendario oficial." : " Se consulta por fecha y no se modifica desde el calendario personal."}
+                    {category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {category.code?.replaceAll("_", " ") || "No disponible · còmput pendent"}.
+                    {category.source === "estimated" ? " S’actualitzarà quan es carregui el calendari oficial." : " Es consulta per data i no es modifica des del calendari personal."}
                   </p>;
                 })()}
               </div>
               {selected.status === "COMPUTO_ANTERIOR" && (
                 <div className="rounded-xl border border-[#eeb64b]/25 bg-[#eeb64b]/8 p-3 text-xs leading-5 text-white/65">
-                  <b className="text-[#ffd173]">Cómputo negativo de {year - 1}.</b> Las
-                  horas trabajadas se sumarán al saldo anterior, sin aumentar el cómputo de {year}.
+                  <b className="text-[#ffd173]">Còmput negatiu de {year - 1}.</b> Les hores treballades se sumaran al saldo anterior, sense augmentar el còmput de {year}.
                 </div>
               )}
               {selected.status === "COMPUTO_ACTUAL" && (
                 <div className="rounded-xl border border-[#71d7cc]/25 bg-[#71d7cc]/8 p-3 text-xs leading-5 text-white/65">
-                  <b className="text-[#8ee9df]">Cómputo negativo de {year}.</b> La
-                  jornada completa trabajada se sumará al saldo actual.
+                  <b className="text-[#8ee9df]">Còmput negatiu de {year}.</b> La jornada completa treballada se sumarà al saldo actual.
                 </div>
               )}
               {(selected.status === "COMPUTO_POSITIVO_ANTERIOR" || selected.status === "COMPUTO_POSITIVO_ACTUAL") && (
                 <div className="rounded-xl border border-[#4975bd]/35 bg-[#4975bd]/10 p-3 text-xs leading-5 text-white/65">
-                  <b className="text-[#a8c8ff]">Descanso compensatorio del año {selected.status === "COMPUTO_POSITIVO_ANTERIOR" ? year - 1 : year}.</b> Se descontarán las horas que habrías trabajado ese día según tu contrato y turno. No computa como trabajo ni genera nocturnidad.
+                  <b className="text-[#a8c8ff]">Descans compensatori de l’any {selected.status === "COMPUTO_POSITIVO_ANTERIOR" ? year - 1 : year}.</b> Es descomptaran les hores que hauries treballat aquell dia segons el contracte i el torn. No computa com a treball ni genera nocturnitat.
                 </div>
               )}
               {selected.status.startsWith("COMPUTO") && selected.special !== "MODIFICACION" && (
                 <div className="rounded-xl border border-white/10 p-3 text-sm">
-                  <p className="mb-2 text-white/65">¿Solo recuperas o disfrutas unas horas dentro de una jornada normal?</p>
-                  <Button variant="outline" onClick={() => setSelected(hourlyAdjustment(selected))}>Ajustar por horas en este día</Button>
+                  <p className="mb-2 text-white/65">Només recuperes o gaudeixes d’unes hores dins d’una jornada normal?</p>
+                  <Button variant="outline" onClick={() => setSelected(hourlyAdjustment(selected))}>Ajusta per hores aquest dia</Button>
                 </div>
               )}
                 {selected.status === "REVISION_MEDICA" && <div className="space-y-2 rounded border border-white/15 p-3">
@@ -7528,14 +7508,14 @@ export default function Home() {
                   <div className="grid grid-cols-2 gap-2"><Input aria-label="Inici revisió mèdica" type="time" value={selected.medicalStart||""} onChange={e=>setSelected({...selected,medicalStart:e.target.value})}/><Input aria-label="Fi revisió mèdica" type="time" value={selected.medicalEnd||""} onChange={e=>setSelected({...selected,medicalEnd:e.target.value})}/></div>
                   <p className="text-xs text-white/60">Resta només de les hores ordinàries treballades. Es conserva el crèdit de jornada, el saldo, la nocturnitat i la Hora Nona.</p>
                 </div>}
-                {selected.status === "PERMISO" && <label className="flex gap-2 text-sm"><input type="checkbox" checked={selected.permissionKind==="FAMILY_MEDICAL_FULL_DAY"} onChange={e=>setSelected({...selected,permissionKind:e.target.checked?"FAMILY_MEDICAL_FULL_DAY":undefined})}/>Acompanyament mèdic familiar de jornada completa · sense Plus Convenio</label>}
+                {selected.status === "PERMISO" && <label className="flex gap-2 text-sm"><input type="checkbox" checked={selected.permissionKind==="FAMILY_MEDICAL_FULL_DAY"} onChange={e=>setSelected({...selected,permissionKind:e.target.checked?"FAMILY_MEDICAL_FULL_DAY":undefined})}/>Acompanyament mèdic familiar de jornada completa · sense Plus Conveni</label>}
                 {!!selected.paidExtensionMinutes&&<p className="rounded border border-emerald-400/25 p-2 text-xs text-emerald-200">Prolongació física de {selected.paidExtensionMinutes} min abonada a part. Dues compensacions econòmiques confirmades; no s’afegeix una segona hora física ni cap reclamació pendent.</p>}
                 {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
 
               {selected.special === "MODIFICACION" && (
                 <>
                   <ModificationFields day={selected} year={year} onChange={setSelected} />
-                  <p className="text-sm text-[#8ee9df]">Horario resultante: {calcDay(selected, days, year, month, profile).shift}</p>
+                  <p className="text-sm text-[#8ee9df]">Horari resultant: {calcDay(selected, days, year, month, profile).shift}</p>
                   {modificationError(selected, days, year, month, profile) && <p role="alert" className="text-sm text-red-300">{modificationError(selected, days, year, month, profile)}</p>}
                 </>
               )}
@@ -7546,19 +7526,19 @@ export default function Home() {
                   onChange={(e) =>
                     setSelected({ ...selected, note: e.target.value })
                   }
-                  placeholder="Permiso, incidencia, motivo…"
+                  placeholder="Permís, incidència, motiu…"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" onClick={restoreSelected}>
                   <RotateCcw size={15} />
-                  Restaurar original
+                  Restaura l’original
                 </Button>
                 <Button
                   className="bg-[#eeb64b] font-bold text-[#112128] hover:bg-[#ffd173]"
                   onClick={updateSelected}
                 >
-                  Aplicar cambio
+                  Aplica el canvi
                 </Button>
               </div>
             </div>
@@ -7572,33 +7552,33 @@ export default function Home() {
 function ModificationFields({ day, year, onChange }: { day: DayData; year: number; onChange: (day: DayData) => void }) {
   const patch = (change: Partial<DayData>) => onChange({ ...day, ...change });
   return <div className="space-y-3 rounded-xl border border-white/10 bg-white/3 p-3">
-    <p className="text-sm text-white/70">Conserva la jornada normal y aplica solo la diferencia de horas al saldo elegido.</p>
-    <div><Label>Saldo al que se aplica el ajuste</Label>
+    <p className="text-sm text-white/70">Conserva la jornada normal i aplica només la diferència d’hores al saldo escollit.</p>
+    <div><Label>Saldo al qual s’aplica l’ajust</Label>
       <Select value={day.modificationAccount || "ACTUAL"} onValueChange={value => patch({ modificationAccount: value as "ACTUAL" | "ANTERIOR" })}>
         <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
-          <SelectItem value="ACTUAL">Año actual · {year}</SelectItem>
-          <SelectItem value="ANTERIOR">Año anterior · {year - 1}</SelectItem>
+          <SelectItem value="ACTUAL">Any actual · {year}</SelectItem>
+          <SelectItem value="ANTERIOR">Any anterior · {year - 1}</SelectItem>
         </SelectContent>
       </Select>
     </div>
-    <div><Label>Cómo se modifica</Label>
+    <div><Label>Com es modifica</Label>
       <Select value={day.modificationPlacement || "FINAL"} onValueChange={value => patch({ modificationPlacement: value as ModificationPlacement })}>
         <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
-          <SelectItem value="INICIO">Cambiar la hora de entrada</SelectItem>
-          <SelectItem value="FINAL">Cambiar la hora de salida</SelectItem>
-          <SelectItem value="AMBOS">Entrada y salida</SelectItem>
-          <SelectItem value="PERSONALIZADO">Horario personalizado</SelectItem>
+          <SelectItem value="INICIO">Canvia l’hora d’entrada</SelectItem>
+          <SelectItem value="FINAL">Canvia l’hora de sortida</SelectItem>
+          <SelectItem value="AMBOS">Entrada i sortida</SelectItem>
+          <SelectItem value="PERSONALIZADO">Horari personalitzat</SelectItem>
         </SelectContent>
       </Select>
     </div>
     {day.modificationPlacement === "PERSONALIZADO" ? <div className="grid grid-cols-2 gap-2">
-      <div><Label>Entrada</Label><Input aria-label="Entrada personalizada" type="time" value={day.customStart || ""} onChange={e => patch({ customStart: e.target.value })} /></div>
-      <div><Label>Salida</Label><Input aria-label="Salida personalizada" type="time" value={day.customEnd || ""} onChange={e => patch({ customEnd: e.target.value })} /></div>
+      <div><Label>Entrada</Label><Input aria-label="Entrada personalitzada" type="time" value={day.customStart || ""} onChange={e => patch({ customStart: e.target.value })} /></div>
+      <div><Label>Sortida</Label><Input aria-label="Sortida personalitzada" type="time" value={day.customEnd || ""} onChange={e => patch({ customEnd: e.target.value })} /></div>
     </div> : day.modificationPlacement === "AMBOS" ? <div className="grid grid-cols-2 gap-2">
-      <div><Label>Minutos en la entrada</Label><Input aria-label="Minutos en la entrada" type="number" step="1" value={day.startExtraMinutes || 0} onChange={e => patch({ startExtraMinutes: Number(e.target.value) })} /></div>
-      <div><Label>Minutos en la salida</Label><Input aria-label="Minutos en la salida" type="number" step="1" value={day.endExtraMinutes || 0} onChange={e => patch({ endExtraMinutes: Number(e.target.value) })} /></div>
-    </div> : <div><Label>Variación de minutos</Label><Input aria-label="Variación de minutos" className="compute-edit" type="number" step="1" value={Math.round(day.extraHours * 60)} onChange={e => patch({ extraHours: Number(e.target.value) / 60 })} /></div>}
-    <p className="text-xs text-white/60">60 = 1 hora. Positivo: entrar antes o salir después para recuperar horas. Negativo: entrar después o salir antes para disfrutar horas a favor. Puedes combinar ambos extremos.</p>
+      <div><Label>Minuts a l’entrada</Label><Input aria-label="Minuts a l’entrada" type="number" step="1" value={day.startExtraMinutes || 0} onChange={e => patch({ startExtraMinutes: Number(e.target.value) })} /></div>
+      <div><Label>Minuts a la sortida</Label><Input aria-label="Minuts a la sortida" type="number" step="1" value={day.endExtraMinutes || 0} onChange={e => patch({ endExtraMinutes: Number(e.target.value) })} /></div>
+    </div> : <div><Label>Variació de minuts</Label><Input aria-label="Variació de minuts" className="compute-edit" type="number" step="1" value={Math.round(day.extraHours * 60)} onChange={e => patch({ extraHours: Number(e.target.value) / 60 })} /></div>}
+    <p className="text-xs text-white/60">60 = 1 hora. Positiu: entrar abans o sortir després per recuperar hores. Negatiu: entrar després o sortir abans per gaudir d’hores a favor. Pots combinar tots dos extrems.</p>
   </div>;
 }
 
@@ -7628,11 +7608,11 @@ function UploadBox({
         }}
       >
         {preview ? (
-          <img src={preview} alt="Vista previa del calendario" />
+          <img src={preview} alt="Vista prèvia del calendari" />
         ) : (
           <>
             <UploadCloud size={30} />
-            <strong>{title}</strong>
+            <strong>{computoText(title)}</strong>
             <span>JPG, PNG o captura de pantalla</span>
           </>
         )}
@@ -7640,10 +7620,10 @@ function UploadBox({
       <div className="upload-actions">
         <label className="native-file-button">
           <Camera size={17} />
-          <span>Hacer foto</span>
+          <span>Fes una foto</span>
           <input
             className="native-file-input"
-            aria-label="Hacer foto"
+            aria-label="Fes una foto"
             type="file"
             accept="image/*"
             capture="environment"
@@ -7652,10 +7632,10 @@ function UploadBox({
         </label>
         <label className="native-file-button">
           <Images size={17} />
-          <span>Galería</span>
+          <span>Galeria</span>
           <input
             className="native-file-input"
-            aria-label="Elegir de la galería"
+            aria-label="Tria de la galeria"
             type="file"
             accept="image/*"
             onChange={choose}
@@ -7668,8 +7648,8 @@ function UploadBox({
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="bg-[#0c2028] p-4">
-      <p className="text-xs text-white/40">{label}</p>
-      <strong className="mt-1 block text-xl tabular-nums">{value}</strong>
+      <p className="text-xs text-white/40">{computoText(label)}</p>
+      <strong className="mt-1 block text-xl tabular-nums">{computoText(value)}</strong>
     </div>
   );
 }
@@ -7709,7 +7689,7 @@ function AnnualView({
               (item) => item.month === summerMonth,
             );
             if (!assignment)
-              return `${MONTHS[summerMonth - 1].slice(0, 3)} pendiente`;
+              return `${MONTHS[summerMonth - 1].slice(0, 3)} pendent`;
             return summer.percentage === "75"
               ? `${MONTHS[summerMonth - 1].slice(0, 3)} ${assignment.fiestaLetter}/${assignment.shift || "AT86"}`
               : `${MONTHS[summerMonth - 1].slice(0, 3)} ${assignment.fiestaLetter}/${assignment.fullTimeTurn || "T1"}`;
@@ -7720,13 +7700,13 @@ function AnnualView({
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 px-5 py-4 md:px-6">
         <div>
-          <p className="eyebrow">Mapa del año</p>
+          <p className="eyebrow">Mapa de l’any</p>
           <h2 className="mt-1 text-xl font-bold">
-            Previsión mensual de {year}
+            Previsió mensual de {year}
           </h2>
         </div>
         <Badge variant="outline" className="border-[#eeb64b]/30 text-[#ffd173]">
-          Previsión actualizada
+          Previsió actualitzada
         </Badge>
       </div>
       {Object.keys(plan).length ? (
@@ -7752,19 +7732,19 @@ function AnnualView({
                         <PencilLine size={17} />
                       )}
                     </div>
-                    <strong>{p ? balanceLabel(profile, monthTotals[m]) : "—"}</strong>
+                    <strong>{p ? computoText(balanceLabel(profile, monthTotals[m])) : "—"}</strong>
                     {!!p && (!Number.isFinite(monthNightHours[m]) || showMonthlyConcept(monthNightHours[m])) && <div className="annual-night">
                       <span>
                         <Moon size={12} />
-                        Nocturnidad variable
+                        Nocturnitat variable
                       </span>
-                      <b>{p ? nightLabel(profile, monthNightHours[m]) : "—"}</b>
+                      <b>{p ? computoText(nightLabel(profile, monthNightHours[m])) : "—"}</b>
                     </div>}
                     {!!p && specialRetributiveDaysCount(p.days, year, m) > 0 && (
                       <div className="annual-night">
                         <span>
                           <CalendarDays size={12} />
-                          Fechas D.ESP trabajadas:
+                          Dates D.ESP treballades:
                         </span>
                         <b>{specialRetributiveDaysCount(p.days, year, m)}</b>
                       </div>
@@ -7776,7 +7756,7 @@ function AnnualView({
                         checked={p.confirmed}
                         onCheckedChange={() => onConfirm(m)}
                       />
-                      <span>{p.confirmed ? "Confirmado" : "Previsto"}</span>
+                      <span>{p.confirmed ? "Confirmat" : "Previst"}</span>
                     </label>
                   )}
                 </article>
@@ -7787,19 +7767,19 @@ function AnnualView({
             {isSummer(profile) ? (
               <>
                 <AnnualStat
-                  label="Horas reconocidas"
-                  value={formatHours(annualOrdinaryHours)}
+                  label="Hores reconegudes"
+                  value={computoText(formatHours(annualOrdinaryHours))}
                 />
                 <AnnualStat
-                  label="Horas del contrato"
+                  label="Hores del contracte"
                   value={
                     summerTargetHours === undefined
                       ? "Pendiente de calendario"
-                      : formatHours(summerTargetHours)
+                      : computoText(formatHours(summerTargetHours))
                   }
                 />
                 <AnnualStat
-                  label="Periodo detectado"
+                  label="Període detectat"
                   value={
                     summerSpan
                       ? `${summerSpan.label} · ${summerSpan.naturalDays} días`
@@ -7807,39 +7787,39 @@ function AnnualView({
                   }
                 />
                 <AnnualStat
-                  label="Modalidad"
+                  label="Modalitat"
                   value={`Estiu ${summer.percentage} %`}
                 />
                 <AnnualStat
-                  label={summer.percentage === "75" ? "Letra + AT" : "Letra + turno"}
+                  label={summer.percentage === "75" ? "Lletra + AT" : "Lletra + torn"}
                   value={summerAssignmentSummary || "Pendiente"}
                 />
                 <AnnualStat
-                  label="Nocturnidad variable"
-                  value={nightLabel(profile, annualNightHours)}
+                  label="Nocturnitat variable"
+                  value={computoText(nightLabel(profile, annualNightHours))}
                 />
               </>
             ) : (
               <>
                 <AnnualStat
-                  label="Horas totales anuales"
-                  value={formatHours(annualOrdinaryHours)}
+                  label="Hores totals anuals"
+                  value={computoText(formatHours(annualOrdinaryHours))}
                 />
                 <AnnualStat
-                  label="Porcentaje de contratación"
+                  label="Percentatge de contractació"
                   value={`${profileLabel(profile, year)}${profileTurn(profile) === "T8" && profile.contract === "75" && profile.subturn ? ` · ${profile.subturn}` : ""}`}
                 />
                 <AnnualStat
-                  label="Nocturnidad variable anual"
-                  value={nightLabel(profile, annualNightHours)}
+                  label="Nocturnitat variable anual"
+                  value={computoText(nightLabel(profile, annualNightHours))}
                 />
                 {annualPlusFestiu > 0 && (
                   <AnnualStat
-                    label="Domingos trabajados · calendario"
+                    label="Diumenges treballats · calendari"
                     value={`${annualPlusFestiu} domingos`}
                   />
                 )}
-                <AnnualStat label="Letra de fiesta" value={profile.fiestaLetter} />
+                <AnnualStat label="Lletra de festa" value={profile.fiestaLetter} />
               </>
             )}
           </div>
@@ -7847,11 +7827,11 @@ function AnnualView({
       ) : (
         <div className="empty-year">
           <CalendarRange size={48} />
-          <h3>Aún no hay una previsión anual</h3>
+          <h3>Encara no hi ha cap previsió anual</h3>
           <p>
             {isSummer(profile)
-              ? "Sube el calendario del contrato de verano y la aplicación obtendrá el periodo y sus jornadas."
-              : "Sube el calendario completo de TMB y la aplicación calculará los doce meses de una vez."}
+              ? "Puja el calendari del contracte d’estiu i l’aplicació n’obtindrà el període i les jornades."
+              : "Puja el calendari complet de TMB i l’aplicació calcularà els dotze mesos d’un sol cop."}
           </p>
         </div>
       )}
@@ -7861,7 +7841,7 @@ function AnnualView({
 function AnnualStat({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <span>{label}</span>
+      <span>{computoText(label)}</span>
       <strong>{value}</strong>
     </div>
   );
@@ -7995,7 +7975,7 @@ function MonthView({
     <>
       <div className="month-view-header">
         <div className="month-heading">
-          <p className="eyebrow">Previsión editable</p>
+          <p className="eyebrow">Previsió editable</p>
           <div className="month-navigation">
             <Button
               size="icon"
@@ -8009,7 +7989,7 @@ function MonthView({
             </Button>
             <h2>
               {MONTHS[month - 1]} de {year} ·{" "}
-              <span className="text-[#eeb64b]">{balanceLabel(profile, monthTotal)}</span>
+              <span className="text-[#eeb64b]">{computoText(balanceLabel(profile, monthTotal))}</span>
             </h2>
             <Button
               size="icon"
@@ -8017,7 +7997,7 @@ function MonthView({
               className="month-arrow"
               disabled={year >= 2035 && month === 12}
               onClick={() => onMonthChange(month + 1)}
-              aria-label="Mes siguiente"
+              aria-label="Mes següent"
             >
               <ChevronRight size={27} strokeWidth={3} />
             </Button>
@@ -8033,17 +8013,17 @@ function MonthView({
                 : onStartMultiSelect()
             }
           >
-            {multiSelectActive ? "Salir de selección" : "Seleccionar varios"}
+            {multiSelectActive ? "Surt de la selecció" : "Selecciona’n diversos"}
           </Button>
         </div>
 
       </div>
       <Tabs defaultValue="calendar" className="p-4 md:p-6">
         <TabsList className="mb-5 bg-[#0b2029]">
-          <TabsTrigger value="calendar">Calendario</TabsTrigger>
-          <TabsTrigger value="table">Detalle diario</TabsTrigger>
-          <TabsTrigger value="weeks">Semanas</TabsTrigger>
-          <TabsTrigger value="rules">Reglas</TabsTrigger>
+          <TabsTrigger value="calendar">Calendari</TabsTrigger>
+          <TabsTrigger value="table">Detall diari</TabsTrigger>
+          <TabsTrigger value="weeks">Setmanes</TabsTrigger>
+          <TabsTrigger value="rules">Regles</TabsTrigger>
         </TabsList>
         <TabsContent value="calendar">
           <div className="calendar-grid mb-2">
@@ -8082,22 +8062,22 @@ function MonthView({
                 onClick={() => activateDay(d)}
               >
                 <div className="day-top">
-                  <b>{d.day}{d.day === todayDay && <span className="today-label">HOY</span>}</b>
+                  <b>{d.day}{d.day === todayDay && <span className="today-label">AVUI</span>}</b>
                   <span
                     className={`compute ${c.value > 0 ? "pos" : c.value < 0 ? "neg" : "zero"}`}
                   >
-                    {d.status === "REVISAR" ? "?" : balanceLabel(profile, c.value)}
+                    {d.status === "REVISAR" ? "?" : computoText(balanceLabel(profile, c.value))}
                   </span>
                 </div>
-                <strong>{compactStatusLabel(d)}</strong>
+                <strong>{computoText(compactStatusLabel(d))}</strong>
                 <small>
                   {d.status !== d.baseStatus
                     ? `Original: ${d.baseStatus}`
-                    : c.reason}
+                    : computoText(c.reason)}
                 </small>
                 <div className="day-marks">
                   {d.special !== "NINGUNA" ? (
-                    <i>{specialMark(d.special)}</i>
+                    <i>{computoText(specialMark(d.special))}</i>
                   ) : (calendarCategory(year, month, d.day).code === "VIGILIA_NON_STOP") && isWorking(d.status) ? (
                     <i>NS</i>
                   ) : null}
@@ -8111,15 +8091,15 @@ function MonthView({
           <section className="mt-5 border-t border-white/10 pt-4" aria-label="Resum retributiu del mes">
         <div className="month-kpis month-kpis-below">
           {showMonthlyConcept(monthOrdinaryHours) && <div className="month-kpi">
-            <span>Horas ordinarias</span>
-            <strong>{formatHours(monthOrdinaryHours)}</strong>
+            <span>Hores ordinàries</span>
+            <strong>{computoText(formatHours(monthOrdinaryHours))}</strong>
           </div>}
           {(!Number.isFinite(monthNightHours) || monthNightHours > 0 || calculations.some(({ c }) => c.scheduleReview || (c.nightReason && c.nightOverlapMinutes > 0))) && <div className="month-kpi night">
             <span>
               <Moon size={13} />
-              Nocturnidad Variable
+              Nocturnitat variable
             </span>
-            <strong>{nightLabel(profile, monthNightHours)}</strong>
+            <strong>{computoText(nightLabel(profile, monthNightHours))}</strong>
           </div>}
           {(!Number.isFinite(monthHoraNona) || monthHoraNona > 0) && (
             <div className="month-kpi payroll">
@@ -8127,30 +8107,30 @@ function MonthView({
                 <Clock3 size={13} />
                 Prima Hora Nona
               </span>
-              <strong>{isFullTime(profile) ? "Pendiente" : iso(monthHoraNona)}</strong>
+              <strong>{isFullTime(profile) ? "Pendent" : computoText(iso(monthHoraNona))}</strong>
             </div>
           )}
           {payrollConcepts.filter(item => item.value !== null && Number.isFinite(item.value) && item.value !== 0).map(item => (
-            <div key={item.id} className="month-kpi payroll" title={item.reason}>
+            <div key={item.id} className="month-kpi payroll" title={computoText(item.reason)}>
               <span><CalendarDays size={13} /> {item.name}</span>
-              <strong>{`${item.value} ${item.value === 1 ? "día" : "días"}`}</strong>
+              <strong>{`${item.value} ${item.value === 1 ? "dia" : "dies"}`}</strong>
             </div>
           ))}
           {showMonthlyConcept(monthPlusConvenio) && <div className="month-kpi payroll">
-            <span><CalendarDays size={13} /> Plus Convenio{isFullTime(profile) ? " · provisional" : ""}</span>
-            <strong>{monthPlusConvenio} {monthPlusConvenio === 1 ? "día" : "días"}</strong>
-            {review > 0 && <span>Provisional · hay días por revisar</span>}
+            <span><CalendarDays size={13} /> Plus Conveni{isFullTime(profile) ? " · provisional" : ""}</span>
+            <strong>{monthPlusConvenio} {monthPlusConvenio === 1 ? "dia" : "dies"}</strong>
+            {review > 0 && <span>Provisional · hi ha dies per revisar</span>}
           </div>}
           <Badge variant="outline" className="whitespace-normal border-white/15 text-white/60">
-            {worked} trabajados · {review} pendientes de revisión
-            {isFullTime(profile) && ` · ${calculations.filter(({ c }) => c.scheduleReview).length} horarios por confirmar`}
+            {worked} treballats · {review} pendents de revisió
+            {isFullTime(profile) && ` · ${calculations.filter(({ c }) => c.scheduleReview).length} horaris per confirmar`}
           </Badge>
         </div>
       {isFullTime(profile) && <p className="mt-4 rounded-lg border border-amber-400/30 p-3 text-sm text-amber-200" role="status">
-        {profileLabel(profile, year)} · Las horas son una previsión de horario. El saldo, la nocturnidad abonable, la Hora Nona y los abonos por ausencias están pendientes de validar.
-        {["T1", "T2"].includes(profileTurn(profile)) && " Los sábados y non stop usan un horario histórico por confirmar; puedes corregir la jornada en cada día."}
+        {profileLabel(profile, year)} · Les hores són una previsió d’horari. El saldo, la nocturnitat abonable, l’Hora Nona i els abonaments per absències estan pendents de validar.
+        {["T1", "T2"].includes(profileTurn(profile)) && " Els dissabtes i non stop utilitzen un horari històric per confirmar; pots corregir la jornada de cada dia."}
       </p>}
-      <p className="mt-2 text-[10px] text-white/45">Unidades estimadas según condiciones · by Roberspierre</p>
+      <p className="mt-2 text-[10px] text-white/45">Unitats estimades segons les condicions · by Roberspierre</p>
           </section>
 
           {multiSelectActive && (
@@ -8160,11 +8140,11 @@ function MonthView({
                   <b className="text-[#ffd173]">
                     {multiSelectedDays.length}{" "}
                     {multiSelectedDays.length === 1
-                      ? "día seleccionado"
-                      : "días seleccionados"}
+                      ? "dia seleccionat"
+                      : "dies seleccionats"}
                   </b>
                   <p className="text-xs text-white/45">
-                    Toca días para añadirlos o quitarlos.
+                    Toca els dies per afegir-los o treure’ls.
                   </p>
                 </div>
                 <Button
@@ -8172,7 +8152,7 @@ function MonthView({
                   variant="ghost"
                   onClick={onCancelMultiSelect}
                 >
-                  Cancelar
+                  Cancel·la
                 </Button>
               </div>
               <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -8181,10 +8161,10 @@ function MonthView({
                   onValueChange={onBulkSituationChange}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Asignar categoría…" />
+                    <SelectValue placeholder="Assigna una categoria…" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="restore">Restaurar original</SelectItem>
+                    <SelectItem value="restore">Restaura l’original</SelectItem>
                     {Object.entries(statusLabel)
                       .filter(
                         ([value]) =>
@@ -8194,24 +8174,24 @@ function MonthView({
                       )
                       .map(([value, label]) => (
                         <SelectItem value={`status:${value}`} key={value}>
-                          {label}
+                          {computoText(label)}
                         </SelectItem>
                       ))}
                     <SelectItem value="prior:VACACIONES">
-                      Vacaciones año anterior
+                      Vacances de l’any anterior
                     </SelectItem>
                     {Object.entries(priorSituationLabel).map(
                       ([value, label]) =>
                         value !== "VACACIONES" && value !== "COMPUTO" ? (
                           <SelectItem value={`prior:${value}`} key={value}>
-                            {label}
+                            {computoText(label)}
                           </SelectItem>
                         ) : null,
                     )}
                     {Object.entries(specialLabel)
                       .map(([value, label]) => (
                         <SelectItem value={`special:${value}`} key={value}>
-                          {label}
+                          {computoText(label)}
                         </SelectItem>
                       ))}
                   </SelectContent>
@@ -8221,36 +8201,31 @@ function MonthView({
                   disabled={!multiSelectedDays.length || !bulkSituation}
                   onClick={onApplyBulk}
                 >
-                  Aplicar
+                  Aplica
                 </Button>
               </div>
               {bulkSituation === "special:MODIFICACION" && <div className="mt-3">
                 <ModificationFields day={bulkModification} year={year} onChange={onBulkModificationChange} />
-                <p className="mt-2 text-xs text-white/60">Se aplicará el mismo ajuste al horario propio de cada día seleccionado. Revisa que todos correspondan a días trabajados.</p>
+                <p className="mt-2 text-xs text-white/60">S’aplicarà el mateix ajust a l’horari propi de cada dia seleccionat. Comprova que tots corresponguin a dies treballats.</p>
               </div>}
             </div>
           )}
           <p className="mt-4 text-xs text-white/38">
-            Mantén pulsado un día para iniciar selección múltiple, o usa
-            “Seleccionar varios”. La marca de festivo y NS proceden del calendario oficial TMB.
-            El marco violeta y la etiqueta HOY señalan el día actual.
-            Los colores personales siguen identificando trabajo, descanso y ausencias. El punto dorado
-            identifica días modificados. D.ESP marca un día especial
-            retributivo confirmado; es informativo y no altera el cómputo.
+            Mantén premut un dia per iniciar la selecció múltiple, o utilitza «Selecciona’n diversos». La marca de festiu i NS provenen del calendari oficial TMB. El marc violeta i l’etiqueta AVUI assenyalen el dia actual. Els colors personals continuen identificant treball, descans i absències. El punt daurat identifica els dies modificats. D.ESP marca un dia especial retributiu confirmat; és informatiu i no altera el còmput.
           </p>
         </TabsContent>
         <TabsContent value="table" className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Fecha</TableHead>
+                <TableHead>Data</TableHead>
                 <TableHead>Original</TableHead>
-                <TableHead>Situación actual</TableHead>
+                <TableHead>Situació actual</TableHead>
                 <TableHead>Jornada</TableHead>
                 <TableHead>Noct. variable</TableHead>
                 <TableHead>Hora Nona</TableHead>
                 <TableHead className="text-right">
-                  {isSummer(profile) ? "Horas" : "Cómputo"}
+                  {isSummer(profile) ? "Hores" : "Còmput"}
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -8267,44 +8242,44 @@ function MonthView({
                   <TableCell className="font-semibold">
                     {String(d.day).padStart(2, "0")}/
                     {String(month).padStart(2, "0")}
-                    {d.day === todayDay && <span className="today-table-label">HOY</span>}
+                    {d.day === todayDay && <span className="today-table-label">AVUI</span>}
                   </TableCell>
                   <TableCell>{d.baseStatus}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{situationLabel(d)}</Badge>
+                    <Badge variant="outline">{computoText(situationLabel(d))}</Badge>
                     {(calendarCategory(year, month, d.day).code === "VIGILIA_NON_STOP") && isWorking(d.status) && (
                       <small className="ml-2 text-[#eeb64b]">
-                        Non stop pactado
+                        Non stop pactat
                       </small>
                     )}
                     {isConfirmedSpecialRetributiveDay(year, month, d.day) && (
                       <small className="ml-2 text-[#ffd173]">
-                        Día especial retributivo
+                        Dia especial retributiu
                       </small>
                     )}
                   </TableCell>
                   <TableCell>
-                    {c.shift}
-                    <small className="block text-white/35">{c.hours}</small>
-                    {c.scheduleReview && <small className="block text-amber-300">Horario por confirmar</small>}
+                    {computoText(c.shift)}
+                    <small className="block text-white/35">{computoText(c.hours)}</small>
+                    {c.scheduleReview && <small className="block text-amber-300">Horari per confirmar</small>}
                   </TableCell>
                   <TableCell>
-                    {isFullTime(profile) && isWorking(d.status) ? "Pendiente" : c.night}
+                    {isFullTime(profile) && isWorking(d.status) ? "Pendent" : computoText(c.night)}
                     {c.nightReason && d.status !== "COMPUTO_ANTERIOR" && (
-                      <span className="block text-xs text-muted-foreground">{c.nightReason}</span>
+                      <span className="block text-xs text-muted-foreground">{computoText(c.nightReason)}</span>
                     )}
                   </TableCell>
                   <TableCell>
                     {isFullTime(profile) && isWorking(d.status)
-                      ? "Pendiente"
+                      ? "Pendent"
                       : Number.isFinite(c.horaNona)
-                        ? iso(c.horaNona)
-                        : "Pendiente"}
+                        ? computoText(iso(c.horaNona))
+                        : "Pendent"}
                   </TableCell>
                   <TableCell
                     className={`text-right font-bold ${c.value > 0 ? "text-[#71d7cc]" : c.value < 0 ? "text-[#ff8d7c]" : "text-white/45"}`}
                   >
-                    {d.status === "REVISAR" ? "—" : balanceLabel(profile, c.value)}
+                    {d.status === "REVISAR" ? "—" : computoText(balanceLabel(profile, c.value))}
                   </TableCell>
                 </TableRow>
               ))}
@@ -8315,12 +8290,12 @@ function MonthView({
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {weeks.map((w, i) => (
               <div className="week-card" key={w.label}>
-                <span>Semana {i + 1}</span>
+                <span>Setmana {i + 1}</span>
                 <strong>{w.label}</strong>
                 <b
                   className={w.total >= 0 ? "text-[#71d7cc]" : "text-[#ff8d7c]"}
                 >
-                  {balanceLabel(profile, w.total)}
+                  {computoText(balanceLabel(profile, w.total))}
                 </b>
               </div>
             ))}
@@ -8340,36 +8315,36 @@ function Rules({ profile, year }: { profile: UserProfile; year: number }) {
       <div className="grid gap-3 md:grid-cols-2">
         <Rule
           n="01"
-          title="Contrato proporcional"
-          text="Las horas del contrato se calculan con la jornada anual del año, el porcentaje del contrato y los días naturales detectados en el calendario. No se introducen fechas ni horas manualmente."
+          title="Contracte proporcional"
+          text="Les hores del contracte es calculen amb la jornada anual de l’any, el percentatge del contracte i els dies naturals detectats al calendari. No s’introdueixen dates ni hores manualment."
         />
         <Rule
           n="02"
-          title="Formación"
-          text="Los días de formación forman parte del calendario reconocido. Se incorporan al cómputo cuando su jornada puede determinarse; si falta el horario, quedan marcados como pendientes."
+          title="Formació"
+          text="Els dies de formació formen part del calendari reconegut. S’incorporen al còmput quan se’n pot determinar la jornada; si falta l’horari, queden marcats com a pendents."
         />
         <Rule
           n="03"
           title="Estiu 75 %"
           text={
             summer.percentage === "75"
-              ? "La letra de fiesta y el AT86/AT87 se configuran por mes. AT86: D-J 19:20–00:18; AT87: D-J 19:52–00:50; viernes/víspera 19:20–02:50; sábado/non stop 20:30–05:00; domingo/festivo 19:20–00:50."
-              : "La configuración de letra + AT se usa únicamente en los contratos Estiu al 75 %."
+              ? "La lletra de festa i l’AT86/AT87 es configuren per mes. AT86: de diumenge a dijous 19:20–00:18; AT87: de diumenge a dijous 19:52–00:50; divendres/vigília 19:20–02:50; dissabte/non stop 20:30–05:00; diumenge/festiu 19:20–00:50."
+              : "La configuració de lletra + AT s’utilitza únicament als contractes Estiu al 75 %."
           }
         />
         <Rule
           n="04"
           title="Estiu 100 %"
-          text="El objetivo contractual al 100 % se calcula desde el periodo reconocido. La asignación mensual puede ser T1 o T2 y usa el mismo horario de ese turno; sábados y non stop conservan la referencia histórica pendiente de confirmar de T1/T2."
+          text="L’objectiu contractual al 100 % es calcula a partir del període reconegut. L’assignació mensual pot ser T1 o T2 i utilitza el mateix horari d’aquell torn; dissabtes i non stop conserven la referència històrica pendent de confirmar de T1/T2."
         />
       </div>
     );
   }
   if (isFullTime(profile)) return <div className="grid gap-3 md:grid-cols-2">
-    <Rule n="01" title="Jornada completa" text="Las horas anuales corresponden al 100 % del año seleccionado. Las RJ ya están incluidas en esa base anual." />
-    <Rule n="02" title="Horarios" text={profileTurn(profile) === "T4" || profileTurn(profile) === "T5" ? "Horario fijo todos los días. T5 inverso no incluido." : "Horario ordinario incorporado. Sábados y non stop: referencia histórica pendiente de confirmación; revisa las horas de entrada y salida."} />
-    <Rule n="03" title="Compensaciones pendientes" text="Saldo, nocturnidad abonable, Hora Nona, abonos de formación y revisión médica y traspasos de cómputo pendientes de validar. No se aplican las reglas de T8." />
-    <Rule n="04" title="Horas previstas" text="Suma de las jornadas del calendario, incluidas las previstas. No acredita horas efectivamente realizadas ni sustituye el cómputo anual. Los contadores retributivos son informativos, pendientes de validar para tiempo completo." />
+    <Rule n="01" title="Jornada completa" text="Les hores anuals corresponen al 100 % de l’any seleccionat. Les RJ ja estan incloses en aquesta base anual." />
+    <Rule n="02" title="Horaris" text={profileTurn(profile) === "T4" || profileTurn(profile) === "T5" ? "Horari fix cada dia. T5 invers no inclòs." : "Horari ordinari incorporat. Dissabtes i non stop: referència històrica pendent de confirmar; revisa les hores d’entrada i sortida."} />
+    <Rule n="03" title="Compensacions pendents" text="Saldo, nocturnitat abonable, Hora Nona, abonaments de formació i revisió mèdica i traspassos de còmput pendents de validar. No s’apliquen les regles de T8." />
+    <Rule n="04" title="Hores previstes" text="Suma de les jornades del calendari, incloses les previstes. No acredita hores efectivament realitzades ni substitueix el còmput anual. Els comptadors retributius són informatius, pendents de validar per a temps complet." />
   </div>;
 
   const normal = shiftFor(profile, "NORMAL", 0),
@@ -8379,73 +8354,73 @@ function Rules({ profile, year }: { profile: UserProfile; year: number }) {
     <div className="grid gap-3 md:grid-cols-2">
       <Rule
         n="01"
-        title="Lectura del calendario"
-        text="El fondo de cada casilla determina trabajo o fiesta; el ciclo de 28 días valida la lectura."
+        title="Lectura del calendari"
+        text="El fons de cada casella determina treball o festa; el cicle de 28 dies valida la lectura."
       />
       <Rule
         n="02"
-        title="Festivos oficiales"
-        text="La categoría operativa procede del calendario oficial TMB cuando está cargado. Para años futuros sin calendario, Còmput estima la categoría según el día, festivos previstos y vísperas conocidas; los resultados son orientativos y se actualizan al cargar el calendario oficial."
+        title="Festius oficials"
+        text="La categoria operativa prové del calendari oficial TMB quan està carregat. Per als anys futurs sense calendari, Còmput estima la categoria segons el dia, els festius previstos i les vigílies conegudes; els resultats són orientatius i s’actualitzen en carregar el calendari oficial."
       />
       <Rule
         n="03"
-        title="Nochebuena"
-        text={`Se abona como jornada normal: ${balanceLabel(profile, normal.value)}.`}
+        title="Nit de Nadal"
+        text={`S’abona com a jornada normal: ${computoText(balanceLabel(profile, normal.value))}.`}
       />
       <Rule
         n="04"
         title="Non stop"
-        text={`23/6, 23/9 y 31/12 se aplican automáticamente con el horario oficial de ${profile.contract === "75" ? profile.subturn || "T8.1" : CONTRACT_LABELS[profile.contract]}; los otros dos se añaden manualmente.`}
+        text={`23/6, 23/9 i 31/12 s’apliquen automàticament amb l’horari oficial de ${profile.contract === "75" ? profile.subturn || "T8.1" : CONTRACT_LABELS[profile.contract]}; els altres dos s’afegeixen manualment.`}
       />
       <Rule
         n="05"
-        title="Víspera"
-        text={`${eve.start}–${eve.end} · ${balanceLabel(profile, eve.value)}. Tiene prioridad sobre el día de la semana.`}
+        title="Vigília"
+        text={`${eve.start}–${eve.end} · ${computoText(balanceLabel(profile, eve.value))}. Té prioritat sobre el dia de la setmana.`}
       />
       <Rule
         n="06"
-        title="Fin de semana"
-        text={`Viernes ${balanceLabel(profile, eve.value)} · sábado ${balanceLabel(profile, saturday.value)}.`}
+        title="Cap de setmana"
+        text={`Divendres ${computoText(balanceLabel(profile, eve.value))} · dissabte ${computoText(balanceLabel(profile, saturday.value))}.`}
       />
       <Rule
         n="07"
         title="Jornada normal"
-        text={`Domingo a jueves · ${normal.start}–${normal.end} · ${balanceLabel(profile, normal.value)}.`}
+        text={`De diumenge a dijous · ${normal.start}–${normal.end} · ${computoText(balanceLabel(profile, normal.value))}.`}
       />
       <Rule
         n="08"
-        title="Formación y revisión"
-        text="Computan como la jornada ordinaria que corresponda."
+        title="Formació i revisió"
+        text="Computen com la jornada ordinària que correspongui."
       />
       <Rule
         n="09"
-        title="Cómputo entre años"
-        text="Cómputo negativo: las horas trabajadas reducen una deuda con la empresa (+). Cómputo positivo: un descanso consume las horas del turno que correspondía trabajar (−). Cada movimiento se aplica al año actual o al anterior, sin generar trabajo ficticio."
+        title="Còmput entre anys"
+        text="Còmput negatiu: les hores treballades redueixen un deute amb l’empresa (+). Còmput positiu: un descans consumeix les hores del torn que corresponia treballar (−). Cada moviment s’aplica a l’any actual o a l’anterior, sense generar treball fictici."
       />
       <Rule
         n="10"
-        title="Nocturnidad variable"
-        text="Se calcula cada jornada, se redondea diariamente a dos decimales y después se suman los totales mensual y anual."
+        title="Nocturnitat variable"
+        text="Es calcula cada jornada, s’arrodoneix diàriament a dos decimals i després se sumen els totals mensuals i anuals."
       />
       <Rule
         n="11"
-        title="Información retributiva"
-        text="Los contadores retributivos usan las mismas condiciones que Nòmina: festivos oficiales, domingos y franjas de Día Especial. D.ESP marca la fecha del calendario; no equivale por sí sola al derecho de cobro. La variante E es una estimación separada de la variante proporcional."
+        title="Informació retributiva"
+        text="Els comptadors retributius utilitzen les mateixes condicions que Nòmina: festius oficials, diumenges i franges de Dia Especial. D.ESP marca la data del calendari; no equival per si sola al dret de cobrament. La variant E és una estimació separada de la variant proporcional."
       />
       <Rule
         n="12"
-        title="Horas ordinarias"
-        text="Cada jornada se convierte individualmente a horas decimales, se redondea a dos decimales y después se suman los totales mensual y anual. Este redondeo no modifica el cómputo."
+        title="Hores ordinàries"
+        text="Cada jornada es converteix individualment a hores decimals, s’arrodoneix a dos decimals i després se sumen els totals mensuals i anuals. Aquest arrodoniment no modifica el còmput."
       />
       <Rule
         n="13"
         title="Prima Hora Nona"
-        text="El tiempo de cada jornada que exceda de ocho horas se cuenta por cuartos de hora iniciados y después se suma en el mes."
+        text="El temps de cada jornada que superi les vuit hores es compta per quarts d’hora iniciats i després se suma al mes."
       />
       <Rule
         n="14"
-        title="Plus Convenio"
-        text="Cuenta todos los días del mes excepto los de tipo FEST, incluidos descansos DCOM, MINI, LAUDO y vacaciones. El resultado es provisional mientras queden días pendientes de revisión."
+        title="Plus Conveni"
+        text="Compta tots els dies del mes excepte els de tipus FEST, inclosos els descansos DCOM, MINI, LAUDO i les vacances. El resultat és provisional mentre quedin dies pendents de revisió."
       />
     </div>
   );
@@ -8455,12 +8430,13 @@ function Rule({ n, title, text }: { n: string; title: string; text: string }) {
     <div className="rule">
       <span>{n}</span>
       <div>
-        <b>{title}</b>
-        <p>{text}</p>
+        <b>{computoText(title)}</b>
+        <p>{computoText(text)}</p>
       </div>
       <ChevronRight size={17} />
     </div>
   );
 }
+
 
 
