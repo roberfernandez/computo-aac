@@ -29,6 +29,14 @@ function decodePayload(payload:unknown){
   }
   return JSON.stringify(payload);
 }
+function sameJson(left:unknown,right:unknown):boolean {
+  if(left===right) return true;
+  if(!left || !right || typeof left!=="object" || typeof right!=="object") return false;
+  if(Array.isArray(left) || Array.isArray(right))
+    return Array.isArray(left) && Array.isArray(right) && left.length===right.length && left.every((v,i)=>sameJson(v,right[i]));
+  const a=left as Record<string,unknown>,b=right as Record<string,unknown>,keys=Object.keys(a);
+  return keys.length===Object.keys(b).length && keys.every(k=>Object.prototype.hasOwnProperty.call(b,k) && sameJson(a[k],b[k]));
+}
 
 async function pushStorageKeyNow(key:string){
   if(!isComputoStorageKey(key)) return false;
@@ -151,12 +159,12 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     // Payroll exports are derived data. Remove only backups confirmed equal to
     // the authenticated cloud snapshot; never prune divergent or calendar backups.
     for (const row of remote) {
-      if (!/^metro-payroll-facts-v1-\\d{4}$/.test(row.storage_key) || isDeletedPayload(row.payload)) continue;
+      if (!/^metro-payroll-facts-v1-\d{4}$/.test(row.storage_key) || isDeletedPayload(row.payload)) continue;
       const backupKey = `computo-sync-backup-v1:${row.storage_key}`;
       const backup = localStorage.getItem(backupKey);
       if (backup === null) continue;
       try {
-        if (JSON.stringify(JSON.parse(backup)) === JSON.stringify(row.payload)) {
+        if (sameJson(JSON.parse(backup), row.payload)) {
           localStorage.removeItem(backupKey);
         }
       } catch {

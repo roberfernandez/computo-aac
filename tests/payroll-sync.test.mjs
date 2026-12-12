@@ -5,7 +5,7 @@ import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 const key='metro-payroll-facts-v1-2026';
 function setup(request){
- const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k),get length(){return values.size;},key:i=>[...values.keys()][i]??null};
  const context=vm.createContext({exports:{},localStorage:storage,navigator:{onLine:true},readSharedSession:()=>({access_token:'synthetic'}),authenticatedUserId:async()=> 'synthetic-user',SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLIC_KEY:'synthetic',fetch:request});
  const source=readFileSync(new URL('../app/computo-sync.ts',import.meta.url),'utf8').replace(/^import .*?;\s*/,'');
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,context);
@@ -44,6 +44,26 @@ test('direct calendar backup does not require local storage and never replaces a
  assert.equal(bodies[0].body.user_id,'synthetic-user');
  assert.deepEqual(bodies[0].body.payload,{original:true});
  assert.equal(await api.pushCalendarBackupSnapshot('metro-year-2027','{}'),false);
+});
+
+test('only derived backups confirmed equal to authenticated cloud are pruned, regardless of JSON key order',async()=>{
+ const payload={months:{1:{hours:8,status:'AGCG'}}};
+ const {values,api}=setup(async()=>({ok:true,json:async()=>[
+   {storage_key:key,payload},
+   {storage_key:'metro-payroll-facts-v1-2025',payload:{months:{1:{hours:8}}}},
+   {storage_key:'metro-year-2027',payload:{personal:true}},
+ ]}));
+ values.set(key,JSON.stringify(payload));
+ const redundant=`computo-sync-backup-v1:${key}`;
+ values.set(redundant,JSON.stringify({months:{1:{status:'AGCG',hours:8}}}));
+ const divergent='computo-sync-backup-v1:metro-payroll-facts-v1-2025';
+ values.set(divergent,'{"months":{"1":{"hours":9}}}');
+ const calendar='computo-sync-backup-v1:metro-year-2027';values.set(calendar,'{"personal":true}');
+ await api.syncComputoStorage();
+ assert.equal(values.has(redundant),false);
+ assert.equal(values.has(divergent),true);
+ assert.equal(values.has(calendar),true);
+ assert.equal(values.get(key),JSON.stringify(payload));
 });
 test('annual deletion cannot be overwritten by an older in-flight export',async()=>{
  let release,start;const started=new Promise(r=>start=r),bodies=[];
