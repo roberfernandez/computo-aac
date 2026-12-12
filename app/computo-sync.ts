@@ -38,6 +38,64 @@ function sameJson(left:unknown,right:unknown):boolean {
   return keys.length===Object.keys(b).length && keys.every(k=>Object.prototype.hasOwnProperty.call(b,k) && sameJson(a[k],b[k]));
 }
 
+// Store metadata first and the calendar last. A failed quota write must never
+// leave a new year label paired with the preceding year's calendar.
+export function storeCalendarYearSnapshot(year:number, raw:string, metadata:Record<string,string> = {}): void | Promise<void> {
+  const yearKey=`metro-year-${year}`;
+  if(!Number.isInteger(year) || Object.keys(metadata).some(key=>
+    key!==`metro-detector-version-${year}` && !new RegExp(`^metro-cycle-phase-${year}-[KLMN]$`).test(key)))
+    throw new Error("Invalid calendar snapshot keys");
+  const previousYear=localStorage.getItem(yearKey), keys=[...Object.keys(metadata),yearKey];
+  const write=()=>{
+    const entries:Record<string,string>={
+      ...metadata,
+      [PENDING_KEY]:JSON.stringify([...new Set([...pendingKeys(),...keys])]),
+      [PENDING_DELETE_KEY]:JSON.stringify(pendingDeletes().filter(key=>!keys.includes(key))),
+      [yearKey]:raw,
+    };
+    const before=new Map(Object.keys(entries).map(key=>[key,localStorage.getItem(key)]));
+    const written:string[]=[];
+    try { for(const [key,value] of Object.entries(entries)){localStorage.setItem(key,value);written.push(key);} }
+    catch(error){
+      // The large year write is last and setItem is atomic on failure.
+      for(const key of written)localStorage.removeItem(key);
+      for(const key of written){const old=before.get(key);if(old!==null&&old!==undefined)localStorage.setItem(key,old);}
+      throw error;
+    }
+  };
+  try { write(); }
+  catch(error){
+    if(!(error instanceof DOMException && error.name==="QuotaExceededError"))throw error;
+    return (async()=>{
+      const session=readSharedSession();
+      const userId=session?await authenticatedUserId(session):null;
+      if(!session||!userId)throw error;
+      // Only a derived local payroll cache proven equal to this account's
+      // current cloud copy may be released. Calendars and backups stay intact.
+      const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload&storage_key=like.metro-payroll-facts-v1-*&user_id=eq.${encodeURIComponent(userId)}`,{
+        headers:headers(session.access_token),cache:"no-store"
+      });
+      if(!response.ok)throw error;
+      const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
+      if(localStorage.getItem(yearKey)!==previousYear)throw new Error("Calendar changed while recovering storage");
+      const candidates=remote.flatMap(row=>{
+        if(!/^metro-payroll-facts-v1-\d{4}$/.test(row.storage_key)||isDeletedPayload(row.payload)||pendingKeys().includes(row.storage_key))return [];
+        const cached=localStorage.getItem(row.storage_key),source=localStorage.getItem(`metro-year-${row.storage_key.slice(-4)}`);
+        if(cached===null||source===null)return [];
+        try { return sameJson(JSON.parse(cached),row.payload)?[{key:row.storage_key,raw:cached}]:[]; } catch {return [];}
+      }).sort((a,b)=>b.raw.length-a.raw.length);
+      for(const candidate of candidates){
+        // Recheck immediately before removal: a newer unsynchronised edit wins.
+        if(pendingKeys().includes(candidate.key)||localStorage.getItem(candidate.key)!==candidate.raw)continue;
+        localStorage.removeItem(candidate.key);
+        try { write();return; }
+        catch(retryError){if(!(retryError instanceof DOMException&&retryError.name==="QuotaExceededError"))throw retryError;}
+      }
+      throw error;
+    })();
+  }
+}
+
 async function pushStorageKeyNow(key:string){
   if(!isComputoStorageKey(key)) return false;
   const session=readSharedSession(), raw=localStorage.getItem(key);

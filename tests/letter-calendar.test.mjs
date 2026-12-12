@@ -32,6 +32,7 @@ function load(year,letter,saved,{quota=false,remoteOk=true}={}){
     yearLoadRequest:{current:0},DOMException,
     pushCalendarBackupSnapshot:async(key,raw)=>{if(remoteOk) storage.set('synthetic-cloud-backup',raw);return remoteOk;},
     navigator:{onLine:true},markStorageKeyPending(){},pushStorageKey:async()=>true,
+    storeCalendarYearSnapshot:(y,raw,metadata={})=>{for(const [key,value] of Object.entries(metadata))storage.set(key,value);storage.set(`metro-year-${y}`,raw);},
   });
   for(const name of ['Year','Month','MultiSelectActive','MultiSelectedDays','BulkSituation','EditingPeriodId','PeriodKind','PeriodYear','PeriodStart','PeriodEnd','AnnualFile','AnnualPreview','CloudAnnualPreview','Periods','PriorEntitlement','DetectorVersion','Plan','Days','Message','SyncState']) c[`set${name}`]=()=>{};
   const completion=c.loadYear(year,1);
@@ -177,4 +178,67 @@ test('new letter rests contribute no ordinary work, nocturnity or Plus Convenio 
     assert.equal(result.workedMinutes,0);assert.equal(result.nightHours,0);assert.equal(result.ordinaryHours,0);
     assert.equal(c.plusConvenioCount([d]),0);
   }
+});
+
+test('all four letter rotations continue across December and January, including leap years, against the official PDF cycle',()=>{
+  const fixture=JSON.parse(readFileSync(new URL('./fixtures/letter-calendar-2027.json',import.meta.url),'utf8'));
+  const anchor=Date.UTC(2027,6,1);
+  for(const letter of 'KLMN'){
+    // July has no accompaniment additions. These 28 independently extracted
+    // PDF dates are the reference, not a second copy of the production phase.
+    const cycle=[...fixture.months[letter][6]].slice(0,28).map(code=>fixture.legend[code]);
+    for(let year=2028;year<=2035;year++){
+      const plan=forecast(letter,year);
+      for(const [month,data] of Object.entries(plan))for(const day of data.days){
+        const index=Math.round((Date.UTC(year,+month-1,day.day)-anchor)/86400000)%28;
+        assert.equal(day.status,cycle[index],`${letter} ${year}-${month}-${day.day}`);
+      }
+    }
+  }
+  const january=forecast('M',2028)[1].days;
+  assert.deepEqual(Array.from(january.filter(d=>d.status==='DCOM'),d=>d.day),[7,8,17,22,26]);
+  assert.deepEqual(Array.from(january.filter(d=>d.status==='FEST'),d=>d.day),[9,18,23,27]);
+});
+
+test('failed new-year persistence keeps year, month, periods and visible calendar together',async()=>{
+  for(const asynchronous of [false,true]){
+    load(2027,'M',forecast('M'));
+    const state={year:2027,month:12,plan:clone(forecast('M')),periods:[{id:'keep'}],days:null};
+    Object.assign(c,{year:2027,month:12,plan:state.plan});
+    for(const name of ['Year','Month','Plan','Periods','Days'])c[`set${name}`]=value=>{state[name.toLowerCase()]=value;};
+    c.storeCalendarYearSnapshot=()=>{const error=new DOMException('Full','QuotaExceededError');if(asynchronous)return Promise.reject(error);throw error;};
+    await c.loadYear(2028,1);
+    assert.equal(state.year,2027);assert.equal(state.month,12);
+    assert.deepEqual(state.plan,clone(forecast('M')));
+    assert.deepEqual(state.periods,[{id:'keep'}]);assert.equal(state.days,null);
+  }
+});
+
+test('navigation and reload select the same January of the new year and its own periods',async()=>{
+  const {storage}=load(2027,'M',forecast('M'));
+  const state={};Object.assign(c,{year:2027,month:12,plan:forecast('M')});
+  for(const name of ['Year','Month','Plan','Periods','Days'])c[`set${name}`]=value=>{state[name.toLowerCase()]=value;};
+  storage.set('metro-periods-2028',JSON.stringify([{id:'2028-only'}]));
+  await c.loadYear(2028,1);
+  assert.equal(state.year,2028);assert.equal(state.month,1);
+  assert.deepEqual(clone(state.plan),clone(forecast('M',2028)));
+  assert.deepEqual(clone(state.days),clone(forecast('M',2028)[1].days));
+  assert.deepEqual(clone(state.periods),[{id:'2028-only'}]);
+  assert.equal(storage.get('metro-cycle-phase-2028-M'),'19');
+  assert.deepEqual(load(2028,'M',JSON.parse(storage.get('metro-year-2028'))).plan,clone(state.plan));
+});
+
+test('a late quota recovery cannot replace a more recently selected year',async()=>{
+  load(2027,'M',forecast('M'));
+  const state={year:2027,month:12,plan:clone(forecast('M'))};
+  Object.assign(c,{year:2027,month:12});
+  for(const name of ['Year','Month','Plan'])c[`set${name}`]=value=>{state[name.toLowerCase()]=value;};
+  let release;
+  c.storeCalendarYearSnapshot=()=>new Promise(resolve=>{release=resolve;});
+  const loading=c.loadYear(2028,1);
+  c.yearLoadRequest.current++;
+  Object.assign(state,{year:2029,month:2,plan:clone(forecast('M',2029))});
+  release();await loading;
+  assert.equal(state.year,2029);assert.equal(state.month,2);
+  assert.deepEqual(state.plan,clone(forecast('M',2029)));
 });

@@ -45,7 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, syncComputoStorage, type SyncState } from "./computo-sync";
+import { deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, storeCalendarYearSnapshot, syncComputoStorage, type SyncState } from "./computo-sync";
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
 import SapReviewPanel from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
@@ -5363,31 +5363,33 @@ export default function Home() {
     [profileLoaded, setProfileLoaded] = useState(false);
   async function loadYear(y: number, selectedMonth = month) {
     const request = ++yearLoadRequest.current;
-    if (y !== year) {
-      setAnnualFile(null);
-      setAnnualPreview("");
-      setCloudAnnualPreview("");
-    }
-    setYear(y);
-    setMonth(selectedMonth);
-    setMultiSelectActive(false);
-    setMultiSelectedDays([]);
-    setBulkSituation("");
-    setEditingPeriodId(null);
-    setPeriodKind("VACACIONES");
-    setPeriodYear("ACTUAL");
-    setPeriodStart("");
-    setPeriodEnd("");
+    let nextPeriods: PeriodRecord[] = [], nextPrior = 0;
+    const applyLoadedYear = (next: YearPlan, version: number, message: string) => {
+      if (request !== yearLoadRequest.current) return;
+      if (y !== year) { setAnnualFile(null); setAnnualPreview(""); setCloudAnnualPreview(""); }
+      setYear(y);
+      setMonth(selectedMonth);
+      setPlan(next);
+      setDays(next[selectedMonth]?.days || makeDays(y, selectedMonth));
+      setPeriods(nextPeriods);
+      setPriorEntitlement(nextPrior);
+      setDetectorVersion(version);
+      setMultiSelectActive(false);
+      setMultiSelectedDays([]);
+      setBulkSituation("");
+      setEditingPeriodId(null);
+      setPeriodKind("VACACIONES");
+      setPeriodYear("ACTUAL");
+      setPeriodStart("");
+      setPeriodEnd("");
+      setMessage(message);
+    };
     try {
-      setPeriods(
-        JSON.parse(localStorage.getItem(`metro-periods-${y}`) || "[]"),
-      );
-      setPriorEntitlement(
-        Math.max(0, Number(localStorage.getItem(`metro-prior-${y}`) || 0)),
-      );
+      nextPeriods = JSON.parse(localStorage.getItem(`metro-periods-${y}`) || "[]");
+      nextPrior = Math.max(0, Number(localStorage.getItem(`metro-prior-${y}`) || 0));
     } catch {
-      setPeriods([]);
-      setPriorEntitlement(0);
+      nextPeriods = [];
+      nextPrior = 0;
     }
     let activeProfile = profile;
     try {
@@ -5407,9 +5409,6 @@ export default function Home() {
             savedDetectorVersion === ANNUAL_DETECTOR_VERSION,
           parsed = JSON.parse(raw) as YearPlan,
           normalized = repairStoredPlan(parsed, y, activeProfile);
-        setDetectorVersion(savedDetectorVersion);
-        setPlan(normalized);
-        setDays(normalized[selectedMonth]?.days || makeDays(y, selectedMonth));
         const generatedByLetter = Object.values(normalized).some((monthPlan) =>
           [...monthPlan.days, ...monthPlan.original].some((day) =>
             day.note.startsWith("Previsión automática · continuidad de la letra "),
@@ -5447,25 +5446,29 @@ export default function Home() {
             const yearKey = `metro-year-${y}`,
               phaseKey = `metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`,
               detectorKey = `metro-detector-version-${y}`;
-            localStorage.setItem(yearKey, JSON.stringify(corrected));
-            localStorage.setItem(phaseKey, String(phase));
-            localStorage.setItem(detectorKey, String(ANNUAL_DETECTOR_VERSION));
+            const storing = storeCalendarYearSnapshot(y, JSON.stringify(corrected), {
+              [phaseKey]: String(phase), [detectorKey]: String(ANNUAL_DETECTOR_VERSION),
+            });
+            if (storing) await storing;
+            if (request !== yearLoadRequest.current) return;
             for (const key of [yearKey, phaseKey, detectorKey]) {
-              markStorageKeyPending(key);
               void pushStorageKey(key).catch(() =>
                 setSyncState(navigator.onLine ? "error" : "offline"),
               );
             }
-            setDetectorVersion(ANNUAL_DETECTOR_VERSION);
-            setPlan(corrected);
-            setDays(corrected[selectedMonth]?.days || makeDays(y, selectedMonth));
-            setMessage(`Previsió ${y} actualitzada segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`);
+            applyLoadedYear(corrected, ANNUAL_DETECTOR_VERSION,
+              `Previsió ${y} actualitzada segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`);
             return;
           }
         }
-        if (JSON.stringify(normalized) !== raw)
-          localStorage.setItem(`metro-year-${y}`, JSON.stringify(normalized));
-        setMessage(
+        if (JSON.stringify(normalized) !== raw) {
+          const storing = storeCalendarYearSnapshot(y, JSON.stringify(normalized));
+          if (storing) await storing;
+          void pushStorageKey(`metro-year-${y}`).catch(() =>
+            setSyncState(navigator.onLine ? "error" : "offline"),
+          );
+        }
+        applyLoadedYear(normalized, savedDetectorVersion,
           generatedByLetter
             ? `Calendari ${y} recuperat segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`
             : Object.keys(normalized).length
@@ -5478,37 +5481,42 @@ export default function Home() {
       } catch {
         // A failed migration/backup must never fall through to a fresh forecast:
         // that would discard personal days and leave saved periods unassigned.
-        if (request === yearLoadRequest.current)
-          setMessage("No s’ha pogut actualitzar el calendari. Es conserven les dades desades; torna-ho a provar amb connexió i espai disponible.");
+        if (request === yearLoadRequest.current) {
+          setSyncState(navigator.onLine ? "error" : "offline");
+          setMessage(`No s’ha pogut obrir el calendari de ${y}. Es conserva l’any anterior; torna-ho a provar amb connexió i espai disponible.`);
+        }
         return;
       }
-    setDetectorVersion(0);
     if (y >= 2027 && !isSummer(activeProfile)) {
       const phase = cyclePhaseForLetter(y, activeProfile.fiestaLetter),
         generated = makeCycleYearPlan(y, phase, activeProfile.fiestaLetter),
         yearKey = `metro-year-${y}`,
         phaseKey = `metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`,
         detectorKey = `metro-detector-version-${y}`;
-      localStorage.setItem(yearKey, JSON.stringify(generated));
-      localStorage.setItem(phaseKey, String(phase));
-      localStorage.setItem(detectorKey, String(ANNUAL_DETECTOR_VERSION));
+      try {
+        const storing = storeCalendarYearSnapshot(y, JSON.stringify(generated), {
+          [phaseKey]: String(phase), [detectorKey]: String(ANNUAL_DETECTOR_VERSION),
+        });
+        if (storing) await storing;
+      } catch {
+        if (request === yearLoadRequest.current) {
+          setSyncState(navigator.onLine ? "error" : "offline");
+          setMessage(`No s’ha pogut obrir el calendari de ${y}. Es conserva l’any anterior; torna-ho a provar amb connexió i espai disponible.`);
+        }
+        return;
+      }
+      if (request !== yearLoadRequest.current) return;
       for (const key of [yearKey, phaseKey, detectorKey]) {
-        markStorageKeyPending(key);
         void pushStorageKey(key).catch(() =>
           setSyncState(navigator.onLine ? "error" : "offline"),
         );
       }
-      setDetectorVersion(ANNUAL_DETECTOR_VERSION);
-      setPlan(generated);
-      setDays(generated[selectedMonth]?.days || makeDays(y, selectedMonth));
-      setMessage(
+      applyLoadedYear(generated, ANNUAL_DETECTOR_VERSION,
         `Calendari ${y} generat segons ${letterCalendarDescription(y, activeProfile.fiestaLetter)}.`,
       );
       return;
     }
-    setPlan({});
-    setDays(makeDays(y, selectedMonth));
-    setMessage("Puja el calendari anual per crear la previsió completa.");
+    applyLoadedYear({}, 0, "Puja el calendari anual per crear la previsió completa.");
   }
   // Primero sincroniza la copia compartida y después carga el año ya convergido.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -8510,6 +8518,3 @@ function Rule({ n, title, text }: { n: string; title: string; text: string }) {
     </div>
   );
 }
-
-
-
