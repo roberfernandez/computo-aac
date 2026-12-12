@@ -3,7 +3,7 @@
 import {useEffect,useState} from "react";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
-import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,pendingGroup} from "@/lib/sap-difference-reviews";
+import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
 
@@ -269,14 +269,10 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
   if(auth!=="owner")return null;
   const comparison=saved?compareSapToComputo(saved.doc,facts??localFacts(year)):null;
   const differences:Difference[]=comparison?.ready?comparison.rows.filter((r:Difference)=>r.status==="diff"||r.status==="temporal"):[];
-  const pending:Difference[]=comparison?.ready?comparison.rows.filter(
-    (r:Difference)=>r.pendingDates.length>0
-  ):[];
   const accepted=differences.filter(r=>isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
   const toReview=differences.filter(r=>!isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
   const completed=(comparison?.summary?.match||0)+(comparison?.summary?.diff||0)+(comparison?.summary?.temporal||0);
   const categories=Object.entries(toReview.reduce((acc:Record<string,number>,r)=>{acc[r.concept]=(acc[r.concept]||0)+1;return acc;},{}));
-  const pendingGroups=Object.entries(pending.reduce((acc:Record<string,number>,r)=>{const group=pendingGroup(r.reason);acc[group]=(acc[group]||0)+1;return acc;},{}));
   async function launchSap(){
     // En ordinador cal el pont de Chrome; no generem tiquets inútils.
     if(bridgePlatform==="desktop"&&!desktopBridge){
@@ -454,11 +450,12 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
         </div>
         {!comparison?.ready?<p className="text-sm text-amber-200">{comparison?.reason||"No hi ha dades de Còmput per comparar."}</p>:<>
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">
-            <p className="font-semibold text-emerald-200">La majoria de les dades coincideixen</p>
+            <p className="font-semibold text-emerald-200">Contrast de les valoracions disponibles</p>
             <p className="mt-1 text-xs text-white/70">
-              {comparison.summary.match} de {completed} comprovacions completades coincideixen.
+              {completed>0 ? `${comparison.summary.match} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
               Cada comprovació correspon a un concepte laboral en un mes, no a un dia ni a una nòmina.
             </p>
+            <p className="mt-1 text-xs text-white/70">Només es comparen les dates i els conceptes amb una valoració registrada a SAP i dades comparables a Còmput. Les dates encara sense valorar queden fora del contrast.</p>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-amber-400/25 bg-[#0b2029] p-3">
@@ -471,7 +468,7 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
             </div>
           </div>
           {toReview.length===0?
-            <p className="text-sm text-emerald-200">No tens diferències pendents de revisar.</p>:
+            <p className="text-sm text-emerald-200">No hi ha diferències noves per revisar en les valoracions comparables.</p>:
             <div className="rounded-lg border border-amber-400/20 bg-[#0b2029] p-3">
               <p className="text-sm font-semibold text-amber-200">Què cal revisar?</p>
               <ul className="mt-2 space-y-1 text-sm">
@@ -534,18 +531,6 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
               })}
             </div>
           </details>}
-          {pending.length>0&&<details className="rounded border border-white/15 p-3 text-xs">
-            <summary className="cursor-pointer">Pendents de contrastar ({pending.length})</summary>
-            <ul className="mt-2 space-y-1">
-              {pendingGroups.map(([reason,count])=><li key={reason} className="flex justify-between gap-3"><span>{reason}</span><b>{count}</b></li>)}
-            </ul>
-            <details className="mt-3 border-t border-white/10 pt-2">
-              <summary>Veure els mesos i motius</summary>
-              <ul className="mt-2 space-y-2">
-                {pending.map(r=><li key={r.period+":"+r.id}><b>{r.period} · {r.concept}</b>: {r.reason} Dies {r.pendingDates.map(date=>date.slice(-2)).join(", ")}.</li>)}
-              </ul>
-            </details>
-          </details>}
           {(comparison.summary?.temporal||0)>0&&<p className="text-xs text-sky-200">{comparison.summary.temporal} diferències atribuïbles a la data d&apos;imputació, amb les mateixes unitats totals.</p>}
           {comparison.unmapped.length>0&&<details className="rounded border border-white/10 p-2 text-xs text-white/60">
             <summary className="cursor-pointer">Altres conceptes SAP sense equivalència validada</summary>
@@ -558,5 +543,6 @@ export default function SapReviewPanel({year,facts}:SapReviewPanelProps){
     </section>
   );
 }
+
 
 
