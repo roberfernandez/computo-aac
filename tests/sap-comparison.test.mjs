@@ -320,7 +320,7 @@ test("a special-day forecast with unreconciled SAP allocation is not turned into
  const forecast=calculateEntitlement('special-day',{facts:m,profile:m.profile,period:m.period,history:[m]});
  assert.equal(forecast.labour.value,1);assert.deepEqual(forecast.dates,['2026-09-24']);
  doc.valoraciones['2026-09']=[
-  {Date:'2026-09-25',LongText:'P.Festivo Trabajado E',Number:'1'},
+  {Date:'2026-09-23',LongText:'P.Festivo Trabajado E',Number:'1'},
   {Date:'2026-09-24',LongText:'Festivos',Number:'1'},
   {Date:'2026-09-25',LongText:'P.Festivo Trabajado E',Number:'1'},
  ];
