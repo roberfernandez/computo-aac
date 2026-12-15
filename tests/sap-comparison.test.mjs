@@ -252,8 +252,8 @@ test("qualification is per day for every directly comparable concept, without mo
  }
 });
 
-test("the four reported Hora Nona omissions are visible by the general rule for all letter and contract profiles",()=>{
- const dates=['2026-01-05','2026-04-02','2026-04-30','2026-09-23'];
+test("eligible Hora Nona omissions remain visible by the general SAP qualified-day rule for all profiles",()=>{
+ const dates=['2026-01-09','2026-04-03','2026-04-05','2026-09-25'];
  for(const letter of ['K','L','M','N'])for(const [turn,percent] of [['T8',85.81],['T8',75],['T8',50],['T4',100]]){
    const doc=fixture(),f={year:2026,profile:{letter,turn,percent},months:{}};
    for(const period of Object.keys(doc.valoraciones))doc.valoraciones[period]=[];
@@ -320,7 +320,7 @@ test("a special-day forecast with unreconciled SAP allocation is not turned into
  const forecast=calculateEntitlement('special-day',{facts:m,profile:m.profile,period:m.period,history:[m]});
  assert.equal(forecast.labour.value,1);assert.deepEqual(forecast.dates,['2026-09-24']);
  doc.valoraciones['2026-09']=[
-  {Date:'2026-09-23',LongText:'P.Festivo Trabajado E',Number:'1'},
+  {Date:'2026-09-25',LongText:'P.Festivo Trabajado E',Number:'1'},
   {Date:'2026-09-24',LongText:'Festivos',Number:'1'},
   {Date:'2026-09-25',LongText:'P.Festivo Trabajado E',Number:'1'},
  ];

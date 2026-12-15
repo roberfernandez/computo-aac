@@ -158,7 +158,7 @@ test('NULL preserves fixed T4/T5 hours and complete personal schedules', () => {
   const custom={special:'MODIFICACION',modificationPlacement:'PERSONALIZADO',customStart:'20:30',customEnd:'05:00'};
   const c=calc('2025-03-31',profile,custom);
   assert.equal(c.workedMinutes,510);assert.equal(c.ordinaryHours,8.5);
-  assert.equal(c.nightHours,8.5);assert.equal(c.horaNona,0.5);
+  assert.equal(c.nightHours,8.5);assert.equal(c.horaNona,0); // Monday, not a public holiday; I-53.
   assert.ok(Number.isNaN(c.value)); // compensation needs the unavailable reference shift
   assert.equal(c.creditedMinutes,0);
   const prev=calc('2025-03-31',profile,{...custom,status:'COMPUTO_ANTERIOR'});
