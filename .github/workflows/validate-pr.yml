@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # I-53 regression compares all other fields against the published baseline.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -17,7 +19,7 @@ jobs:
       - run: npx eslint app/computo-sync.ts app/tmb-session.ts app/page.tsx app/sap-review-panel.tsx app/rounding-impact-panel.tsx lib/rounding-impact.js
       - run: node --test tests/payroll-sync.test.mjs
       - run: node --test tests/computo-compensaciones.test.mjs
-      - run: node --test tests/sap-comparison.test.mjs
+      - run: node --test tests/sap-comparison.test.mjs tests/hora-nona.test.mjs
       - run: node --test tests/rounding-impact.test.mjs
       - run: node --test tests/monthly-pay-concepts.test.mjs tests/plus-convenio-strike.test.mjs tests/computo-language.test.mjs
       - run: node --test tests/letter-calendar.test.mjs tests/periods.test.mjs tests/imported-calendar.test.mjs tests/payroll-facts.test.mjs

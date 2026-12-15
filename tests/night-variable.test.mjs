@@ -66,7 +66,7 @@ test('exceptional remuneration remains pending without changing the shift or bal
  for(const [y,m,n,extras,reason] of [[2026,12,24,{},'Nochebuena'],[2026,9,23,{special:'NON_STOP_EXTRA'},'extraordinario']]){
   const d=day(n,extras),c=api.calcDay(d,[d],y,m,profile),old=oldContext.api.calcDay(d,[d],y,m,profile);
   assert.ok(Number.isNaN(c.nightPayableMinutes));assert.ok(Number.isNaN(c.nightHours));assert.match(c.nightReason,new RegExp(reason));
-  for(const key of ['shift','value','workedMinutes','ordinaryHours','horaNona','creditedMinutes'])assert.equal(c[key],old[key],key);
+  for(const key of ['shift','value','workedMinutes','ordinaryHours','creditedMinutes'])assert.equal(c[key],old[key],key);
  }
  const d=day(24),c=api.calcDay(d,[d],2026,12,profile);assert.equal(c.shift,'18:46–23:50');assert.equal(c.workedMinutes,364);assert.equal(c.nightOverlapMinutes,110);
 });
@@ -98,7 +98,7 @@ test('monthly and annual consumer sums preserve pending instead of a plausible t
  const months=[api.nightHoursFor([d],2026,9,profile),api.nightHoursFor([exception],2026,12,profile)];
  assert.ok(Number.isNaN(Number(months.reduce((a,b)=>a+b,0).toFixed(2))));
 });
-test('all fixture dates/profiles preserve balance, nona, ordinary hours and credit',()=>{
+test('all fixture dates/profiles preserve balance, ordinary hours and credit',()=>{
  const profiles=['85.81','85','78.91','78.14'].map(contract=>({...profile,contract}));
  for(let i=1;i<=5;i++)profiles.push({...profile,contract:'75',subturn:`T8.${i}`});
  for(const turn of ['T1','T2','T4','T5'])profiles.push({...profile,turn});
@@ -106,7 +106,7 @@ test('all fixture dates/profiles preserve balance, nona, ordinary hours and cred
  for(const y of [2024,2025,2026])for(let m=1;m<=12;m++)for(let n=1;n<=new Date(y,m,0).getDate();n++)for(const p of profiles){
   if(y===2026 && m===10 && n===24)continue; // Explicitly superseded by TMB 21/10/2026; autumn-clock.test.mjs.
   const d=day(n),c=api.calcDay(d,[d],y,m,p),old=oldContext.api.calcDay(d,[d],y,m,p);
-  for(const key of ['value','workedMinutes','ordinaryHours','horaNona','creditedMinutes','shift','hours','scheduleReview','compensationPending','reason'])assert.equal(c[key],old[key],`${y}-${m}-${n} ${p.turn}/${p.contract}/${p.subturn} ${key}`);
+  for(const key of ['value','workedMinutes','ordinaryHours','creditedMinutes','shift','hours','scheduleReview','compensationPending','reason'])assert.equal(c[key],old[key],`${y}-${m}-${n} ${p.turn}/${p.contract}/${p.subturn} ${key}`);
  }
 });
 test('continuous intervals match an independent minute-by-minute night-window oracle',()=>{
@@ -122,6 +122,6 @@ test('continuous intervals match an independent minute-by-minute night-window or
 test('absences, credits and personal schedule changes preserve non-night results',()=>{
  for(const status of ['REVISAR','DCOM','FEST','VACACIONES','VACACIONES_PENDIENTES','VAC_ANTERIOR','MINI','LAUDO','RJ','FORMACION','REVISION_MEDICA','ENFERMEDAD','PERMISO','HUELGA_LEGAL','COMPUTO_ANTERIOR','COMPUTO_ACTUAL'])for(const extras of [{},custom('05:00','07:00'),{special:'MODIFICACION',extraHours:1,modificationPlacement:'INICIO'},{special:'NON_STOP_EXTRA'}]){
   const d=day(25,{status,...extras}),c=api.calcDay(d,[d],2026,9,profile),old=oldContext.api.calcDay(d,[d],2026,9,profile);
-  for(const key of ['value','workedMinutes','ordinaryHours','horaNona','creditedMinutes','shift','hours','reason'])assert.equal(c[key],old[key],`${status}/${key}`);
+  for(const key of ['value','workedMinutes','ordinaryHours','creditedMinutes','shift','hours','reason'])assert.equal(c[key],old[key],`${status}/${key}`);
  }
 });

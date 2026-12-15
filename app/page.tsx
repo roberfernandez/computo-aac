@@ -899,6 +899,21 @@ function sapOrdinaryHoursFor(d: DayData,c: DayCalculation){
   return ordinaryBreakdown(d,c.shift.split("–")[0],duration-paid);
 }
 
+// I-53 · Conceptes salarials (Metro), confirmed by Administració de Personal.
+// Use the service's actual date: an operational Friday/eve category, a Non Stop
+// label or a personal FEST rest day does not establish entitlement.
+function horaNonaForMinutes(minutes: number, year: number, month: number, day: number,
+  profile: UserProfile) {
+  if (isFullTime(profile)) return 0; // Full-time compensation remains pending.
+  if (!Number.isFinite(minutes)) return NaN;
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const eligible = [5, 6, 0].includes(weekday) || officialHolidayFor(year, month, day) ||
+    calendarCategory(year, month, day).code === "FESTIU";
+  // Preserve the existing started-quarter convention; I-53 specifies quarters
+  // but does not state the rounding direction for an incomplete quarter.
+  return eligible ? Math.min(1, Math.max(0, Math.ceil((minutes - 480) / 15) * 0.25)) : 0;
+}
+
 function calcDay(
   d: DayData,
   all: DayData[],
@@ -1008,7 +1023,7 @@ function calcDay(
       nightPayableMinutes: nightResult.payable,
       nightReason: nightResult.reason,
       ordinaryHours: decimalHoursFromMinutes(ordinaryBreakdown(d,start,minutes).minutes),
-      horaNona: fullTime ? 0 : Number.isFinite(minutes) ? Math.max(0, Math.ceil((minutes - 480) / 15) * 0.25) : NaN,
+      horaNona: horaNonaForMinutes(minutes, year, month, d.day, profile),
       creditedMinutes: fullTime || (!toPreviousYear && !toCurrentYear) ? 0 : minutes,
       reason: "Categoría oficial no disponible · solo los cálculos dependientes quedan pendientes",
     };
@@ -1104,10 +1119,7 @@ function calcDay(
     actualOrdinaryHours = Number.isFinite(actualWorkedMinutes)
       ? decimalHoursFromMinutes(ordinaryBreakdown(d,start,actualWorkedMinutes).minutes)
       : NaN,
-    actualHoraNona =
-      !isFullTime(profile) && Number.isFinite(actualWorkedMinutes) && actualWorkedMinutes > 480
-        ? Math.ceil((actualWorkedMinutes - 480) / 15) * 0.25
-        : Number.isFinite(actualWorkedMinutes) ? 0 : NaN,
+    actualHoraNona = horaNonaForMinutes(actualWorkedMinutes, year, month, d.day, profile),
     hours = Number.isFinite(actualWorkedMinutes)
       ? `${Math.floor(actualWorkedMinutes / 60)}:${String(actualWorkedMinutes % 60).padStart(2, "0")}`
       : "Pendiente";
@@ -8496,7 +8508,7 @@ function Rules({ profile, year }: { profile: UserProfile; year: number }) {
       <Rule
         n="13"
         title="Prima Hora Nona"
-        text="El temps de cada jornada que superi les vuit hores es compta per quarts d’hora iniciats i després se suma al mes."
+        text="Retribueix el tram entre la vuitena i la novena hora de les jornades de divendres, dissabte, diumenge o festiu oficial, per al personal d’explotació adscrit a còmput horari. Una vigília entre setmana no hi dona dret per si sola. Es calcula en quarts d’hora, amb un màxim d’una hora per jornada, i se suma al mateix mes. Còmput conserva el criteri de quarts iniciats; la fitxa I-53 no concreta l’arrodoniment dels quarts incomplets."
       />
       <Rule
         n="14"

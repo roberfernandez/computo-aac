@@ -99,7 +99,7 @@ test("Annual contract hours and common working days cover 2020 through 2027", ()
 test("Preserve daily ordinary hours rounding and Hora Nona for all contracts", () => {
   for (const contract of ["85.81", "85", "78.91", "78.14", "75"]) {
     for (const [end, minutes, ordinary, nona] of [["14:04", 364, 6.07, 0], ["16:04", 484, 8.07, 0.25], ["16:30", 510, 8.5, 0.5]]) {
-      const day = { day: 12, status: "AGCG", special: "MODIFICACION", modificationPlacement: "PERSONALIZADO", customStart: "08:00", customEnd: end };
+      const day = { day: 9, status: "AGCG", special: "MODIFICACION", modificationPlacement: "PERSONALIZADO", customStart: "08:00", customEnd: end };
       const result = calcDay(day, [day], 2026, 1, { contract, fiestaLetter: "M" });
       assert.equal(decimalHoursFromMinutes(minutes), ordinary);
       assert.equal(result.ordinaryHours, ordinary, contract);

@@ -18,15 +18,15 @@ test("pending reasons remain distinct",()=>{
 
 test("four daily differences in three months remain four in review counters",()=>{
  const rows=[
-  {period:'2026-01',id:'horaNonaHours',concept:'Prima Hora Nona',status:'diff',days:[{date:'2026-01-05'}]},
-  {period:'2026-04',id:'horaNonaHours',concept:'Prima Hora Nona',status:'diff',days:[{date:'2026-04-02'},{date:'2026-04-30'}]},
-  {period:'2026-09',id:'horaNonaHours',concept:'Prima Hora Nona',status:'diff',days:[{date:'2026-09-23'}]},
+  {period:'2026-01',id:'horaNonaHours',concept:'Prima Hora Nona',status:'diff',days:[{date:'2026-01-09'}]},
+  {period:'2026-04',id:'horaNonaHours',concept:'Prima Hora Nona',status:'diff',days:[{date:'2026-04-03'},{date:'2026-04-05'}]},
+  {period:'2026-09',id:'horaNonaHours',concept:'Prima Hora Nona',status:'diff',days:[{date:'2026-09-25'}]},
  ];
  assert.deepEqual(differenceDaySummary(rows),{total:4,concepts:[{concept:'Prima Hora Nona',days:4,months:3}]});
  // Repeated rows cannot double-count a date, but different concepts on the
  // same date are separate daily comparisons. Unknown/matching rows add none.
  assert.deepEqual(differenceDaySummary([...rows,rows[1],
-  {id:'plusConveniDays',concept:'Plus Convenio',status:'diff',days:[{date:'2026-04-02'}]},
+  {id:'plusConveniDays',concept:'Plus Convenio',status:'diff',days:[{date:'2026-04-03'}]},
   {id:'unknown',concept:'Unknown',status:'pending',days:[{date:'2026-01-06'}]},
   {id:'match',concept:'Match',status:'match',days:[{date:'2026-01-07'}]},
  ]),{total:5,concepts:[{concept:'Prima Hora Nona',days:4,months:3},{concept:'Plus Convenio',days:1,months:1}]});

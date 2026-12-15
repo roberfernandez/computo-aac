@@ -1,5 +1,12 @@
 # Contraste de días ya calificados por SAP
 
+**Actualització 15/12/2026:** la fitxa I-53 i la resposta d’Administració de
+Personal confirmen la condició de divendres, dissabte, diumenge o festiu
+oficial. Les quatre dates consultades no hi donen dret i deixen de generar
+una diferència en corregir el càlcul de Còmput. La regla general de comparació
+per dia ja valorat no canvia. Vegeu [hora-nona-i53.md](hora-nona-i53.md).
+Els apartats següents conserven el registre històric de les decisions anteriors.
+
 ## Norma general confirmada — 12/12/2026
 
 Róber solicita excluir los días que SAP aún no ha calificado y mantener las
