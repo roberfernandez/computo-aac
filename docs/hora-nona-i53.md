@@ -81,3 +81,8 @@ de l’administrador; no es dedueix de les proves automàtiques.
   amb els dos repositoris presents. La comprovació de paritat textual dels
   motors de festius falla igual a la base de Nòmina `a988637`; aquests dos
   fitxers no es modifiquen en aquesta correcció d’Hora Nona.
+
+La prova exhaustiva necessita el commit de referència `4e889f5`: el workflow
+de validació descarrega l’historial Git complet (`fetch-depth: 0`). La primera
+execució amb còpia superficial no podia llegir aquesta base; es corregeix
+la preparació de CI sense saltar la prova ni modificar el càlcul.
