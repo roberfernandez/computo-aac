@@ -45,3 +45,29 @@ test("legal strike exclusion preserves existing rest and permission rules", () =
   assert.equal(plusConvenioCount(days), 4);
   assert.equal(plusConvenioCount([{ status: "HUELGA_LEGAL" }]), 0);
 });
+
+test("strike export retains missed services for different profiles without creating worked time", () => {
+  for (const turn of ["T8", "T4", "T5"]) for (const contract of ["75", "78.14", "78.91", "85", "85.81"]) {
+    const profile = { ...DEFAULT_PROFILE, turn, contract, subturn: "T8.1" };
+    const days = [11,13,14].map(day => ({ day, status:"AGCG",baseStatus:"AGCG",special:"NINGUNA",extraHours:0 }));
+    const before = payrollFactsFor({11:{days}},2026,profile);
+    const after = payrollFactsFor({11:{days:days.map(d=>({...d,status:"HUELGA_LEGAL"}))}},2026,profile);
+    for(let i=0;i<days.length;i++) {
+      const strike=after.months[11].days[i];
+      assert.equal(strike.activity.strike.version,1);
+      assert.equal(strike.activity.strike.minutes,Math.round(before.months[11].days[i].metrics.ordinaryHours.value*60));
+      assert.equal(strike.metrics.ordinaryHours.value,0);
+      assert.equal(strike.metrics.nightPayableMinutes.value,0);
+      assert.equal(strike.metrics.horaNonaHours.value,0);
+      assert.equal(strike.metrics.plusConveniDays.value,0);
+    }
+  }
+});
+
+test("rest and unknown base statuses never invent strike hours", () => {
+  for(const baseStatus of ["FEST","DCOM",undefined]) {
+    const day={day:11,status:"HUELGA_LEGAL",baseStatus,special:"NINGUNA",extraHours:0};
+    const strike=payrollFactsFor({11:{days:[day]}},2026,DEFAULT_PROFILE).months[11].days[0].activity.strike;
+    assert.equal(strike.minutes,baseStatus?0:null);
+  }
+});
