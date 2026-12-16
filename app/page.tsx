@@ -1264,10 +1264,24 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const scheduledOrdinary = lateFinish
         ? sapOrdinaryHoursFor(d,calcDay({...d,special:"NINGUNA"},stored.days,year,month,profile))
         : null;
+      // A strike has no worked hours. Export the missed scheduled service
+      // separately so Nòmina never reconstructs contract schedules itself.
+      const calendarBase = d.calendarOriginalStatus || d.baseStatus;
+      const strikeShift = d.status === "HUELGA_LEGAL" && calendarBase === "AGCG"
+        ? calcDay({ ...d, status: "AGCG" }, stored.days, year, month, profile)
+        : null;
+      const strike = d.status === "HUELGA_LEGAL" ? {
+        version: 1,
+        minutes: ["FEST", "DCOM"].includes(calendarBase || "") ? 0
+          : strikeShift && !strikeShift.scheduleReview && Number.isFinite(strikeShift.workedMinutes)
+            ? strikeShift.workedMinutes : null,
+        schedule: strikeShift?.shift || null,
+      } : null;
       return { date: `${period}-${String(d.day).padStart(2, "0")}`, schedule: c.shift,
         activity: {
           version: 1,
           status: d.status,
+          ...(strike ? { strike } : {}),
           calendarBaseStatus: d.calendarOriginalStatus || d.baseStatus || null,
           medicalInterval: d.status === "REVISION_MEDICA" && d.medicalStart && d.medicalEnd ? {start:d.medicalStart,end:d.medicalEnd} : null,
           permissionKind: d.status === "PERMISO" ? d.permissionKind || null : null,
