@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${{ steps.bundle.outputs.version }}"
-          test "$VERSION" = "0.1.1"
+          test "$VERSION" = "0.2.0"
           cp "${{ steps.bundle.outputs.file }}" experiments/sap-windows-installer/pont-sap-extension.zip
           cd experiments/sap-windows-installer
           FILE="PontSAP-Windows-Instalador-Prueba-v$VERSION.exe"
@@ -79,7 +79,7 @@ jobs:
       - name: Archive developer pilot installer
         uses: actions/upload-artifact@v4
         with:
-          name: pont-sap-windows-installer-v0.1.1
+          name: pont-sap-windows-installer-v0.2.0
           path: ${{ steps.installer.outputs.file }}
           retention-days: 30
   publish:
@@ -91,7 +91,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: pont-sap-windows-installer-v0.1.1
+          name: pont-sap-windows-installer-v0.2.0
       - name: Publish direct EXE for Còmput download button
         shell: bash
         env:
@@ -99,12 +99,12 @@ jobs:
           GH_REPO: roberfernandez/computo-aac
         run: |
           set -euo pipefail
-          TAG="sap-windows-installer-v0.1.1"
-          FILE="PontSAP-Windows-Instalador-Prueba-v0.1.1.exe"
+          TAG="sap-windows-installer-v0.2.0"
+          FILE="PontSAP-Windows-Instalador-Prueba-v0.2.0.exe"
           test -s "$FILE"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --target "$GITHUB_SHA" \
-              --title "Pont SAP Windows v0.1.1 — instal·lador de prova" \
+              --title "Pont SAP Windows v0.2.0 — instal·lador de prova" \
               --notes "Instal·lador Windows x64 sense signatura digital, només per a proves d'usuaris autoritzats. Prepara els fitxers i obre chrome://extensions. L'usuari ha d'activar el mode desenvolupador i Carregar descomprimida. No és una instal·lació silenciosa ni una publicació avalada per TMB."
           fi
           gh release upload "$TAG" "$FILE" --clobber
