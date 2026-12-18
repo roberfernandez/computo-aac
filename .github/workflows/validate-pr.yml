@@ -92,3 +92,9 @@ jobs:
           test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
           test "$("$analyzer" manifest version-code _build/aligned.apk)" = 9
           test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pont-034-unsigned
+          path: experiments/sap-admin/android/_build/aligned.apk
+          if-no-files-found: error
+          retention-days: 1
