@@ -31,6 +31,7 @@ test("extension does not hardcode personal employee IDs or private credentials",
   assert.match(read("background.mjs"),/verifyTicket\(ticket\)/);
   assert.match(read("background.mjs"),/verifyBrowserIdentity/);
   assert.match(read("background.mjs"),/employee-mismatch/);
+  assert.match(read("background.mjs"),/replace\(\/\\D\/g,""\)/);
   assert.match(read("background.mjs"),/transaction\(\["pending","exports"\],"readwrite"\)/);
   assert.match(read("background.mjs"),/anuales\?\{anuales:doc\.anuales\}/);
   const receiver=readFileSync("public/sap-return/receiver.mjs","utf8");
