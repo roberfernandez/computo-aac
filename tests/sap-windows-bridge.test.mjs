@@ -17,8 +17,8 @@ test("Windows extension is a narrow-scoped MV3 extension",()=>{
 });
 test("Windows and Android reuse the identical SAP extractor and validation protocol",()=>{
   const extensionProbe=read("probe.js");
-  assert.equal(extensionProbe.replace(",employeeNumber:identity",""),
-    readFileSync("experiments/sap-admin/android/assets/probe.js","utf8"));
+  assert.equal(extensionProbe,readFileSync("experiments/sap-admin/android/assets/probe.js","utf8"));
+  assert.match(extensionProbe,/schema:"tmb-computo-bridge-v2"/);
   assert.match(extensionProbe,/employeeNumber:identity/);
   assert.equal(read("protocol.mjs"),readFileSync("public/sap-return/protocol.mjs","utf8"));
 });
@@ -33,12 +33,22 @@ test("extension does not hardcode personal employee IDs or private credentials",
   assert.match(read("background.mjs"),/employee-mismatch/);
   assert.match(read("background.mjs"),/transaction\(\["pending","exports"\],"readwrite"\)/);
 });
-test("annual document schema accepts only legitimate units without employee identifier",()=>{
+test("annual v2 document accepts full calendar sections and strips identity from section rows",()=>{
   const date=x=>"/Date("+Date.UTC(2026,0,x)+")/";
-  const doc={schema:"tmb-computo-bridge-v1",period:"2026",extractedAt:"2026-11-13T18:00:00Z",
-    rows:[{Date:date(1),LongText:"Nocturnidad Variable",Number:"1.00",Wagetype:"8754"}],
-    calendar:Array.from({length:365},(_,i)=>({Date:date(i+1)})),
+  const doc={schema:"tmb-computo-bridge-v2",period:"2026",extractedAt:"2026-11-13T18:00:00Z",employeeNumber:"00000001",
+    rows:[{Date:date(1),LongText:"Nocturnidad Variable",Number:"1.00",Wagetype:"8754",Tmtype:"H"}],
+    anuales:{
+      calendario:Array.from({length:365},(_,i)=>({Date:"/Date("+(Date.UTC(2026,0,1)+i*86400000)+")/",DayType:"0",Teorico:"18:46 a 24:50",Phtd:"AGCG",Type:"Type10"})),
+      actividades:[{Campo1:"01.01.2026",Campo2:"18:46",Campo3:"24:50",Campo4:"Trabajo",Campo5:"",Campo6:"",Campo7:"",Extra1:""}],
+      contingentes:[{Quotatype:"90",Quotatext:"Vacaciones",Entitle:"23",Deduct:"22",Ordered:"0",Rest:"1",TimeunitText:"Días"}],
+      leyenda:[{Awart:"FM14",Colorfu:"Type10",Atext:"VACACIONES",Type:"Type04"}]
+    },
     completedPeriods:Array.from({length:12},(_,i)=>"2026-"+String(i+1).padStart(2,"0"))};
-  assert.equal(validateDocument(doc,1,"2026").rows.length,1);
-  assert.throws(()=>validateDocument({...doc,rows:[{...doc.rows[0],Pernr:"00000001"}]},1,"2026"),/unexpected-field/);
+  const verified=validateDocument(doc,1,"2026");
+  assert.equal(verified.employeeNumber,"00000001");
+  assert.equal(verified.anuales.calendario.length,365);
+  assert.equal(verified.anuales.actividades.length,1);
+  assert.equal(verified.rows[0].Tmtype,"H");
+  assert.throws(()=>validateDocument({...doc,anuales:{...doc.anuales,actividades:[{...doc.anuales.actividades[0],Pernr:"00000001"}]}},1,"2026"),/unexpected-field/);
+  assert.throws(()=>validateDocument({...doc,employeeNumber:""},1,"2026"),/invalid-employee/);
 });
