@@ -29,3 +29,21 @@ test('reject duplicate days, partial years and unexpected fields',()=>{
     const d=current(true);change(d);assert.throws(()=>validateDocument(d,127,d.period));
   }
 });
+
+test('only matching extended returns reach storage, with identity removed',async()=>{
+  for(const annual of [true,false])for(const profile of [null,{employeeNumber:'1'},{employeeNumber:'0'}]){
+    const raw=current(annual),data=JSON.stringify(raw);
+    let saved;
+    const rx=new Receiver(id,async record=>{saved=record;},{profile:()=>profile});
+    await rx.accept({type:'begin',id,length:data.length,count:127,period:raw.period,sha256:await sha256(data)});
+    for(let i=0;i<data.length;i+=12000)await rx.accept({type:'chunk',id,seq:i/12000,data:data.slice(i,i+12000)});
+    const end=rx.accept({type:'end',id});
+    if(profile?.employeeNumber==='0'){
+      assert.equal((await end).type,'complete');
+      assert.ok(saved);assert.equal('employeeNumber' in saved.doc,false);
+      assert.equal('anuales' in saved.doc,false);
+    }else{
+      await assert.rejects(end,/employee-mismatch/);assert.equal(saved,undefined);
+    }
+  }
+});

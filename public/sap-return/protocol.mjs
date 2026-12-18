@@ -114,8 +114,12 @@ export async function sha256(text){
   const bytes=new TextEncoder().encode(text);
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
 }
+export function matchesProfile(profile,identity){
+  const expected=String(profile?.employeeNumber??'').trim();
+  return /^\d{1,8}$/.test(expected)&&expected.padStart(8,'0')===identity;
+}
 export class Receiver{
-  constructor(id,save,{digest=sha256,now=Date.now}={}){this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}
+  constructor(id,save,{digest=sha256,now=Date.now,profile=()=>null}={}){this.profile=profile;this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}
   async accept(message){
     if(this.now()-this.created>5*60*1000)throw Error("expired");
     if(!message||message.id!==this.id||!/^[a-f0-9]{32}$/.test(this.id))throw Error("wrong-operation");
@@ -137,7 +141,9 @@ export class Receiver{
       try{
         const payload=this.parts.join("");
         if(await this.digest(payload)!==this.meta.sha256)throw Error("digest-mismatch");
-        const doc=validateDocument(JSON.parse(payload),this.meta.count,this.meta.period);
+        const raw=JSON.parse(payload);
+        const doc=validateDocument(raw,this.meta.count,this.meta.period);
+        if(raw.employeeNumber!==undefined&&!matchesProfile(this.profile(),raw.employeeNumber))throw Error("employee-mismatch");
         await this.save({key:doc.period,doc,sha256:this.meta.sha256,operation:this.id,receivedAt:new Date(this.now()).toISOString()});
         this.phase="complete";this.parts=[];
         return {type:"complete",id:this.id,count:doc.rows.length,sha256:this.meta.sha256,period:doc.period};
