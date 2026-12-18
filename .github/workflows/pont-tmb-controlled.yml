@@ -46,8 +46,10 @@ jobs:
           node compile-only.mjs
           bt="$ANDROID_HOME/build-tools/35.0.0"
           "$bt/zipalign" -c 4 _build/aligned.apk
-          "$bt/aapt" dump badging _build/aligned.apk > "$RUNNER_TEMP/package.txt"
-          grep -F "package: name='cat.tmbagent.sapwebviewprobe' versionCode='8' versionName='0.3.3'" "$RUNNER_TEMP/package.txt"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
+          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 8
+          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.3
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.sign
         with:
