@@ -21,10 +21,10 @@ type Difference = {period:string;id:string;concept:string;unit:string;sap:number
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
-const SAP_BRIDGE_ANDROID_APK="https://raw.githubusercontent.com/roberfernandez/computo-aac/5cd483fba1d0ab1c8aa1928bf44d64bd3fa7430f/releases/sap-bridge-0.3.2/computo-pont-tmb-v0.3.2.apk";
+const SAP_BRIDGE_ANDROID_APK="https://raw.githubusercontent.com/roberfernandez/computo-aac/5cd483fba1d0ab1c8aa1928bf44d64bd3fa7430f/releases/sap-bridge-android-v0.3.3/computo-pont-tmb-v0.3.3.apk";
 // Chrome only allows normal Windows users to install an extension through Chrome Web Store.
 // The ID is set only after Google approves the private pilot; never link a manual ZIP as the default.
-const SAP_BRIDGE_WINDOWS_EXE="https://github.com/roberfernandez/computo-aac/releases/download/sap-windows-installer-v0.1.1/PontSAP-Windows-Instalador-Prueba-v0.1.1.exe";
+const SAP_BRIDGE_WINDOWS_EXE="https://github.com/roberfernandez/computo-aac/releases/download/sap-windows-installer-v0.2.0/PontSAP-Windows-Instalador-Prueba-v0.2.0.exe";
 const SAP_BRIDGE_CHROME_WEBSTORE_ID=process.env.NEXT_PUBLIC_SAP_BRIDGE_CHROME_WEBSTORE_ID||"";
 const SAP_BRIDGE_CHROME_WEBSTORE_URL=/^[a-p]{32}$/.test(SAP_BRIDGE_CHROME_WEBSTORE_ID)
   ?"https://chromewebstore.google.com/detail/"+SAP_BRIDGE_CHROME_WEBSTORE_ID:null;
@@ -464,7 +464,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
             </button>
             {androidGuide&&<div className="space-y-2 rounded border border-white/15 p-3">
               <a href={SAP_BRIDGE_ANDROID_APK} className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
-                Descarregar pont TMB · Android 0.3.2
+                Descarregar pont TMB · Android 0.3.3
               </a>
               <ol className="list-decimal space-y-1.5 pl-5 text-xs text-white/80">
                 <li>Descarrega l&apos;APK des de l&apos;enllaç anterior.</li>
