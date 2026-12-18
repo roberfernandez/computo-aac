@@ -130,3 +130,13 @@ test("rejects missing contingent quantities instead of assuming zero",()=>{
   doc.anuales.contingentes=[{Quotatype:"90",Quotatext:"Vacaciones",Deduct:"0",Ordered:"0",Rest:"0"}];
   assert.throws(()=>buildSapCalendarProposal(doc),/contingente derecho ausente/);
 });
+
+test("reconstructs consecutive R.J. days as a period and links their periodId",()=>{
+  const doc=makeDocument();
+  for(const date of ["2026-01-02","2026-01-03"])doc.anuales.actividades.push({Campo1:activityDate(date),Campo2:"",Campo3:"",Campo4:"R.J."});
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(proposal.periods.length,1);
+  assert.deepEqual(proposal.periods[0],{id:"sap-proposal-2026-rj",kind:"RJ",start:"2026-01-02",end:"2026-01-03",periodYear:"ACTUAL"});
+  assert.equal(day(proposal,"2026-01-02").status,"RJ");
+  assert.equal(day(proposal,"2026-01-02").periodId,"sap-proposal-2026-rj");
+});
