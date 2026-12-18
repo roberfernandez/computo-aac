@@ -51,3 +51,14 @@ test("SAP panel occupies only one compact expandable row by default",()=>{
  assert.match(panel,/synchronizePrivateSap\(uid,year\)/);
  assert.match(panel,/Veure detall de les diferències/);
 });
+
+test("Android v0.3.3 build reuses the installed signing key and refuses silent key replacement",()=>{
+ const build=readFileSync("experiments/sap-admin/android/build-return.mjs","utf8");
+ const manifest=readFileSync("experiments/sap-admin/android/AndroidManifest.xml","utf8");
+ assert.match(manifest,/android:versionCode="8" android:versionName="0\.3\.3"/);
+ assert.match(build,/computo-pont-tmb-v0\.3\.3\.apk/);
+ assert.match(build,/TMB_SAP_KEYSTORE/);
+ assert.match(build,/TMB_SAP_STORE_PASSWORD/);
+ assert.match(build,/TMB_SAP_CREATE_DEBUG_KEYSTORE!=="1"/);
+ assert.match(build,/Do not generate a new key for an in-place update/);
+});
