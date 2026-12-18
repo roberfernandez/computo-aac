@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {buildSapCalendarProposal} from "../lib/sap-calendar-import.js";
+
+const DAY=86400000;
+const odataDate=(date)=>"/Date("+Date.parse(date+"T00:00:00Z")+")/";
+const activityDate=(date)=>date.slice(8,10)+"."+date.slice(5,7)+"."+date.slice(0,4);
+function makeDocument(year=2026){
+  const days=Array.from({length:new Date(Date.UTC(year,1,29)).getUTCMonth()===1?366:365},(_,i)=>{
+    const date=new Date(Date.UTC(year,0,1)+i*DAY).toISOString().slice(0,10);
+    return {Date:odataDate(date),DayType:"0",Teorico:"18:46 a 24:50",Phtd:"AGCG",Type:"Type10"};
+  });
+  return {ano:year,origen:"fixture sintético",extraido:year+"-11-12T10:00:00Z",
+    anuales:{calendario:days,actividades:[],contingentes:[],leyenda:[{Awart:"FM14",Atext:"VACACIONES",Colorfu:"Type10",Type:"Type04"}]},
+    valoraciones:{}};
+}
+function day(doc,date){return doc.yearPlan[Number(date.slice(5,7))].days.find(item=>item.day===Number(date.slice(8,10)));}
+
+test("builds a complete but unconfirmed YearPlan without writing or accepting it",()=>{
+  const proposal=buildSapCalendarProposal(makeDocument());
+  assert.equal(proposal.confirmed,false);
+  assert.equal(proposal.kind,"computo-yearplan-sap-proposal");
+  assert.equal(proposal.metrics.calendarRows,365);
+  assert.equal(Object.keys(proposal.yearPlan).length,12);
+  assert.ok(Object.values(proposal.yearPlan).every(month=>month.confirmed===false));
+  assert.equal(proposal.metrics.daysWithoutActivity,365);
+});
+
+test("keeps rest days inside a vacation interval while linking every date to the period",()=>{
+  const doc=makeDocument();
+  const statuses={ "2026-01-01":"AGCG","2026-01-02":"DCOM","2026-01-03":"FEST" };
+  for(const [date,status] of Object.entries(statuses)){
+    const row=doc.anuales.calendario.find(item=>item.Date===odataDate(date));
+    row.Phtd=status;
+    doc.anuales.actividades.push({Campo1:activityDate(date),Campo2:"",Campo3:"",Campo4:"Vacaciones"});
+  }
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-01-01").status,"VACACIONES");
+  assert.equal(day(proposal,"2026-01-02").status,"DCOM");
+  assert.equal(day(proposal,"2026-01-03").status,"FEST");
+  assert.ok(["2026-01-01","2026-01-02","2026-01-03"].every(date=>day(proposal,date).periodId==="sap-proposal-2026-vac-current"));
+  assert.deepEqual(proposal.periods[0],{id:"sap-proposal-2026-vac-current",kind:"VACACIONES",start:"2026-01-01",end:"2026-01-03",periodYear:"ACTUAL"});
+});
+
+test("marks prior-year vacation separately and preserves its origin",()=>{
+  const doc=makeDocument();
+  for(const date of ["2026-02-02","2026-02-03"])doc.anuales.actividades.push({Campo1:activityDate(date),Campo2:"",Campo3:"",Campo4:"Vacación Period. ante."});
+  const proposal=buildSapCalendarProposal(doc);
+  for(const date of ["2026-02-02","2026-02-03"]){
+    assert.equal(day(proposal,date).status,"VAC_ANTERIOR");
+    assert.equal(day(proposal,date).priorOrigin,"VACACIONES");
+    assert.equal(day(proposal,date).periodId,"sap-proposal-2026-vac-prior");
+  }
+});
+
+test("maps AGCE only to a personalized schedule and preserves the theoretical times",()=>{
+  const doc=makeDocument();
+  const row=doc.anuales.calendario[0];
+  row.Phtd="AGCE";
+  const proposal=buildSapCalendarProposal(doc);
+  const imported=day(proposal,"2026-01-01");
+  assert.equal(imported.baseStatus,"AGCG");
+  assert.equal(imported.special,"MODIFICACION");
+  assert.equal(imported.modificationPlacement,"PERSONALIZADO");
+  assert.equal(imported.customStart,"18:46");
+  assert.equal(imported.customEnd,"00:50");
+});
+
+test("associates a cross-midnight compensation with the preceding service only when proven",()=>{
+  const doc=makeDocument();
+  const segments=[
+    ["19.07.2026","18:46","24:08","Trabajo"],
+    ["19.07.2026","24:08","25:45","Trabajo"],
+    ["19.07.2026","25:45","25:50","Trabajo"],
+    ["20.07.2026","00:50","01:50","Comp. Neg. Periodo Act"],
+    ["20.07.2026","18:46","24:50","Trabajo"],
+  ];
+  doc.anuales.actividades=segments.map(([Campo1,Campo2,Campo3,Campo4])=>({Campo1,Campo2,Campo3,Campo4}));
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-07-19").paidExtensionMinutes,60);
+  assert.equal(day(proposal,"2026-07-19").extraHours,1);
+  assert.equal(day(proposal,"2026-07-19").special,"MODIFICACION");
+  assert.equal(day(proposal,"2026-07-20").status,"AGCG");
+  assert.equal(day(proposal,"2026-07-20").paidExtensionMinutes,undefined);
+});
+
+test("does not guess an unknown SAP activity or calendar code",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[{Campo1:"01.01.2026",Campo2:"",Campo3:"",Campo4:"Nueva actividad no catalogada"}];
+  doc.anuales.calendario[1].Phtd="ZZZZ";
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-01-01").status,"REVISAR");
+  assert.equal(day(proposal,"2026-01-02").status,"REVISAR");
+  assert.ok(proposal.reviewBeforeAcceptance.some(item=>item.includes("Nueva actividad no catalogada")));
+  assert.ok(proposal.reviewBeforeAcceptance.some(item=>item.includes("ZZZZ")));
+});
+
+test("keeps SAP entitlement, assigned and remaining contingents separate",()=>{
+  const doc=makeDocument();
+  doc.anuales.contingentes=[{Quotatype:"90",Quotatext:"Vacaciones (2026)",Entitle:"23.00000",Deduct:"22.00000",Ordered:"0.00000",Rest:"1.00000",TimeunitText:"Días",Deductbegin:odataDate("2026-01-01"),Deductend:odataDate("2027-04-30")}];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.deepEqual(proposal.contingents[0],{code:"90",label:"Vacaciones (2026)",entitlement:23,assigned:22,ordered:0,remaining:1,unit:"Días",start:"2026-01-01",end:"2027-04-30"});
+});
+
+test("rejects incomplete or duplicate annual calendar dates",()=>{
+  const incomplete=makeDocument();incomplete.anuales.calendario.pop();
+  assert.throws(()=>buildSapCalendarProposal(incomplete),/calendario incompleto/);
+  const duplicate=makeDocument();duplicate.anuales.calendario[1]={...duplicate.anuales.calendario[0]};
+  assert.throws(()=>buildSapCalendarProposal(duplicate),/fecha de calendario duplicada/);
+});
+
+test("rejects malformed contingent quantities instead of converting them to zero",()=>{
+  const doc=makeDocument();
+  doc.anuales.contingentes=[{Quotatype:"90",Quotatext:"Vacaciones",Entitle:"no disponible",Deduct:"0",Ordered:"0",Rest:"0"}];
+  assert.throws(()=>buildSapCalendarProposal(doc),/contingente derecho no numérico/);
+});
+
+test("retains legend labels and strips SAP identity and metadata from the proposal",()=>{
+  const doc=makeDocument();
+  doc.anuales.calendario[0].Pernr="00000000";
+  doc.anuales.calendario[0].__metadata={id:"private"};
+  const proposal=buildSapCalendarProposal(doc);
+  assert.deepEqual(proposal.legend,[{code:"FM14",label:"VACACIONES",colour:"Type10",type:"Type04"}]);
+  assert.equal(JSON.stringify(proposal).includes("Pernr"),false);
+  assert.equal(JSON.stringify(proposal).includes("__metadata"),false);
+});
