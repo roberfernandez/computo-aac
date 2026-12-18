@@ -10,14 +10,14 @@ test("Windows direct install is exposed only when the bridge is absent",()=>{
  assert.match(panel,/Instal·lar Pont SAP a Chrome/);
  assert.match(panel,/onClick=\{\(\)=>window\.location\.reload\(\)\}/);
  assert.match(panel,/SAP_BRIDGE_WINDOWS_EXE/);
- assert.match(panel,/sap-windows-installer-v0\.1\.1\/PontSAP-Windows-Instalador-Prueba-v0\.1\.1\.exe/);
+ assert.match(panel,/sap-windows-installer-v0\.2\.0\/PontSAP-Windows-Instalador-Prueba-v0\.2\.0\.exe/);
  assert.match(panel,/Descarregar instal·lador Pont SAP · Windows/);
  assert.match(panel,/Carrega sense empaquetar/);
  assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS_ZIP|Descomprimeix el ZIP/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
- assert.match(panel,/Descarregar pont TMB · Android 0\.3\.2/);
- assert.match(panel,/sap-bridge-0\.3\.2\/computo-pont-tmb-v0\.3\.2\.apk/);
+ assert.match(panel,/Descarregar pont TMB · Android 0\.3\.3/);
+ assert.match(panel,/sap-bridge-android-v0\.3\.3\/computo-pont-tmb-v0\.3\.3\.apk/);
  assert.match(panel,/S\.browser_fallback_url=/);
  assert.match(panel,/pont=instala-android/);
  assert.match(panel,/setAndroidGuide\(true\)/);
