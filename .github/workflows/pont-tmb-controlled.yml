@@ -1,0 +1,100 @@
+name: Pont TMB Android · controlled build
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with the original certificate
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pont-tmb-controlled.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 42d70f84267a466a9798d935b2d52f50d9a751d1
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '24'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile pinned candidate without signing
+        working-directory: experiments/sap-admin/android
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          node --test tests/probe.test.mjs
+          node prepare-return-deps.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('build-return.mjs').read_text()
+          prefix, marker, _ = source.partition('const defaultKeystore=')
+          assert marker and 'zipalign' in prefix and 'genkey' not in prefix and 'apksigner' not in prefix
+          Path('compile-only.mjs').write_text(prefix)
+          PY
+          node compile-only.mjs
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -c 4 _build/aligned.apk
+          "$bt/aapt" dump badging _build/aligned.apk > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='cat.tmbagent.sapwebviewprobe' versionCode='8' versionName='0.3.3'" "$RUNNER_TEMP/package.txt"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.sign
+        with:
+          name: aligned-candidate
+          path: experiments/sap-admin/android/_build/aligned.apk
+          if-no-files-found: error
+          retention-days: 1
+  sign:
+    needs: compile
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pont-tmb-signing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aligned-candidate
+      - name: Verify identity and sign in an isolated job
+        env:
+          STORE: ${{ secrets.TMB_SAP_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.TMB_SAP_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.TMB_SAP_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TMB_SAP_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${STORE:?Missing signing store}" "${STORE_PASSWORD:?Missing store password}"
+          export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          alias_name="${KEY_ALIAS:-androiddebugkey}"
+          dir="$(mktemp -d)"
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$dir/original.p12"
+          unset STORE
+          expected=078c97340b7358c2272d74db0187a3aa38631eeb752d616f8a162e5c756b3c3f
+          keytool -exportcert -storetype PKCS12 -keystore "$dir/original.p12" -storepass:env STORE_PASSWORD -alias "$alias_name" -file "$dir/cert.der"
+          test "$(sha256sum "$dir/cert.der" | cut -d' ' -f1)" = "$expected"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          apk=computo-pont-tmb-v0.3.3.apk
+          "$signer" sign --ks "$dir/original.p12" --ks-key-alias "$alias_name" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" aligned.apk
+          "$signer" verify --verbose --print-certs "$apk" > "$dir/verification"
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" "$dir/verification"
+          grep -Eq '^Verified using v2 scheme .*: true$' "$dir/verification"
+          grep -Eq '^Verified using v3 scheme .*: true$' "$dir/verification"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pont-tmb-0.3.3-candidate
+          path: computo-pont-tmb-v0.3.3.apk
+          if-no-files-found: error
+          retention-days: 7
