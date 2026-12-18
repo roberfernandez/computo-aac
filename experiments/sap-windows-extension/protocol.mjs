@@ -1,5 +1,99 @@
 export const MAX_LENGTH=6*1024*1024;
+const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const ownKeys=(row,allowed)=>isObject(row)&&Object.keys(row).every(key=>allowed.includes(key));
+const dateOf=raw=>{
+  const match=/^\/Date\((-?\d+)(?:[+-]\d{4})?\)\/$/.exec(String(raw??""));
+  const date=match?new Date(Number(match[1])):null;
+  if(!date||!Number.isFinite(date.getTime()))throw Error("invalid-date");
+  return date.toISOString().slice(0,10);
+};
+const activityDateOf=raw=>{
+  const match=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(raw??""));
+  if(!match)throw Error("invalid-activity-date");
+  const date=match[3]+"-"+match[2]+"-"+match[1],parsed=new Date(date+"T00:00:00Z");
+  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)throw Error("invalid-activity-date");
+  return date;
+};
+const validNumber=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=30&&/^[-]?\d+(?:[.,]\d+)?$/.test(value.trim());
+const validTimestamp=value=>typeof value==="string"&&Number.isFinite(Date.parse(value))&&Date.parse(value)<=Date.now()+300000;
+
+function validateAnnual(raw,year){
+  if(!isObject(raw)||!ownKeys(raw,["calendario","actividades","contingentes","leyenda"]))throw Error("invalid-annual");
+  const expectedDays=new Date(Date.UTC(year,1,29)).getUTCMonth()===1?366:365;
+  if(!Array.isArray(raw.calendario)||raw.calendario.length!==expectedDays)throw Error("incomplete-calendar");
+  const calendarDates=new Set();
+  const calendario=raw.calendario.map(row=>{
+    if(!ownKeys(row,["Date","DayType","Teorico","Phtd","Type"]))throw Error("unexpected-field");
+    const date=dateOf(row.Date);
+    if(!date.startsWith(String(year)+"-")||calendarDates.has(date))throw Error("incomplete-calendar");
+    calendarDates.add(date);
+    for(const key of ["DayType","Teorico","Phtd","Type"])if(typeof row[key]!=="string"||row[key].length>80)throw Error("invalid-calendar-row");
+    return {Date:row.Date,DayType:row.DayType,Teorico:row.Teorico,Phtd:row.Phtd,Type:row.Type};
+  });
+  if(calendarDates.size!==expectedDays)throw Error("incomplete-calendar");
+
+  if(!Array.isArray(raw.actividades)||raw.actividades.length>10000)throw Error("invalid-activities");
+  const activityKeys=["Campo1","Campo2","Campo3","Campo4","Campo5","Campo6","Campo7","Extra1"];
+  const actividades=raw.actividades.map(row=>{
+    if(!ownKeys(row,activityKeys))throw Error("unexpected-field");
+    const date=activityDateOf(row.Campo1);
+    if(!date.startsWith(String(year)+"-"))throw Error("wrong-period");
+    const result={};
+    for(const key of activityKeys){
+      const value=row[key]??"";
+      if(typeof value!=="string"||value.length>180)throw Error("invalid-activity-row");
+      result[key]=value;
+    }
+    for(const key of ["Campo2","Campo3"])if(result[key]&&!/^\d{1,3}:[0-5]\d$/.test(result[key].trim()))throw Error("invalid-activity-time");
+    return result;
+  });
+
+  if(!Array.isArray(raw.contingentes)||raw.contingentes.length>500)throw Error("invalid-contingents");
+  const contingentKeys=["Quotatype","Quotatext","Deductbegin","Deductend","Entitle","Deduct","DeductFree","Ordered","Rest","RestFree","TimeunitText","Area"];
+  const contingentes=raw.contingentes.map(row=>{
+    if(!ownKeys(row,contingentKeys))throw Error("unexpected-field");
+    for(const key of ["Entitle","Deduct","Ordered","Rest"])if(!validNumber(String(row[key]??"")))throw Error("invalid-contingent");
+    for(const key of ["Quotatype","Quotatext","DeductFree","RestFree","TimeunitText","Area"])if(row[key]!==undefined&&(typeof row[key]!=="string"||row[key].length>180))throw Error("invalid-contingent");
+    for(const key of ["Deductbegin","Deductend"])if(row[key]!==undefined&&row[key]!==""&&!dateOf(row[key]).startsWith(String(year))) {
+      // A quota may legitimately end in the following year; only validate its date syntax here.
+      dateOf(row[key]);
+    }
+    const result={};
+    for(const key of contingentKeys)if(row[key]!==undefined)result[key]=String(row[key]);
+    return result;
+  });
+
+  if(!Array.isArray(raw.leyenda)||raw.leyenda.length>500)throw Error("invalid-legend");
+  const leyenda=raw.leyenda.map(row=>{
+    if(!ownKeys(row,["Awart","Colorfu","Atext","Type"]))throw Error("unexpected-field");
+    const result={};
+    for(const key of ["Awart","Colorfu","Atext","Type"]){
+      const value=row[key]??"";
+      if(typeof value!=="string"||value.length>180)throw Error("invalid-legend-row");
+      result[key]=value;
+    }
+    return result;
+  });
+  return {calendario,actividades,contingentes,leyenda};
+}
+
 export function validateDocument(doc,expectedCount,expectedPeriod){
+  // Keep the existing comparison format. Never persist identity or annual details.
+  const v2=doc?.schema==='tmb-computo-bridge-v2';
+  if(v2||doc?.schema==='tmb-computo-bridge-v1'&&doc.employeeNumber!==undefined){
+    if(typeof doc.employeeNumber!=='string'||!/^\d{8}$/.test(doc.employeeNumber))throw Error('invalid-employee');
+    if(v2){
+      if(!/^20\d{2}$/.test(expectedPeriod)||doc.period!==expectedPeriod||
+         !ownKeys(doc,['schema','period','extractedAt','employeeNumber','rows','anuales','completedPeriods']))throw Error('invalid-document');
+      const {calendario}=validateAnnual(doc.anuales,Number(expectedPeriod));
+      doc={...doc,schema:'tmb-computo-bridge-v1',calendar:calendario};
+    }
+    if(!Array.isArray(doc.rows)||doc.rows.length>10000)throw Error('invalid-count');
+    doc={...doc,rows:doc.rows.map(row=>{
+      if(!isObject(row)||typeof row.Date!=='string'||(row.Tmtype!==undefined&&(typeof row.Tmtype!=='string'||row.Tmtype.length>24)))throw Error('invalid-value');
+      const copy={...row};delete copy.Tmtype;return copy;
+    })};
+  }
   if(!doc||doc.schema!=='tmb-computo-bridge-v1'||doc.period!==expectedPeriod||!/^20\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(doc.period))throw Error('invalid-document');
   if(!Array.isArray(doc.rows)||doc.rows.length!==expectedCount||doc.rows.length>10000)throw Error('invalid-count');
   if(typeof doc.extractedAt!=='string'||!Number.isFinite(Date.parse(doc.extractedAt))||Date.parse(doc.extractedAt)>Date.now()+300000)throw Error('invalid-timestamp');
@@ -20,8 +114,12 @@ export async function sha256(text){
   const bytes=new TextEncoder().encode(text);
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
 }
+export function matchesProfile(profile,identity){
+  const expected=String(profile?.employeeNumber??'').trim();
+  return /^\d{1,8}$/.test(expected)&&expected.padStart(8,'0')===identity;
+}
 export class Receiver{
-  constructor(id,save,{digest=sha256,now=Date.now}={}){this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}
+  constructor(id,save,{digest=sha256,now=Date.now,profile=()=>null}={}){this.profile=profile;this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}
   async accept(message){
     if(this.now()-this.created>5*60*1000)throw Error("expired");
     if(!message||message.id!==this.id||!/^[a-f0-9]{32}$/.test(this.id))throw Error("wrong-operation");
@@ -43,7 +141,9 @@ export class Receiver{
       try{
         const payload=this.parts.join("");
         if(await this.digest(payload)!==this.meta.sha256)throw Error("digest-mismatch");
-        const doc=validateDocument(JSON.parse(payload),this.meta.count,this.meta.period);
+        const raw=JSON.parse(payload);
+        const doc=validateDocument(raw,this.meta.count,this.meta.period);
+        if(raw.employeeNumber!==undefined&&!matchesProfile(this.profile(),raw.employeeNumber))throw Error("employee-mismatch");
         await this.save({key:doc.period,doc,sha256:this.meta.sha256,operation:this.id,receivedAt:new Date(this.now()).toISOString()});
         this.phase="complete";this.parts=[];
         return {type:"complete",id:this.id,count:doc.rows.length,sha256:this.meta.sha256,period:doc.period};

@@ -1,4 +1,4 @@
-import {Receiver} from './protocol.mjs';
+import {Receiver} from './protocol.mjs?v=compat2';
 import {verifiedOwner,readPending,transaction} from './storage.mjs';
 const $=id=>document.getElementById(id),id=new URLSearchParams(location.hash.slice(1)).get('request')||'';
 let owner=null,port=null,queue=Promise.resolve(),grant=null,ready=false;
@@ -30,7 +30,10 @@ function parse(value){if(typeof value!=='string'||value.length>50000)throw Error
 const acceptChannel=event=>{
   if(event.origin!=='android-app://tmb-sap-return-probe.onrender.com'||!event.ports?.[0]||port)return;
   port=event.ports[0];let handshaken=false;
-  const receiver=new Receiver(id,save);
+  const receiver=new Receiver(id,save,{profile:()=>{
+    try{return JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}
+    catch{return null;}
+  }});
   port.onmessage=e=>{queue=queue.then(async()=>{
     if(!ready||!checked(grant))throw Error('unauthorized-operation');
     const message=parse(e.data);
