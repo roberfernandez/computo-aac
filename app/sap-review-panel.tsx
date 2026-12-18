@@ -64,7 +64,8 @@ async function replaceSaved(uid:string,doc:ExportDoc):Promise<{record:StoredDoc;
         const cambios=old?sapChangeCount(old.doc,storedDoc):0;
         const record:StoredDoc={
           key:uid+":"+doc.ano,doc:storedDoc,
-          history:[...(old?.history||[]),{extraido:doc.extraido,cambios}].slice(-12)
+          history:[...(old?.history||[]),{extraido:doc.extraido,cambios}].slice(-12),
+          ...(preservedAnnual&&old?.sha256?{sha256:old.sha256}:{})
         };
         store.put(record);result={record,cambios};
       };
@@ -127,7 +128,8 @@ async function adoptPrivateSap(uid:string,year:number,cloud:CloudSapRecord):Prom
           store.put({...current,key:key+":cloud-backup:"+Date.now()});
         }
         const preservedAnnual=current?.doc?.extraido===cloud.doc.extraido?current.doc.anuales:undefined;
-        const record:StoredDoc={key,doc:preservedAnnual?{...cloud.doc,anuales:preservedAnnual}:cloud.doc,history:cloud.history.slice(-12)};
+        const record:StoredDoc={key,doc:preservedAnnual?{...cloud.doc,anuales:preservedAnnual}:cloud.doc,history:cloud.history.slice(-12),
+          ...(preservedAnnual&&current?.sha256?{sha256:current.sha256}:{})};
         store.put(record);result=record;
       };
       tx.oncomplete=()=>result?resolve(result):reject(Error("No s'ha pogut carregar la còpia SAP del núvol."));
