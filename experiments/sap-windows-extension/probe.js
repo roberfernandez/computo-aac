@@ -239,8 +239,8 @@
     exportResult: function () {
       if (!done || state.phase !== "success") return null;
       return grant.scope==="year"
-        ?{schema:"tmb-computo-bridge-v2",period:targetPeriod,extractedAt:state.capturedAt,rows:values,anuales:annual,completedPeriods:completedPeriods,employeeNumber:identity}
-        :{schema:"tmb-computo-bridge-v1",period:targetPeriod,extractedAt:state.capturedAt,rows:values,completedPeriods:completedPeriods,employeeNumber:identity};
+        ?{schema:"tmb-computo-bridge-v2",period:targetPeriod,extractedAt:state.capturedAt,employeeNumber:identity,rows:values,anuales:annual,completedPeriods:completedPeriods}
+        :{schema:"tmb-computo-bridge-v1",period:targetPeriod,extractedAt:state.capturedAt,employeeNumber:identity,rows:values,completedPeriods:completedPeriods};
     },
     snapshot: function () { identifyFromPage(); identifyFromModels(); openCalendar(false); return Object.assign({}, state); },
     retry: function () { disabled = false; openCalendar(true); return "requested"; },
