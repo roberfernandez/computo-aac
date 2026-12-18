@@ -85,10 +85,20 @@ public class ProbeActivity extends Activity {
         retryButton = new Button(this); retryButton.setText("Reintentar consulta");
         retryButton.setTextSize(12); retryButton.setEnabled(false);
         Button erase = new Button(this); erase.setText("Borrar sesión"); erase.setTextSize(12);
-        actions.addView(startButton,new LinearLayout.LayoutParams(0,dp(48),1));
-        actions.addView(retryButton,new LinearLayout.LayoutParams(0,dp(48),1));
-        actions.addView(erase,new LinearLayout.LayoutParams(0,dp(48),1));
-        root.addView(actions);
+        actions.setBaselineAligned(false);
+        for (Button action : new Button[]{startButton, retryButton, erase}) {
+            action.setAllCaps(false);
+            action.setSingleLine(false);
+            action.setEllipsize(null);
+            action.setMinHeight(dp(48));
+            action.setPadding(dp(5), dp(10), dp(5), dp(10));
+            action.setGravity(android.view.Gravity.CENTER);
+            // Measure wrapped labels first, then stretch siblings to the tallest button.
+            actions.addView(action, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        }
+        root.addView(actions, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         status = text("Pendiente de iniciar · Referencia anterior: 127 registros.\nLos datos de esta prueba permanecen en el dispositivo.",13,Color.WHITE);
         ScrollView statusScroll = new ScrollView(this);
         statusScroll.addView(status);
