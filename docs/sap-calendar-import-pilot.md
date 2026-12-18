@@ -180,3 +180,13 @@ La propuesta conserva los detalles y descripciones SAP en la vista previa/proced
 
 
 El workflow de validación también comprueba la sintaxis de `build-return.mjs`, y las pruebas de onboarding verifican que el empaquetado Android conserve la continuidad de firma y no genere silenciosamente una clave distinta.
+
+
+## Última validación del piloto · 18/12/2026
+
+- Rama: `feat/sap-calendar-import-pilot`; último commit validado: `ed59c18fa764e3082aa66673ec6f20f649b508ec`.
+- Workflow de validación completado correctamente: lint, todas las baterías de pruebas, comprobaciones sintácticas y `npm run build`.
+- Workflow de empaquetado completado correctamente. Artefactos de revisión disponibles en [la ejecución de empaquetado](https://github.com/roberfernandez/computo-aac/actions/runs/50331876980): `pont-sap-windows-installer-v0.2.0` y `sap-chrome-webstore-upload`.
+- PR #83 sigue abierta, en borrador, sin fusionar ni desplegar.
+- El APK Android 0.3.3 todavía requiere compilarse en el equipo que conserve el keystore exacto del APK 0.3.2. El script ahora falla de forma segura si no encuentra esa clave y no genera otra automáticamente.
+- Pendiente: pruebas manuales de Windows y Android, comprobar actualización sin desinstalar en Android, persistencia local y aislamiento de datos SAP.
