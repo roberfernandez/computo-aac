@@ -189,7 +189,7 @@ export type SapCalendarProposal = {
   year:number;
   yearPlan:Record<number,{original:Record<string,unknown>[];days:Record<string,unknown>[];confirmed:boolean}>;
   periods:{id:string;kind:string;start:string;end:string;periodYear?:string;priorOrigin?:string}[];
-  metrics:{calendarRows:number;activityRows:number;activityDates:number;daysWithoutActivity:number;vacationWorkingDays:number;vacationContingent?:{entitlement:number;assigned:number;remaining:number;label:string}|null;proposalStatusCounts:Record<string,number>};
+  metrics:{calendarRows:number;activityRows:number;activityDates:number;daysWithoutActivity:number;vacationWorkingDays:number;vacationContingent?:{entitlement:number;assigned:number;remaining:number;label:string;unit?:string}|null;proposalStatusCounts:Record<string,number>};
   reviewBeforeAcceptance:string[];
 };
 type SapReviewPanelProps={year:number;facts?:unknown;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>boolean};
@@ -521,7 +521,8 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityDates}</b>Fechas con actividad</div>
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.daysWithoutActivity}</b>Fechas solo teóricas</div>
             </div>
-            <p className="text-xs text-white/75">Vacaciones: {calendarProposal.metrics.vacationWorkingDays} días laborables identificados. Los contingentes administrativos SAP se conservan por separado.</p>
+            <p className="text-xs text-white/75">Vacaciones: {calendarProposal.metrics.vacationWorkingDays} días laborables identificados · {calendarProposal.periods.length} periodos SAP reconstruidos.</p>
+            {calendarProposal.metrics.vacationContingent&&<p className="text-xs text-white/75">Contingente SAP de vacaciones: {calendarProposal.metrics.vacationContingent.entitlement} de derecho, {calendarProposal.metrics.vacationContingent.assigned} asignados y {calendarProposal.metrics.vacationContingent.remaining} pendientes {calendarProposal.metrics.vacationContingent.unit||""}. No se fuerza la equivalencia con los días identificados.</p>}
             <div className="rounded border border-white/10 p-2">
               <p className="text-xs font-semibold text-white/85">Estados reconstruidos</p>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-white/70">
