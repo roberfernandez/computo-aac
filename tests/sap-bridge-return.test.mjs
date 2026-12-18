@@ -31,7 +31,8 @@ test('annual v2 return carries the complete SAP calendar to the local save callb
   let saved=null;const doc=annualFixture(),data=JSON.stringify(doc),hash=await sha256(data);
   const receiver=new Receiver(id,async record=>{saved=record;});
   await receiver.accept({type:'begin',id,length:data.length,count:127,period:'2026',sha256:hash});
-  await receiver.accept({type:'chunk',id,seq:0,data});
+  for(let offset=0,seq=0;offset<data.length;offset+=24000,seq++)
+    await receiver.accept({type:'chunk',id,seq,data:data.slice(offset,offset+24000)});
   const ack=await receiver.accept({type:'end',id});
   assert.equal(ack.type,'complete');assert.equal(saved.doc.employeeNumber,'00000001');
   assert.equal(saved.doc.anuales.calendario.length,365);assert.equal(saved.doc.anuales.actividades.length,1);
