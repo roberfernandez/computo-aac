@@ -351,7 +351,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
     finally{setBusy(false);}
   }
   function prepareCalendarProposal(){
-    if(!saved?.doc.anuales){setCalendarProposalError("La extracción guardada no incluye las secciones del calendario SAP. Actualiza el puente y vuelve a extraer.");return;}
+    if(!saved?.doc.anuales){setCalendarProposalError("L'extracció desada no inclou les seccions del calendari SAP. Actualitza el pont i torna a fer l'extracció.");return;}
     try{
       const proposal=buildSapCalendarProposal({
         ano:saved.doc.ano,
@@ -366,7 +366,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
     }catch(error){
       setCalendarProposal(null);
       setCalendarProposalSource(null);
-      setCalendarProposalError(error instanceof Error?error.message:"No se ha podido reconstruir la propuesta SAP.");
+      setCalendarProposalError(error instanceof Error?error.message:"No s'ha pogut reconstruir la proposta SAP.");
     }
   }
   function acceptCalendarProposal(){
@@ -374,16 +374,16 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
     if(!saved||!calendarProposalSource||calendarProposalSource.year!==year||calendarProposalSource.year!==saved.doc.ano||
       calendarProposalSource.extraido!==saved.doc.extraido||calendarProposalSource.sha256!==(saved.sha256||"")){
       setCalendarProposal(null);setCalendarProposalSource(null);
-      setNotice("La extracción SAP ha cambiado desde que preparaste la propuesta. Vuelve a generarla antes de importar.");
+      setNotice("L'extracció SAP ha canviat des que has preparat la proposta. Torna-la a generar abans d'importar.");
       return;
     }
-    if(calendarExists){setNotice("Ya existe un calendario para este año. La importación no lo sobrescribe.");return;}
-    if(!onAcceptCalendar){setNotice("La aceptación del calendario no está disponible.");return;}
-    if(onAcceptCalendar(calendarProposal)===false){setNotice("No se ha importado el calendario. Revisa si ya existe un calendario para este año.");return;}
+    if(calendarExists){setNotice("Ja existeix un calendari per a aquest any. La importació no el sobreescriu.");return;}
+    if(!onAcceptCalendar){setNotice("L'acceptació del calendari no està disponible.");return;}
+    if(onAcceptCalendar(calendarProposal)===false){setNotice("No s'ha importat el calendari. Comprova si ja existeix un calendari per a aquest any.");return;}
     setCalendarProposal(null);
     setCalendarProposalSource(null);
     setCalendarProposalError("");
-    setNotice("Propuesta SAP importada. Los doce meses siguen pendientes de confirmación individual.");
+    setNotice("Proposta SAP importada. Els dotze mesos continuen pendents de confirmació individual.");
   }
   async function recordReview(row:Difference,accept:boolean){
     const key=comparisonReviewKey(row);
@@ -506,46 +506,46 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
         </div>
         {saved.doc.anuales&&<div className="space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
           <div>
-            <p className="font-semibold text-[#71d7cc]">Importar calendario anual desde SAP</p>
-            <p className="mt-1 text-xs text-white/65">Reconstruye el calendario desde CalendarioSet y ActividadCalSet. Primero se genera una propuesta; no se modifica nada hasta que la revises y la aceptes.</p>
+            <p className="font-semibold text-[#71d7cc]">Importar calendari anual des de SAP</p>
+            <p className="mt-1 text-xs text-white/65">Reconstrueix el calendari a partir de CalendarioSet i ActividadCalSet. Primer es genera una proposta; no es modifica res fins que la revisis i l'acceptis.</p>
           </div>
           {!calendarProposal&&<button type="button" disabled={busy} onClick={prepareCalendarProposal}
             className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-2.5 text-sm font-semibold text-[#71d7cc] disabled:opacity-50">
-            Preparar propuesta de importación
+            Preparar proposta d'importació
           </button>}
           {calendarProposalError&&<p role="alert" className="text-xs text-amber-200">{calendarProposalError}</p>}
           {calendarProposal&&<div className="space-y-3">
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.calendarRows}</b>Días del calendario SAP</div>
-              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityRows}</b>Tramos de actividad</div>
-              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityDates}</b>Fechas con actividad</div>
-              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.daysWithoutActivity}</b>Fechas solo teóricas</div>
+              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.calendarRows}</b>Dies del calendari SAP</div>
+              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityRows}</b>Trams d'activitat</div>
+              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityDates}</b>Dates amb activitat</div>
+              <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.daysWithoutActivity}</b>Dates només teòriques</div>
             </div>
-            <p className="text-xs text-white/75">Vacaciones: {calendarProposal.metrics.vacationWorkingDays} días laborables identificados · {calendarProposal.periods.length} periodos SAP reconstruidos.</p>
-            {calendarProposal.metrics.vacationContingent&&<p className="text-xs text-white/75">Contingente SAP de vacaciones: {calendarProposal.metrics.vacationContingent.entitlement} de derecho, {calendarProposal.metrics.vacationContingent.assigned} asignados y {calendarProposal.metrics.vacationContingent.remaining} pendientes {calendarProposal.metrics.vacationContingent.unit||""}. No se fuerza la equivalencia con los días identificados.</p>}
+            <p className="text-xs text-white/75">Vacances: {calendarProposal.metrics.vacationWorkingDays} dies laborables identificats · {calendarProposal.periods.length} períodes SAP reconstruïts.</p>
+            {calendarProposal.metrics.vacationContingent&&<p className="text-xs text-white/75">Contingent SAP de vacances: {calendarProposal.metrics.vacationContingent.entitlement} de dret, {calendarProposal.metrics.vacationContingent.assigned} assignats i {calendarProposal.metrics.vacationContingent.remaining} pendents {calendarProposal.metrics.vacationContingent.unit||""}. No es força l'equivalència amb els dies identificats.</p>}
             <div className="rounded border border-white/10 p-2">
-              <p className="text-xs font-semibold text-white/85">Estados reconstruidos</p>
+              <p className="text-xs font-semibold text-white/85">Estats reconstruïts</p>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-white/70">
                 {Object.entries(calendarProposal.metrics.proposalStatusCounts).map(([status,count])=><span key={status}>{status}: {count}</span>)}
               </div>
             </div>
             {calendarProposal.reviewBeforeAcceptance.length>0&&<div className="rounded border border-amber-400/25 bg-amber-400/5 p-2">
-              <p className="text-xs font-semibold text-amber-200">Revisiones antes de aceptar</p>
+              <p className="text-xs font-semibold text-amber-200">Revisions abans d'acceptar</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-white/75">
                 {calendarProposal.reviewBeforeAcceptance.map((item,index)=><li key={index}>{item}</li>)}
               </ul>
             </div>}
             {calendarExists?
-              <p className="text-xs text-amber-200">Ya existe un calendario para {year}. No se permite sobrescribirlo desde esta importación.</p>:
+              <p className="text-xs text-amber-200">Ja existeix un calendari per a {year}. Aquesta importació no el sobreescriu.</p>:
               <button type="button" onClick={acceptCalendarProposal}
                 className="w-full rounded-lg bg-[#71d7cc] px-3 py-2.5 text-sm font-semibold text-[#09232b]">
-                Aceptar e importar calendario {year}
+                Acceptar i importar el calendari {year}
               </button>}
             <button type="button" onClick={()=>{setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
-              className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">Cancelar propuesta</button>
+              className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">Cancel·lar proposta</button>
           </div>}
         </div>}
-        {saved&&!saved.doc.anuales&&<p className="rounded border border-amber-400/25 p-2 text-xs text-amber-200">Esta extracción solo contiene valoraciones. Para importar el calendario, necesitas volver a extraer con el puente SAP actualizado.</p>}
+        {saved&&!saved.doc.anuales&&<p className="rounded border border-amber-400/25 p-2 text-xs text-amber-200">Aquesta extracció només conté valoracions. Per importar el calendari, cal tornar a fer l'extracció amb el pont SAP actualitzat.</p>}
         {!comparison?.ready?<p className="text-sm text-amber-200">{comparison?.reason||"No hi ha dades de Còmput per comparar."}</p>:<>
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">
             <p className="font-semibold text-emerald-200">Contrast de les valoracions disponibles</p>
