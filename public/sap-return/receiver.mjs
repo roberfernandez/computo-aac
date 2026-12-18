@@ -17,8 +17,14 @@ async function save(record){
       req.onsuccess=()=>{
         const old=req.result;
         if(old&&Date.parse(old.doc.extraido)>Date.parse(doc.extractedAt)){tx.abort();return;}
-        const valoraciones=Object.fromEntries(doc.completedPeriods.map(period=>[period,doc.rows.filter(r=>new Date(Number(/^\/Date\((-?\d+)/.exec(r.Date)[1])).toISOString().startsWith(period))]));
-        const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones};
+        if(annual){
+          let profile;try{profile=JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}catch{}
+          const expected=String(profile?.employeeNumber||'').trim();
+          if(!/^[0-9]{1,8}$/.test(expected)||expected.padStart(8,'0')!==doc.employeeNumber)throw Error('employee-mismatch');
+          if(!doc.anuales)throw Error('missing-annual-data');
+        }
+        const valoraciones=Object.fromEntries(doc.completedPeriods.map(period=>[period,doc.rows.filter(r=>new Date(Number(/^\\/Date\\((-?\\d+)/.exec(r.Date)[1])).toISOString().startsWith(period))]));
+        const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.anuales?{anuales:doc.anuales}:{})};
         const history=[...(old?.history||[]),{extraido:doc.extractedAt,cambios:0,records:doc.rows.length,sha256:record.sha256}].slice(-12);
         tx.objectStore(store).put({key,doc:normalized,history,sha256:record.sha256});
         tx.objectStore('pending').delete(id);done(true);
