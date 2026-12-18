@@ -3,19 +3,19 @@ export const MAX_LENGTH=6*1024*1024;
 const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const ownKeys=(row,allowed)=>isObject(row)&&Object.keys(row).every(key=>allowed.includes(key));
 const dateOf=raw=>{
-  const match=/^\\/Date\\((-?\\d+)(?:[+-]\\d{4})?\\)\\/$/.exec(String(raw??""));
+  const match=/^\/Date\((-?\d+)(?:[+-]\d{4})?\)\/$/.exec(String(raw??""));
   const date=match?new Date(Number(match[1])):null;
   if(!date||!Number.isFinite(date.getTime()))throw Error("invalid-date");
   return date.toISOString().slice(0,10);
 };
 const activityDateOf=raw=>{
-  const match=/^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/.exec(String(raw??""));
+  const match=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(raw??""));
   if(!match)throw Error("invalid-activity-date");
   const date=match[3]+"-"+match[2]+"-"+match[1],parsed=new Date(date+"T00:00:00Z");
   if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)throw Error("invalid-activity-date");
   return date;
 };
-const validNumber=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=30&&/^[-]?\\d+(?:[.,]\\d+)?$/.test(value.trim());
+const validNumber=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=30&&/^[-]?\d+(?:[.,]\d+)?$/.test(value.trim());
 const validTimestamp=value=>typeof value==="string"&&Number.isFinite(Date.parse(value))&&Date.parse(value)<=Date.now()+300000;
 
 function validateRows(input,expectedPeriod){
@@ -60,7 +60,7 @@ function validateAnnual(raw,year){
       if(typeof value!=="string"||value.length>180)throw Error("invalid-activity-row");
       result[key]=value;
     }
-    for(const key of ["Campo2","Campo3"])if(result[key]&&!/^\\d{1,3}:[0-5]\\d$/.test(result[key].trim()))throw Error("invalid-activity-time");
+    for(const key of ["Campo2","Campo3"])if(result[key]&&!/^\d{1,3}:[0-5]\d$/.test(result[key].trim()))throw Error("invalid-activity-time");
     return result;
   });
 
@@ -95,7 +95,7 @@ function validateAnnual(raw,year){
 
 export function validateDocument(doc,expectedCount,expectedPeriod){
   if(!isObject(doc)||!["tmb-computo-bridge-v1","tmb-computo-bridge-v2"].includes(doc.schema)||
-     doc.period!==expectedPeriod||!/^20\\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(doc.period))throw Error("invalid-document");
+     doc.period!==expectedPeriod||!/^20\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(doc.period))throw Error("invalid-document");
   if(!Number.isInteger(expectedCount)||expectedCount<0||expectedCount>10000)throw Error("invalid-count");
   if(!validTimestamp(doc.extractedAt)||Date.parse(doc.extractedAt)>Date.now()+300000)throw Error("invalid-timestamp");
   const annual=doc.period.length===4,year=Number(doc.period.slice(0,4));
@@ -106,13 +106,13 @@ export function validateDocument(doc,expectedCount,expectedPeriod){
 
   if(doc.schema==="tmb-computo-bridge-v2"){
     if(!annual||!ownKeys(doc,["schema","period","extractedAt","employeeNumber","rows","anuales","completedPeriods"]))throw Error("invalid-document");
-    if(typeof doc.employeeNumber!=="string"||!/^\\d{8}$/.test(doc.employeeNumber))throw Error("invalid-employee");
+    if(typeof doc.employeeNumber!=="string"||!/^\d{8}$/.test(doc.employeeNumber))throw Error("invalid-employee");
     const anuales=validateAnnual(doc.anuales,year);
     return {schema:doc.schema,period:doc.period,extractedAt:doc.extractedAt,employeeNumber:doc.employeeNumber,rows,anuales,completedPeriods:expectedPeriods};
   }
 
   if(!ownKeys(doc,["schema","period","extractedAt","employeeNumber","rows","calendar","completedPeriods"]))throw Error("unexpected-field");
-  if(doc.employeeNumber!==undefined&&(typeof doc.employeeNumber!=="string"||!/^\\d{8}$/.test(doc.employeeNumber)))throw Error("invalid-employee");
+  if(doc.employeeNumber!==undefined&&(typeof doc.employeeNumber!=="string"||!/^\d{8}$/.test(doc.employeeNumber)))throw Error("invalid-employee");
   if(annual){
     if(!Array.isArray(doc.calendar))throw Error("incomplete-calendar");
     const dates=new Set(doc.calendar.map(row=>dateOf(row.Date)));
@@ -133,7 +133,7 @@ export class Receiver{
     if(!message||message.id!==this.id||!/^[a-f0-9]{32}$/.test(this.id))throw Error("wrong-operation");
     if(this.busy)throw Error("processing");
     if(message.type==="begin"){
-      if(this.phase!=="waiting"||!Number.isInteger(message.length)||message.length<2||message.length>MAX_LENGTH||!Number.isInteger(message.count)||message.count<0||message.count>10000||!/^[a-f0-9]{64}$/.test(message.sha256)||!/^20\\d{2}(?:-(0[1-9]|1[0-2]))?$/.test(message.period))throw Error("invalid-begin");
+      if(this.phase!=="waiting"||!Number.isInteger(message.length)||message.length<2||message.length>MAX_LENGTH||!Number.isInteger(message.count)||message.count<0||message.count>10000||!/^[a-f0-9]{64}$/.test(message.sha256)||!/^20\d{2}(?:-(0[1-9]|1[0-2]))?$/.test(message.period))throw Error("invalid-begin");
       this.meta={length:message.length,count:message.count,sha256:message.sha256,period:message.period};this.phase="receiving";
       return {type:"begin-ack",id:this.id};
     }
