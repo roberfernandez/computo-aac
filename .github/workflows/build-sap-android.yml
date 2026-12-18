@@ -76,10 +76,10 @@ jobs:
         working-directory: experiments/sap-admin/android
         run: |
           set -euo pipefail
-          apk="out/computo-pont-tmb-v0.3.3.apk"
+          apk="out/computo-pont-tmb-v0.3.4.apk"
           test -s "$apk"
-          grep -q 'android:versionCode="8"' AndroidManifest.xml
-          grep -q 'android:versionName="0.3.3"' AndroidManifest.xml
+          grep -q 'android:versionCode="9"' AndroidManifest.xml
+          grep -q 'android:versionName="0.3.4"' AndroidManifest.xml
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not set}}"
           "$sdk_root/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           grep -Fq '078c97340b7358c2272d74db0187a3aa38631eeb752d616f8a162e5c756b3c3f' "$RUNNER_TEMP/apk-signature.txt"
@@ -87,7 +87,7 @@ jobs:
       - name: Publish APK as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: computo-pont-tmb-v0.3.3
-          path: experiments/sap-admin/android/out/computo-pont-tmb-v0.3.3.apk
+          name: computo-pont-tmb-v0.3.4
+          path: experiments/sap-admin/android/out/computo-pont-tmb-v0.3.4.apk
           if-no-files-found: error
           retention-days: 30

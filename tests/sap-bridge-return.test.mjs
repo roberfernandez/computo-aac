@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {Receiver,sha256,validateDocument} from '../public/sap-return/protocol.mjs';
+import {Receiver,sha256,validateDocument,matchesProfile} from '../public/sap-return/protocol.mjs';
 globalThis.crypto??=webcrypto;
 const id='a'.repeat(32),row={Date:'/Date('+Date.UTC(2026,9,1)+')/',LongText:'Synthetic',Number:'1.00',Wagetype:'TEST',Tmtype:'H'};
 const periods=Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
@@ -29,7 +29,7 @@ test('legacy 127-record return is acknowledged only after storage commits',async
 
 test('annual v2 return carries the complete SAP calendar to the local save callback',async()=>{
   let saved=null;const doc=annualFixture(),data=JSON.stringify(doc),hash=await sha256(data);
-  const receiver=new Receiver(id,async record=>{saved=record;});
+  const receiver=new Receiver(id,async record=>{saved=record;},{profile:()=>({employeeNumber:"1"})});
   await receiver.accept({type:'begin',id,length:data.length,count:127,period:'2026',sha256:hash});
   for(let offset=0,seq=0;offset<data.length;offset+=24000,seq++)
     await receiver.accept({type:'chunk',id,seq,data:data.slice(offset,offset+24000)});
@@ -59,4 +59,34 @@ test('wrong period, unexpected valuation identity fields, corrupt payload and fa
   await receiver.accept({type:'chunk',id,seq:0,data:'{}'});
   await assert.rejects(()=>receiver.accept({type:'end',id}));
   assert.equal(saved,false);
+});
+
+test('Metro pilot compares the full SAP number and preserves exact forms',()=>{
+  for(const [employeeNumber,id] of [['1234','02001234'],['001234','02001234'],['98765','02098765'],['123456','02123456'],['2001234','02001234'],['02001234','02001234'],['3103456','03103456']])
+    assert.equal(matchesProfile({employeeNumber},id),true);
+  for(const [employeeNumber,id] of [['1234','03001234'],['1234','02011234'],['1234','02001235'],['3001234','02001234'],['1-234','02001234'],['0','00000000'],['','02001234'],[['1234'],'02001234'],['1234','2001234']])
+    assert.equal(matchesProfile({employeeNumber},id),false);
+});
+test('monthly and annual transfer reject another account before the save callback',async()=>{
+  for(const annual of [true,false])for(const identity of ['02001234','03001234','02001235']){
+    const raw=annual?annualFixture():legacyFixture();
+    raw.employeeNumber=identity;
+    const data=JSON.stringify(raw);
+    let saves=0;
+    const rx=new Receiver(id,async()=>{saves++;},{profile:()=>({employeeNumber:'1234'})});
+    await rx.accept({type:'begin',id,length:data.length,count:127,period:raw.period,sha256:await sha256(data)});
+    for(let i=0;i<data.length;i+=12000)await rx.accept({type:'chunk',id,seq:i/12000,data:data.slice(i,i+12000)});
+    const end=rx.accept({type:'end',id});
+    if(identity==='02001234')assert.equal((await end).type,'complete');
+    else await assert.rejects(end,/employee-mismatch/);
+    assert.equal(saves,identity==='02001234'?1:0);
+  }
+});
+test('annual return rejects duplicate dates and malformed valuation metadata',()=>{
+  const d=annualFixture();
+  d.anuales.calendario[1]=d.anuales.calendario[0];
+  assert.throws(()=>validateDocument(d,127,'2026'));
+  const v=annualFixture();
+  v.rows[0].Tmtype={};
+  assert.throws(()=>validateDocument(v,127,'2026'));
 });

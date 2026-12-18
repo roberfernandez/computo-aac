@@ -1,8 +1,14 @@
-import {Receiver} from './protocol.mjs';
+import {Receiver,matchesProfile} from './protocol.mjs?v=pilot034';
 import {verifiedOwner,readPending,transaction} from './storage.mjs';
 const $=id=>document.getElementById(id),id=new URLSearchParams(location.hash.slice(1)).get('request')||'';
 let owner=null,port=null,queue=Promise.resolve(),grant=null,ready=false;
-const fail=code=>{$('state').textContent='No s’ha completat el contrast';$('detail').textContent=code+' · Es conserva la còpia anterior.';};
+const reasons=new Map([
+  ['profile-unavailable','No es pot llegir el perfil. Obre Còmput al mateix Chrome i revisa el perfil.'],
+  ['profile-empty','Falta el número d’empleat al perfil de Còmput.'],
+  ['profile-format','Revisa el format del número d’empleat al perfil de Còmput.'],
+  ['employee-mismatch','El número del perfil no coincideix amb SAP. Comprova els dos comptes abans de repetir el contrast.']
+]);
+const fail=code=>{$('state').textContent='No s’ha completat el contrast';$('detail').textContent=(reasons.get(code)||code)+' · Es conserva la còpia anterior.';};
 const checked=(g)=>g&&g.uid===owner&&g.nonce===id&&g.exp>Date.now()&&g.callback===location.origin+'/computo-aac/sap-return/';
 async function save(record){
   if(await verifiedOwner()!==owner)throw Error('session-changed');
@@ -10,9 +16,8 @@ async function save(record){
   if(doc.period!==(annual?String(grant.year):grant.year+'-10'))throw Error('wrong-period');
   if(annual){
     let profile;try{profile=JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}catch{}
-    const expected=String(profile?.employeeNumber||'').replace(/\D/g,'');
-    if(!/^[0-9]{1,8}$/.test(expected)||expected.padStart(8,'0')!==doc.employeeNumber)throw Error('employee-mismatch');
-    if(!doc.anuales)throw Error('missing-annual-data');
+    if(!matchesProfile(profile,doc.employeeNumber))throw Error('employee-mismatch');
+    if(doc.schema==='tmb-computo-bridge-v2'&&!doc.anuales)throw Error('missing-annual-data');
   }
   const store=annual?'exports':'tests',key=owner+':'+(annual?grant.year:doc.period);
   await transaction(['pending',store],'readwrite',(tx,done)=>{
@@ -36,7 +41,16 @@ function parse(value){if(typeof value!=='string'||value.length>50000)throw Error
 const acceptChannel=event=>{
   if(event.origin!=='android-app://tmb-sap-return-probe.onrender.com'||!event.ports?.[0]||port)return;
   port=event.ports[0];let handshaken=false;
-  const receiver=new Receiver(id,save);
+  const receiver=new Receiver(id,save,{profile:()=>{
+    let profile;
+    try{profile=JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}
+    catch{throw Error('profile-unavailable');}
+    if(!profile)throw Error('profile-unavailable');
+    const value=String(profile.employeeNumber??'').trim();
+    if(!value)throw Error('profile-empty');
+    if(!/^\d{1,8}$/.test(value))throw Error('profile-format');
+    return profile;
+  }});
   port.onmessage=e=>{queue=queue.then(async()=>{
     if(!ready||!checked(grant))throw Error('unauthorized-operation');
     const message=parse(e.data);

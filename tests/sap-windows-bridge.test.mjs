@@ -31,11 +31,11 @@ test("extension does not hardcode personal employee IDs or private credentials",
   assert.match(read("background.mjs"),/verifyTicket\(ticket\)/);
   assert.match(read("background.mjs"),/verifyBrowserIdentity/);
   assert.match(read("background.mjs"),/employee-mismatch/);
-  assert.match(read("background.mjs"),/replace\(\/\\D\/g,""\)/);
+  assert.ok(read("background.mjs").split("\n").map(line=>line.trim()).join("\n").includes(read("protocol.mjs").split("export function matchesProfile")[1].split("export class Receiver")[0].trim().split("\n").map(line=>line.trim()).join("\n")));
   assert.match(read("background.mjs"),/transaction\(\["pending","exports"\],"readwrite"\)/);
   assert.match(read("background.mjs"),/anuales\?\{anuales:doc\.anuales\}/);
   const receiver=readFileSync("public/sap-return/receiver.mjs","utf8");
-  assert.match(receiver,/expected\.padStart\(8,\x270\x27\)!==doc\.employeeNumber/);
+  assert.match(receiver,/matchesProfile\(profile,doc.employeeNumber\)/);
   assert.match(receiver,/throw Error\('employee-mismatch'\)/);
   assert.match(receiver,/throw Error\('missing-annual-data'\)/);
   assert.match(receiver,/tx\.abort\(\)/);

@@ -32,7 +32,7 @@ if(!await stat(keystore).catch(()=>null)){
     throw Error("Signing keystore not found: "+keystore+". Reuse the key that signed the installed 0.3.2 APK. Do not generate a new key for an in-place update. For a first installation only, set TMB_SAP_CREATE_DEBUG_KEYSTORE=1.");
   await run(tool("keytool"),["-genkeypair","-keystore",keystore,"-storetype","PKCS12","-storepass",storePassword,"-keypass",storePassword,"-alias",keyAlias,"-dname","CN=TMB WebView Probe,O=Local Test,C=ES","-keyalg","RSA","-keysize","2048","-validity","3650"]);
 }
-const apk=join(out,"computo-pont-tmb-v0.3.3.apk");
+const apk=join(out,"computo-pont-tmb-v0.3.4.apk");
 await run(tool("java"),["-jar",join(bt,"lib/apksigner.jar"),"sign","--ks",keystore,"--ks-key-alias",keyAlias,"--ks-pass","pass:"+storePassword,"--key-pass","pass:"+storePassword,"--out",apk,join(work,"aligned.apk")]);
 console.log(await run(tool("java"),["-jar",join(bt,"lib/apksigner.jar"),"verify","--verbose",apk]));
 console.log(apk);

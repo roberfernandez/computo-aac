@@ -22,7 +22,7 @@ function validateRows(input,expectedPeriod){
   if(!Array.isArray(input)||input.length>10000)throw Error("invalid-count");
   return input.map(row=>{
     if(!ownKeys(row,["Date","LongText","Number","Wagetype","Tmtype"]))throw Error("unexpected-field");
-    if(!dateOf(row.Date).startsWith(expectedPeriod))throw Error("wrong-period");
+    if(typeof row.Date!=="string"||!dateOf(row.Date).startsWith(expectedPeriod))throw Error("wrong-period");
     if(typeof row.LongText!=="string"||row.LongText.length===0||row.LongText.length>180||!validNumber(String(row.Number??""))||
        (row.Wagetype!==undefined&&(typeof row.Wagetype!=="string"||row.Wagetype.length>24))||
        (row.Tmtype!==undefined&&(typeof row.Tmtype!=="string"||row.Tmtype.length>24)))throw Error("invalid-value");
@@ -126,8 +126,17 @@ export async function sha256(text){
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
 }
 
+export function matchesProfile(profile,identity){
+  const raw=profile?.employeeNumber;
+  if(typeof raw!=="string" && !Number.isSafeInteger(raw))return false;
+  const expected=String(raw).trim();
+  if(!/^\d{1,8}$/.test(expected)||!/[1-9]/.test(expected)||typeof identity!=="string"||!/^\d{8}$/.test(identity))return false;
+  if(expected.padStart(8,"0")===identity)return true;
+  // Metro pilot only. Never infer a company from a suffix or rewrite a full ID.
+  return expected.length<=6 && "02"+expected.padStart(6,"0")===identity;
+}
 export class Receiver{
-  constructor(id,save,{digest=sha256,now=Date.now}={}){this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}
+  constructor(id,save,{digest=sha256,now=Date.now,profile=()=>null}={}){this.profile=profile;this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}
   async accept(message){
     if(this.now()-this.created>5*60*1000)throw Error("expired");
     if(!message||message.id!==this.id||!/^[a-f0-9]{32}$/.test(this.id))throw Error("wrong-operation");
@@ -149,7 +158,9 @@ export class Receiver{
       try{
         const payload=this.parts.join("");
         if(await this.digest(payload)!==this.meta.sha256)throw Error("digest-mismatch");
-        const doc=validateDocument(JSON.parse(payload),this.meta.count,this.meta.period);
+        const raw=JSON.parse(payload);
+        const doc=validateDocument(raw,this.meta.count,this.meta.period);
+        if(raw.employeeNumber!==undefined&&!matchesProfile(this.profile(),raw.employeeNumber))throw Error("employee-mismatch");
         await this.save({key:doc.period,doc,sha256:this.meta.sha256,operation:this.id,receivedAt:new Date(this.now()).toISOString()});
         this.phase="complete";this.parts=[];
         return {type:"complete",id:this.id,count:doc.rows.length,sha256:this.meta.sha256,period:doc.period};

@@ -190,3 +190,11 @@ El workflow de validación también comprueba la sintaxis de `build-return.mjs`,
 - PR #83 sigue abierta, en borrador, sin fusionar ni desplegar.
 - El APK Android 0.3.3 todavía requiere compilarse en el equipo que conserve el keystore exacto del APK 0.3.2. El script ahora falla de forma segura si no encuentra esa clave y no genera otra automáticamente.
 - Pendiente: pruebas manuales de Windows y Android, comprobar actualización sin desinstalar en Android, persistencia local y aislamiento de datos SAP.
+
+## 18/12/2026 · Integración en desarrollo #82 / #83
+
+La prueba móvil del contraste 0.3.3 con identificador completo fue confirmada. La nueva compilación de desarrollo es 0.3.4 (9). Conservar el enlace estable de Android hasta tener una descarga firmada y verificada. El flujo controlado de 0.3.3 queda fijado a su revisión original.
+
+Se combinan los diagnósticos del perfil de main y el protocolo anual del piloto. Android y Windows contrastan la identidad completa. En el piloto de Metro se prueba la hipótesis de prefijo 02 más seis posiciones con ceros para números cortos. Falta confirmar la convención para otros empleados antes de generalizar. No se modifica el perfil. Se conserva la comparación exacta previa para identificadores existentes.
+
+50 pruebas locales en las cinco suites SAP de retorno, onboarding, Windows, parser y sonda Android. Pendientes CI completa, firma original, instalación sobre 0.3.3 y prueba de vista previa en sesiones reales Android y Windows. Sin autorización de despliegue. Mantener el calendario existente y los datos anuales solo en local hasta aceptación de la propuesta.
