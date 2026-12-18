@@ -1,4 +1,4 @@
-import {Receiver} from './protocol.mjs?v=compat2';
+import {Receiver,matchesProfile} from './protocol.mjs?v=pilot034';
 import {verifiedOwner,readPending,transaction} from './storage.mjs';
 const $=id=>document.getElementById(id),id=new URLSearchParams(location.hash.slice(1)).get('request')||'';
 let owner=null,port=null,queue=Promise.resolve(),grant=null,ready=false;
@@ -14,6 +14,11 @@ async function save(record){
   if(await verifiedOwner()!==owner)throw Error('session-changed');
   const doc=record.doc,annual=grant.scope==='year';
   if(doc.period!==(annual?String(grant.year):grant.year+'-10'))throw Error('wrong-period');
+  if(annual){
+    let profile;try{profile=JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}catch{}
+    if(!matchesProfile(profile,doc.employeeNumber))throw Error('employee-mismatch');
+    if(doc.schema==='tmb-computo-bridge-v2'&&!doc.anuales)throw Error('missing-annual-data');
+  }
   const store=annual?'exports':'tests',key=owner+':'+(annual?grant.year:doc.period);
   await transaction(['pending',store],'readwrite',(tx,done)=>{
     const p=tx.objectStore('pending').get(id);
@@ -24,7 +29,7 @@ async function save(record){
         const old=req.result;
         if(old&&Date.parse(old.doc.extraido)>Date.parse(doc.extractedAt)){tx.abort();return;}
         const valoraciones=Object.fromEntries(doc.completedPeriods.map(period=>[period,doc.rows.filter(r=>new Date(Number(/^\/Date\((-?\d+)/.exec(r.Date)[1])).toISOString().startsWith(period))]));
-        const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones};
+        const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.anuales?{anuales:doc.anuales}:{})};
         const history=[...(old?.history||[]),{extraido:doc.extractedAt,cambios:0,records:doc.rows.length,sha256:record.sha256}].slice(-12);
         tx.objectStore(store).put({key,doc:normalized,history,sha256:record.sha256});
         tx.objectStore('pending').delete(id);done(true);

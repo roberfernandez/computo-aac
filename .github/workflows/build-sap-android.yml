@@ -1,0 +1,93 @@
+name: Build signed SAP Android bridge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sap-android-signed-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '24'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Check signing secrets and materialize keystore
+        shell: bash
+        env:
+          TMB_SAP_KEYSTORE_BASE64: ${{ secrets.TMB_SAP_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${TMB_SAP_KEYSTORE_BASE64}" ]]; then
+            echo "::error::Missing repository secret TMB_SAP_KEYSTORE_BASE64. Add the original 0.3.2 signing keystore as a base64-encoded GitHub Actions secret."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/tmb-sap-signing"
+          umask 077
+          printf '%s' "$TMB_SAP_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tmb-sap-signing/probe-debug.p12"
+          test -s "$RUNNER_TEMP/tmb-sap-signing/probe-debug.p12"
+          chmod 600 "$RUNNER_TEMP/tmb-sap-signing/probe-debug.p12"
+          echo "TMB_SAP_KEYSTORE=$RUNNER_TEMP/tmb-sap-signing/probe-debug.p12" >> "$GITHUB_ENV"
+
+      - name: Prepare checksum-pinned Android dependencies
+        working-directory: experiments/sap-admin/android
+        run: node prepare-return-deps.mjs
+
+      - name: Run Android bridge tests
+        run: node --test experiments/sap-admin/android/tests/probe.test.mjs
+
+      - name: Build APK with the original signing identity
+        working-directory: experiments/sap-admin/android
+        env:
+          TMB_SAP_STORE_PASSWORD: ${{ secrets.TMB_SAP_STORE_PASSWORD }}
+          TMB_SAP_KEY_ALIAS: ${{ secrets.TMB_SAP_KEY_ALIAS }}
+          TMB_SAP_KEY_PASSWORD: ${{ secrets.TMB_SAP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${TMB_SAP_STORE_PASSWORD}" ]]; then
+            echo "::error::Missing repository secret TMB_SAP_STORE_PASSWORD."
+            exit 1
+          fi
+          node build-return.mjs
+
+      - name: Verify APK version and signing certificate
+        working-directory: experiments/sap-admin/android
+        run: |
+          set -euo pipefail
+          apk="out/computo-pont-tmb-v0.3.4.apk"
+          test -s "$apk"
+          grep -q 'android:versionCode="9"' AndroidManifest.xml
+          grep -q 'android:versionName="0.3.4"' AndroidManifest.xml
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not set}}"
+          "$sdk_root/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          grep -Fq '078c97340b7358c2272d74db0187a3aa38631eeb752d616f8a162e5c756b3c3f' "$RUNNER_TEMP/apk-signature.txt"
+
+      - name: Publish APK as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: computo-pont-tmb-v0.3.4
+          path: experiments/sap-admin/android/out/computo-pont-tmb-v0.3.4.apk
+          if-no-files-found: error
+          retention-days: 30

@@ -19,7 +19,7 @@ import (
 //go:embed pont-sap-extension.zip
 var extensionZIP []byte
 
-const version = "0.1.1"
+const version = "0.2.0"
 
 var (
  user32 = syscall.NewLazyDLL("user32.dll")

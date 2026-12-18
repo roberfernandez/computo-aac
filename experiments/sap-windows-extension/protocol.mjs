@@ -1,4 +1,5 @@
 export const MAX_LENGTH=6*1024*1024;
+
 const isObject=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const ownKeys=(row,allowed)=>isObject(row)&&Object.keys(row).every(key=>allowed.includes(key));
 const dateOf=raw=>{
@@ -16,6 +17,21 @@ const activityDateOf=raw=>{
 };
 const validNumber=value=>typeof value==="string"&&value.trim().length>0&&value.trim().length<=30&&/^[-]?\d+(?:[.,]\d+)?$/.test(value.trim());
 const validTimestamp=value=>typeof value==="string"&&Number.isFinite(Date.parse(value))&&Date.parse(value)<=Date.now()+300000;
+
+function validateRows(input,expectedPeriod){
+  if(!Array.isArray(input)||input.length>10000)throw Error("invalid-count");
+  return input.map(row=>{
+    if(!ownKeys(row,["Date","LongText","Number","Wagetype","Tmtype"]))throw Error("unexpected-field");
+    if(typeof row.Date!=="string"||!dateOf(row.Date).startsWith(expectedPeriod))throw Error("wrong-period");
+    if(typeof row.LongText!=="string"||row.LongText.length===0||row.LongText.length>180||!validNumber(String(row.Number??""))||
+       (row.Wagetype!==undefined&&(typeof row.Wagetype!=="string"||row.Wagetype.length>24))||
+       (row.Tmtype!==undefined&&(typeof row.Tmtype!=="string"||row.Tmtype.length>24)))throw Error("invalid-value");
+    const result={Date:row.Date,LongText:row.LongText,Number:String(row.Number)};
+    if(row.Wagetype!==undefined)result.Wagetype=row.Wagetype;
+    if(row.Tmtype!==undefined)result.Tmtype=row.Tmtype;
+    return result;
+  });
+}
 
 function validateAnnual(raw,year){
   if(!isObject(raw)||!ownKeys(raw,["calendario","actividades","contingentes","leyenda"]))throw Error("invalid-annual");
@@ -78,45 +94,46 @@ function validateAnnual(raw,year){
 }
 
 export function validateDocument(doc,expectedCount,expectedPeriod){
-  // Keep the existing comparison format. Never persist identity or annual details.
-  const v2=doc?.schema==='tmb-computo-bridge-v2';
-  if(v2||doc?.schema==='tmb-computo-bridge-v1'&&doc.employeeNumber!==undefined){
-    if(typeof doc.employeeNumber!=='string'||!/^\d{8}$/.test(doc.employeeNumber))throw Error('invalid-employee');
-    if(v2){
-      if(!/^20\d{2}$/.test(expectedPeriod)||doc.period!==expectedPeriod||
-         !ownKeys(doc,['schema','period','extractedAt','employeeNumber','rows','anuales','completedPeriods']))throw Error('invalid-document');
-      const {calendario}=validateAnnual(doc.anuales,Number(expectedPeriod));
-      doc={...doc,schema:'tmb-computo-bridge-v1',calendar:calendario};
-    }
-    if(!Array.isArray(doc.rows)||doc.rows.length>10000)throw Error('invalid-count');
-    doc={...doc,rows:doc.rows.map(row=>{
-      if(!isObject(row)||typeof row.Date!=='string'||(row.Tmtype!==undefined&&(typeof row.Tmtype!=='string'||row.Tmtype.length>24)))throw Error('invalid-value');
-      const copy={...row};delete copy.Tmtype;return copy;
-    })};
+  if(!isObject(doc)||!["tmb-computo-bridge-v1","tmb-computo-bridge-v2"].includes(doc.schema)||
+     doc.period!==expectedPeriod||!/^20\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(doc.period))throw Error("invalid-document");
+  if(!Number.isInteger(expectedCount)||expectedCount<0||expectedCount>10000)throw Error("invalid-count");
+  if(!validTimestamp(doc.extractedAt)||Date.parse(doc.extractedAt)>Date.now()+300000)throw Error("invalid-timestamp");
+  const annual=doc.period.length===4,year=Number(doc.period.slice(0,4));
+  const expectedPeriods=annual?Array.from({length:12},(_,i)=>year+"-"+String(i+1).padStart(2,"0")):[doc.period];
+  if(!Array.isArray(doc.completedPeriods)||JSON.stringify(doc.completedPeriods)!==JSON.stringify(expectedPeriods))throw Error("incomplete-periods");
+  const rows=validateRows(doc.rows,doc.period);
+  if(rows.length!==expectedCount)throw Error("invalid-count");
+
+  if(doc.schema==="tmb-computo-bridge-v2"){
+    if(!annual||!ownKeys(doc,["schema","period","extractedAt","employeeNumber","rows","anuales","completedPeriods"]))throw Error("invalid-document");
+    if(typeof doc.employeeNumber!=="string"||!/^\d{8}$/.test(doc.employeeNumber))throw Error("invalid-employee");
+    const anuales=validateAnnual(doc.anuales,year);
+    return {schema:doc.schema,period:doc.period,extractedAt:doc.extractedAt,employeeNumber:doc.employeeNumber,rows,anuales,completedPeriods:expectedPeriods};
   }
-  if(!doc||doc.schema!=='tmb-computo-bridge-v1'||doc.period!==expectedPeriod||!/^20\d{2}(?:-(?:0[1-9]|1[0-2]))?$/.test(doc.period))throw Error('invalid-document');
-  if(!Array.isArray(doc.rows)||doc.rows.length!==expectedCount||doc.rows.length>10000)throw Error('invalid-count');
-  if(typeof doc.extractedAt!=='string'||!Number.isFinite(Date.parse(doc.extractedAt))||Date.parse(doc.extractedAt)>Date.now()+300000)throw Error('invalid-timestamp');
-  const dateOf=raw=>{const m=/^\/Date\((-?\d+)(?:[+-]\d{4})?\)\/$/.exec(String(raw));const d=m?new Date(Number(m[1])):null;if(!d||!Number.isFinite(d.getTime()))throw Error('invalid-date');return d.toISOString().slice(0,10);};
-  const rows=doc.rows.map(row=>{
-    if(!row||Object.keys(row).some(k=>!['Date','LongText','Number','Wagetype'].includes(k)))throw Error('unexpected-field');
-    if(!dateOf(row.Date).startsWith(expectedPeriod))throw Error('wrong-period');
-    if(typeof row.LongText!=='string'||row.LongText.length>180||!/^[-]?\d+(?:[.,]\d+)?$/.test(String(row.Number))||String(row.Number).length>30||typeof row.Wagetype!=='string'||row.Wagetype.length>24)throw Error('invalid-value');
-    return {Date:row.Date,LongText:row.LongText,Number:String(row.Number),Wagetype:row.Wagetype};
-  });
-  const year=Number(doc.period.slice(0,4)),annual=doc.period.length===4;
-  const expected=annual?Array.from({length:12},(_,i)=>year+'-'+String(i+1).padStart(2,'0')):[doc.period];
-  if(!Array.isArray(doc.completedPeriods)||JSON.stringify(doc.completedPeriods)!==JSON.stringify(expected))throw Error('incomplete-periods');
-  if(annual){if(!Array.isArray(doc.calendar))throw Error('incomplete-calendar');const dates=new Set(doc.calendar.map(r=>dateOf(r.Date)));if([...dates].some(d=>!d.startsWith(String(year)))||dates.size!==(new Date(year,1,29).getMonth()===1?366:365))throw Error('incomplete-calendar');}
-  return {schema:doc.schema,period:doc.period,extractedAt:doc.extractedAt,rows,completedPeriods:expected};
+
+  if(!ownKeys(doc,["schema","period","extractedAt","employeeNumber","rows","calendar","completedPeriods"]))throw Error("unexpected-field");
+  if(doc.employeeNumber!==undefined&&(typeof doc.employeeNumber!=="string"||!/^\d{8}$/.test(doc.employeeNumber)))throw Error("invalid-employee");
+  if(annual){
+    if(!Array.isArray(doc.calendar))throw Error("incomplete-calendar");
+    const dates=new Set(doc.calendar.map(row=>dateOf(row.Date)));
+    if([...dates].some(date=>!date.startsWith(String(year)+"-"))||dates.size!==(new Date(year,1,29).getMonth()===1?366:365))throw Error("incomplete-calendar");
+  }
+  return {schema:doc.schema,period:doc.period,extractedAt:doc.extractedAt,...(doc.employeeNumber?{employeeNumber:doc.employeeNumber}:{}),rows,completedPeriods:expectedPeriods};
 }
+
 export async function sha256(text){
   const bytes=new TextEncoder().encode(text);
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
 }
+
 export function matchesProfile(profile,identity){
-  const expected=String(profile?.employeeNumber??'').trim();
-  return /^\d{1,8}$/.test(expected)&&expected.padStart(8,'0')===identity;
+  const raw=profile?.employeeNumber;
+  if(typeof raw!=="string" && !Number.isSafeInteger(raw))return false;
+  const expected=String(raw).trim();
+  if(!/^\d{1,8}$/.test(expected)||!/[1-9]/.test(expected)||typeof identity!=="string"||!/^\d{8}$/.test(identity))return false;
+  if(expected.padStart(8,"0")===identity)return true;
+  // Metro pilot only. Never infer a company from a suffix or rewrite a full ID.
+  return expected.length<=6 && "02"+expected.padStart(6,"0")===identity;
 }
 export class Receiver{
   constructor(id,save,{digest=sha256,now=Date.now,profile=()=>null}={}){this.profile=profile;this.id=id;this.save=save;this.digest=digest;this.now=now;this.created=now();this.phase="waiting";this.parts=[];this.length=0;this.busy=false;}

@@ -10,14 +10,14 @@ test("Windows direct install is exposed only when the bridge is absent",()=>{
  assert.match(panel,/Instal·lar Pont SAP a Chrome/);
  assert.match(panel,/onClick=\{\(\)=>window\.location\.reload\(\)\}/);
  assert.match(panel,/SAP_BRIDGE_WINDOWS_EXE/);
- assert.match(panel,/sap-windows-installer-v0\.1\.1\/PontSAP-Windows-Instalador-Prueba-v0\.1\.1\.exe/);
+ assert.match(panel,/sap-windows-installer-v0\.2\.0\/PontSAP-Windows-Instalador-Prueba-v0\.2\.0\.exe/);
  assert.match(panel,/Descarregar instal·lador Pont SAP · Windows/);
  assert.match(panel,/Carrega sense empaquetar/);
  assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS_ZIP|Descomprimeix el ZIP/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
- assert.match(panel,/Descarregar pont TMB · Android 0\.3\.2/);
- assert.match(panel,/sap-bridge-0\.3\.2\/computo-pont-tmb-v0\.3\.2\.apk/);
+ assert.match(panel,/Descarregar pont TMB · Android 0\.3\.3/);
+ assert.match(panel,/sap-bridge-android-v0\.3\.3\/computo-pont-tmb-v0\.3\.3\.apk/);
  assert.match(panel,/S\.browser_fallback_url=/);
  assert.match(panel,/pont=instala-android/);
  assert.match(panel,/setAndroidGuide\(true\)/);
@@ -50,4 +50,15 @@ test("SAP panel occupies only one compact expandable row by default",()=>{
  assert.doesNotMatch(panel,/<details className="group" open/);
  assert.match(panel,/synchronizePrivateSap\(uid,year\)/);
  assert.match(panel,/Veure detall de les diferències/);
+});
+
+test("Android v0.3.4 build reuses the installed signing key and refuses silent key replacement",()=>{
+ const build=readFileSync("experiments/sap-admin/android/build-return.mjs","utf8");
+ const manifest=readFileSync("experiments/sap-admin/android/AndroidManifest.xml","utf8");
+ assert.match(manifest,/android:versionCode="9" android:versionName="0\.3\.4"/);
+ assert.match(build,/computo-pont-tmb-v0\.3\.4\.apk/);
+ assert.match(build,/TMB_SAP_KEYSTORE/);
+ assert.match(build,/TMB_SAP_STORE_PASSWORD/);
+ assert.match(build,/TMB_SAP_CREATE_DEBUG_KEYSTORE!=="1"/);
+ assert.match(build,/Do not generate a new key for an in-place update/);
 });

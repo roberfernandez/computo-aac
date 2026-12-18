@@ -82,10 +82,16 @@ async function saveToComputo(job,doc,hash,employeeNumber){
      const user=await response.json();
      if(user.id!==grant.uid||user.app_metadata?.computo_sap_admin!==true)throw Error("account-changed");
      let profile;try{profile=JSON.parse(localStorage.getItem("metro-profile-v2")||localStorage.getItem("metro-profile-v1")||"null");}catch{}
-     const expectedEmployee=String(profile?.employeeNumber||"").trim();
-     if(!/^[0-9]{1,8}$/.test(expectedEmployee)||!/^[0-9]{8}$/.test(sapEmployeeNumber)||
-        expectedEmployee.padStart(8,"0")!==sapEmployeeNumber)
-       throw Error("employee-mismatch");
+     function matchesProfile(profile,identity){
+       const raw=profile?.employeeNumber;
+       if(typeof raw!=="string" && !Number.isSafeInteger(raw))return false;
+       const expected=String(raw).trim();
+       if(!/^\d{1,8}$/.test(expected)||!/[1-9]/.test(expected)||typeof identity!=="string"||!/^\d{8}$/.test(identity))return false;
+       if(expected.padStart(8,"0")===identity)return true;
+       // Metro pilot only. Never infer a company from a suffix or rewrite a full ID.
+       return expected.length<=6 && "02"+expected.padStart(6,"0")===identity;
+     }
+     if(!matchesProfile(profile,sapEmployeeNumber))throw Error("employee-mismatch");
      if(doc.period!==String(grant.year)||!Array.isArray(doc.rows)||doc.completedPeriods.length!==12)throw Error("wrong-period");
      const valoraciones=Object.fromEntries(doc.completedPeriods.map(period=>[
        period,doc.rows.filter(row=>new Date(Number(/^\/Date\((-?\d+)/.exec(row.Date)[1])).toISOString().startsWith(period))
@@ -108,7 +114,7 @@ async function saveToComputo(job,doc,hash,employeeNumber){
            if(previous&&Date.parse(previous.doc.extraido)>Date.parse(doc.extractedAt)){
              failure="older-extraction";tx.abort();return;
            }
-           store.put({key,doc:{ano:grant.year,extraido:doc.extractedAt,valoraciones},
+           store.put({key,doc:{ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.anuales?{anuales:doc.anuales}:{})},
              sha256:digest,
              history:[...(previous?.history||[]),{extraido:doc.extractedAt,cambios:0,records:doc.rows.length,sha256:digest}].slice(-12)});
            pending.delete(grant.nonce);

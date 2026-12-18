@@ -20,12 +20,13 @@ jobs:
       - run: node --test tests/payroll-sync.test.mjs
       - run: node --test tests/computo-compensaciones.test.mjs
       - run: node --test tests/sap-comparison.test.mjs tests/hora-nona.test.mjs
+      - run: node --test tests/sap-calendar-import.test.mjs
       - run: node --test tests/rounding-impact.test.mjs
       - run: node --test tests/monthly-pay-concepts.test.mjs tests/plus-convenio-strike.test.mjs tests/computo-language.test.mjs
       - run: node --test tests/letter-calendar.test.mjs tests/periods.test.mjs tests/imported-calendar.test.mjs tests/payroll-facts.test.mjs
       - run: node --test tests/calendar-eve-forecast.test.mjs
       - run: node --test tests/sap-cloud-sync.test.mjs
-      - run: node --check experiments/sap-windows-extension/background.mjs && node --check experiments/sap-windows-extension/computo-bridge.js && node --check experiments/sap-windows-extension/portal-monitor.js
+      - run: node --check experiments/sap-windows-extension/background.mjs && node --check experiments/sap-windows-extension/computo-bridge.js && node --check experiments/sap-windows-extension/portal-monitor.js && node --check experiments/sap-admin/android/build-return.mjs && node --check public/sap-return/receiver.mjs && node --check public/sap-return/protocol.mjs && node --check lib/sap-calendar-import.js
       - run: node --test tests/sap-windows-bridge.test.mjs
       - run: node --test tests/sap-bridge-onboarding.test.mjs
       - run: node --test tests/sap-difference-reviews.test.mjs tests/worked-holiday-month-boundary.test.mjs
@@ -53,3 +54,47 @@ jobs:
           retention-days: 14
 
 
+
+  compile:
+    if: github.event.pull_request.number == 83
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '24'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile pilot without signing
+        working-directory: experiments/sap-admin/android
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          node --test tests/probe.test.mjs
+          node prepare-return-deps.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('build-return.mjs').read_text()
+          prefix, marker, _ = source.partition('const defaultKeystore=')
+          assert marker and 'zipalign' in prefix and 'genkey' not in prefix and 'apksigner' not in prefix
+          Path('compile-only.mjs').write_text(prefix)
+          PY
+          node compile-only.mjs
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -c 4 _build/aligned.apk
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
+          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 9
+          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pont-034-unsigned
+          path: experiments/sap-admin/android/_build/aligned.apk
+          if-no-files-found: error
+          retention-days: 1
