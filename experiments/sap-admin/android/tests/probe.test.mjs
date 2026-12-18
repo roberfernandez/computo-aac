@@ -135,8 +135,33 @@ test("ignores the zero personnel sentinel on shared legend records",async()=>{
 });
 
 test('requires an authorized operation before installing the extractor',()=>{const p=setup({grant:false});assert.equal(p.installed,'unauthorized');assert.equal(p.calls.length,0);});
-test('extracts all twelve periods and validates full calendar before returning annual data',async()=>{
- const cal=Array.from({length:365},(_,i)=>({Pernr:i%3===0?'':i%3===1?'00000000':undefined,Date:'/Date('+ (Date.UTC(2026,0,1)+i*86400000)+')/'}));
- const response=[{d:{results:cal}},...Array.from({length:12},(_,i)=>({d:{results:[{...rows(1)[0],Date:'/Date('+Date.UTC(2026,i,1)+')/'}]}}))];
- const p=setup({annual:true,responses:response});p.observe();for(let i=0;i<20;i++)await settle();assert.equal(p.state().phase,'success');assert.equal(p.calls.length,13);const doc=p.context.__tmbWebviewProbe.exportResult();assert.equal(doc.period,'2026');assert.equal(doc.rows.length,12);assert.equal(doc.calendar.length,365);assert.equal(doc.completedPeriods.length,12);
+function annualResponses(){
+ const cal=Array.from({length:365},(_,i)=>({Pernr:i%3===0?'':i%3===1?'00000000':undefined,
+   Date:'/Date('+(Date.UTC(2026,0,1)+i*86400000)+')/',DayType:'0',Teorico:'18:46 a 24:50',Phtd:'AGCG',Type:'Type10'}));
+ const activities=[{Pernr:'00000000',Campo1:'01.01.2026',Campo2:'18:46',Campo3:'24:50',Campo4:'Trabajo',Campo5:'',Campo6:'',Campo7:'',Extra1:''}];
+ const contingents=[{Pernr:'00000000',Quotatype:'90',Quotatext:'Vacaciones',Deductbegin:'/Date('+Date.UTC(2026,0,1)+')/',Deductend:'/Date('+Date.UTC(2027,3,30)+')/',Entitle:'23.00000',Deduct:'22.00000',DeductFree:'22.00',Ordered:'0.00000',Rest:'1.00000',RestFree:'1.00',TimeunitText:'Días',Area:'04'}];
+ const legend=[{Awart:'FM14',Colorfu:'Type10',Atext:'VACACIONES',Type:'Type04'}];
+ const values=Array.from({length:12},(_,i)=>({d:{results:[{...rows(1)[0],Date:'/Date('+Date.UTC(2026,i,1)+')/'}]}}));
+ return [{d:{results:cal}},{d:{results:activities}},{d:{results:contingents}},{d:{results:legend}},...values];
+}
+test('extracts all annual SAP sections with entity-specific sentinel identity handling',async()=>{
+ const p=setup({annual:true,responses:annualResponses()});p.observe();for(let i=0;i<30;i++)await settle();
+ assert.equal(p.state().phase,'success');assert.equal(p.calls.length,16);
+ const filters=p.calls.map(call=>call.url.searchParams.get('$filter'));
+ assert.equal(filters[0],"Aaaamm eq '2026' and Pernr eq '00000001' and Screen eq 'PAN1'");
+ assert.equal(filters[1],"Aaaamm eq '2026' and Pernr eq '00000001'");
+ assert.equal(filters[2],"Pernr eq '00000001' and Screen eq 'PAN1'");
+ assert.equal(filters[3],"Screen eq 'PAN1'");
+ assert.equal(filters[4],"Aaaamm eq '202601' and Pernr eq '00000001' and Screen eq 'PAN1'");
+ const doc=p.context.__tmbWebviewProbe.exportResult();
+ assert.equal(doc.schema,'tmb-computo-bridge-v2');assert.equal(doc.employeeNumber,EMP);
+ assert.equal(doc.period,'2026');assert.equal(doc.rows.length,12);assert.equal(doc.completedPeriods.length,12);
+ assert.equal(doc.anuales.calendario.length,365);assert.equal(doc.anuales.actividades.length,1);
+ assert.equal(doc.anuales.contingentes.length,1);assert.equal(doc.anuales.leyenda.length,1);
+ assert.equal(JSON.stringify(doc).includes('Pernr'),false);assert.equal(JSON.stringify(doc).includes('__metadata'),false);
+});
+test('rejects a different employee identifier in annual activity rows',async()=>{
+ const response=annualResponses();response[1]={d:{results:[{Pernr:'00000002',Campo1:'01.01.2026',Campo2:'',Campo3:'',Campo4:'Trabajo'}]}};
+ const p=setup({annual:true,responses:response});p.observe();for(let i=0;i<20;i++)await settle();
+ assert.equal(p.state().phase,'error');assert.match(p.state().error,/identity-mismatch:ActividadCalSet/);
 });
