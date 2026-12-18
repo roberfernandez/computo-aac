@@ -537,13 +537,17 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
                 {calendarProposal.reviewBeforeAcceptance.map((item,index)=><li key={index}>{item}</li>)}
               </ul>
             </div>}
-            {calendarExists?
-              <p className="text-xs text-amber-200">Ja existeix un calendari per a {year}. Aquesta importació no el sobreescriu.</p>:
-              <p className="text-[11px] text-white/60">En acceptar, el calendari i els períodes es desaran amb la sincronització habitual de Còmput. Les seccions SAP completes es conservaran només en aquest dispositiu.</p>
-            <button type="button" onClick={acceptCalendarProposal}
-                className="w-full rounded-lg bg-[#71d7cc] px-3 py-2.5 text-sm font-semibold text-[#09232b]">
-                Acceptar i importar el calendari {year}
-              </button>}
+            {calendarExists ? (
+              <p className="text-xs text-amber-200">Ja existeix un calendari per a {year}. Aquesta importació no el sobreescriu.</p>
+            ) : (
+              <>
+                <p className="text-[11px] text-white/60">En acceptar, el calendari i els períodes es desaran amb la sincronització habitual de Còmput. Les seccions SAP completes es conservaran només en aquest dispositiu.</p>
+                <button type="button" onClick={acceptCalendarProposal}
+                  className="w-full rounded-lg bg-[#71d7cc] px-3 py-2.5 text-sm font-semibold text-[#09232b]">
+                  Acceptar i importar el calendari {year}
+                </button>
+              </>
+            )}
             <button type="button" onClick={()=>{setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
               className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">Cancel·lar proposta</button>
           </div>}
