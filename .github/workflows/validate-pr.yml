@@ -54,3 +54,41 @@ jobs:
           retention-days: 14
 
 
+
+  compile:
+    if: github.event.pull_request.number == 83
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '24'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile pilot without signing
+        working-directory: experiments/sap-admin/android
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          node --test tests/probe.test.mjs
+          node prepare-return-deps.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('build-return.mjs').read_text()
+          prefix, marker, _ = source.partition('const defaultKeystore=')
+          assert marker and 'zipalign' in prefix and 'genkey' not in prefix and 'apksigner' not in prefix
+          Path('compile-only.mjs').write_text(prefix)
+          PY
+          node compile-only.mjs
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -c 4 _build/aligned.apk
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
+          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 9
+          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.4
