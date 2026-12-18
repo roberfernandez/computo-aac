@@ -19,7 +19,7 @@ async function save(record){
         if(old&&Date.parse(old.doc.extraido)>Date.parse(doc.extractedAt)){tx.abort();return;}
         if(annual){
           let profile;try{profile=JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}catch{}
-          const expected=String(profile?.employeeNumber||'').trim();
+          const expected=String(profile?.employeeNumber||'').replace(/\\D/g,'');
           if(!/^[0-9]{1,8}$/.test(expected)||expected.padStart(8,'0')!==doc.employeeNumber){failure="employee-mismatch";tx.abort();return;}
           if(!doc.anuales){failure="missing-annual-data";tx.abort();return;}
         }
