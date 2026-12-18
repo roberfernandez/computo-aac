@@ -82,7 +82,7 @@ async function saveToComputo(job,doc,hash,employeeNumber){
      const user=await response.json();
      if(user.id!==grant.uid||user.app_metadata?.computo_sap_admin!==true)throw Error("account-changed");
      let profile;try{profile=JSON.parse(localStorage.getItem("metro-profile-v2")||localStorage.getItem("metro-profile-v1")||"null");}catch{}
-     const expectedEmployee=String(profile?.employeeNumber||"").trim();
+     const expectedEmployee=String(profile?.employeeNumber||"").replace(/\D/g,"");
      if(!/^[0-9]{1,8}$/.test(expectedEmployee)||!/^[0-9]{8}$/.test(sapEmployeeNumber)||
         expectedEmployee.padStart(8,"0")!==sapEmployeeNumber)
        throw Error("employee-mismatch");
