@@ -5678,7 +5678,9 @@ export default function Home() {
     let existing = Object.keys(plan).length > 0 || periods.length > 0;
     try {
       const stored = JSON.parse(localStorage.getItem(`metro-year-${year}`) || "null");
+      const storedPeriods = JSON.parse(localStorage.getItem(`metro-periods-${year}`) || "[]");
       if (stored && typeof stored === "object" && Object.keys(stored).length > 0) existing = true;
+      if (Array.isArray(storedPeriods) && storedPeriods.length > 0) existing = true;
     } catch { existing = true; }
     if (existing) {
       setMessage("Ya existe un calendario para este año. La importación SAP no lo sobrescribe.");
