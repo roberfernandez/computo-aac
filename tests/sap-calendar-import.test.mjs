@@ -140,3 +140,13 @@ test("reconstructs consecutive R.J. days as a period and links their periodId",(
   assert.equal(day(proposal,"2026-01-02").status,"RJ");
   assert.equal(day(proposal,"2026-01-02").periodId,"sap-proposal-2026-rj");
 });
+
+test("keeps raw SAP activity descriptions in local provenance, not synchronized day notes",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[{Campo1:"02.01.2026",Campo2:"",Campo3:"",Campo4:"R.J."}];
+  const proposal=buildSapCalendarProposal(doc);
+  const imported=day(proposal,"2026-01-02");
+  assert.equal(imported.status,"RJ");
+  assert.equal(imported.note.includes("R.J."),false);
+  assert.equal(proposal.provenance.find(item=>item.date==="2026-01-02").activityDescriptions.includes("R.J."),true);
+});
