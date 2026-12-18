@@ -167,3 +167,10 @@ La PR borrador [#83](https://github.com/roberfernandez/computo-aac/pull/83) cont
 En la ejecución end-to-end local del protocolo v2 y parser sobre el archivo del 12/11/2026 se validaron 365 días, 1.194 tramos, 1 contingente, 55 entradas de leyenda y 2 valoraciones. Se reconstruyeron cuatro periodos: vacaciones anteriores, dos tramos de R.J. y vacaciones actuales. La prolongación del 19/07 sigue representada como 60 minutos.
 
 El archivo SAP original no se ha subido al repositorio. La extracción concreta contiene solo dos valoraciones de noviembre, por lo que la prueba acredita el calendario anual y la transferencia estructural, no la cobertura de nóminas de los doce meses.
+
+
+## Paquetes candidatos
+
+- Android: candidato `0.3.3`, `versionCode=8` (el APK instalado `0.3.2` usa `versionCode=7`). El script de compilación exige `TMB_SAP_KEYSTORE` y `TMB_SAP_STORE_PASSWORD`; debe firmarse con el mismo keystore privado usado para el APK 0.3.2 para permitir la actualización sin desinstalar. No se debe generar ni sustituir la clave. No se ha compilado ni publicado el APK desde este entorno porque no dispone del keystore privado.
+- Windows: extensión e instalador candidato `0.2.0`. El workflow de PR prepara ZIP de Chrome Web Store e instalador EXE como artefactos de revisión. La publicación del release directo solo se ejecuta en `main`; no se ha publicado ni fusionado.
+- Los enlaces de descarga del código de la PR apuntan a esos releases candidatos, que deben existir antes de fusionar/desplegar. No se debe fusionar mientras el APK 0.3.3 y el instalador 0.2.0 no estén generados y probados.
