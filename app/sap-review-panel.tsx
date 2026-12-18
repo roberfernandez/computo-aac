@@ -7,8 +7,14 @@ import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDay
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
 
-type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string};
-type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>};
+type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
+type SapAnnualData = {
+  calendario:Record<string,unknown>[];
+  actividades:Record<string,unknown>[];
+  contingentes:Record<string,unknown>[];
+  leyenda:Record<string,unknown>[];
+};
+type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>;anuales?:SapAnnualData};
 type StoredDoc = {key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[]};
 type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number;sapMissing?:boolean}[];note:string;status:string;reason:string;pendingDates:string[]};
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
@@ -51,9 +57,12 @@ async function replaceSaved(uid:string,doc:ExportDoc):Promise<{record:StoredDoc;
         if(old && Date.parse(doc.extraido)<Date.parse(old.doc.extraido)){
           stopped=true;tx.abort();return;
         }
-        const cambios=old?sapChangeCount(old.doc,doc):0;
+        const preservedAnnual=!doc.anuales&&old?.doc.anuales&&old.doc.extraido===doc.extraido
+          ?old.doc.anuales:undefined;
+        const storedDoc:ExportDoc=doc.anuales?doc:preservedAnnual?{...doc,anuales:preservedAnnual}:doc;
+        const cambios=old?sapChangeCount(old.doc,storedDoc):0;
         const record:StoredDoc={
-          key:uid+":"+doc.ano,doc,
+          key:uid+":"+doc.ano,doc:storedDoc,
           history:[...(old?.history||[]),{extraido:doc.extraido,cambios}].slice(-12)
         };
         store.put(record);result={record,cambios};
@@ -116,7 +125,8 @@ async function adoptPrivateSap(uid:string,year:number,cloud:CloudSapRecord):Prom
           // Preserve the previous complete local copy, even when the cloud is newer.
           store.put({...current,key:key+":cloud-backup:"+Date.now()});
         }
-        const record:StoredDoc={key,doc:cloud.doc,history:cloud.history.slice(-12)};
+        const preservedAnnual=current?.doc?.extraido===cloud.doc.extraido?current.doc.anuales:undefined;
+        const record:StoredDoc={key,doc:preservedAnnual?{...cloud.doc,anuales:preservedAnnual}:cloud.doc,history:cloud.history.slice(-12)};
         store.put(record);result=record;
       };
       tx.oncomplete=()=>result?resolve(result):reject(Error("No s'ha pogut carregar la còpia SAP del núvol."));
