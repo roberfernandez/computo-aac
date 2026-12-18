@@ -124,3 +124,9 @@ test("retains legend labels and strips SAP identity and metadata from the propos
   assert.equal(JSON.stringify(proposal).includes("Pernr"),false);
   assert.equal(JSON.stringify(proposal).includes("__metadata"),false);
 });
+
+test("rejects missing contingent quantities instead of assuming zero",()=>{
+  const doc=makeDocument();
+  doc.anuales.contingentes=[{Quotatype:"90",Quotatext:"Vacaciones",Deduct:"0",Ordered:"0",Rest:"0"}];
+  assert.throws(()=>buildSapCalendarProposal(doc),/contingente derecho ausente/);
+});
