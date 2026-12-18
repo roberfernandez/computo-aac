@@ -35,6 +35,8 @@ test("extension does not hardcode personal employee IDs or private credentials",
   assert.match(read("background.mjs"),/anuales\?\{anuales:doc\.anuales\}/);
   const receiver=readFileSync("public/sap-return/receiver.mjs","utf8");
   assert.match(receiver,/expected\.padStart\(8,\x270\x27\)!==doc\.employeeNumber/);
+  assert.match(receiver,/throw Error\('employee-mismatch'\)/);
+  assert.match(receiver,/throw Error\('missing-annual-data'\)/);
   assert.match(receiver,/tx\.abort\(\)/);
   assert.match(receiver,/anuales:doc\.anuales/);
   assert.match(readFileSync("app/sap-review-panel.tsx","utf8"),/anuales\?:SapAnnualData/);
