@@ -14,13 +14,14 @@ const annualFixture=()=>({schema:'tmb-computo-bridge-v2',period:'2026',extracted
     actividades:[{Campo1:'01.01.2026',Campo2:'18:46',Campo3:'24:50',Campo4:'Trabajo',Campo5:'',Campo6:'',Campo7:'',Extra1:''}],
     contingentes:[{Quotatype:'90',Quotatext:'Vacaciones',Entitle:'23',Deduct:'22',Ordered:'0',Rest:'1',TimeunitText:'Días'}],
     leyenda:[{Awart:'FM14',Colorfu:'Type10',Atext:'VACACIONES',Type:'Type04'}]
-  },completedPeriods:periods});
+  },completedPeriods:[...periods]});
 
 test('legacy 127-record return is acknowledged only after storage commits',async()=>{
   let saved=false;const doc=legacyFixture(),data=JSON.stringify(doc),hash=await sha256(data);
   const receiver=new Receiver(id,async record=>{assert.equal(record.doc.rows.length,127);saved=true;});
   assert.equal((await receiver.accept({type:'begin',id,length:data.length,count:127,period:doc.period,sha256:hash})).type,'begin-ack');
-  await receiver.accept({type:'chunk',id,seq:0,data});
+  for(let offset=0,seq=0;offset<data.length;offset+=24000,seq++)
+    await receiver.accept({type:'chunk',id,seq,data:data.slice(offset,offset+24000)});
   const ack=await receiver.accept({type:'end',id});
   assert.equal(saved,true);assert.equal(ack.count,127);assert.equal(ack.type,'complete');
   await assert.rejects(()=>receiver.accept({type:'end',id}));
