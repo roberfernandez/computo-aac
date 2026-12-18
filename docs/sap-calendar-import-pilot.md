@@ -88,7 +88,7 @@ El botón actual Contrastar dades amb TMB no cambia de comportamiento.
 ## Estado de implementación y siguientes pasos
 
 1. **Hecho:** parser puro en `lib/sap-calendar-import.js`, separado de la UI y sin escritura de almacenamiento.
-2. **Hecho:** 12 pruebas sintéticas para vacaciones, descansos, R.J., AGCE, prolongación cruzando medianoche, códigos desconocidos, contingentes y cobertura incompleta.
+2. **Hecho:** 13 pruebas sintéticas para vacaciones, descansos, R.J., AGCE, prolongación cruzando medianoche, códigos desconocidos, contingentes y cobertura incompleta.
 3. **Hecho:** protocolo anual v2 con validación de estructura, fechas, número de días, identidad, secciones y campos permitidos.
 4. **Hecho:** extractores Android y Windows idénticos; las consultas anuales se ejecutan en el mismo orden y usan filtros SAP contrastados.
 5. **Hecho:** almacenamiento del documento anual completo en IndexedDB local. La sincronización privada de Supabase conserva únicamente las valoraciones permitidas; `anuales` no se envía a la nube.
