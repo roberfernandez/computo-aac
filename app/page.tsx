@@ -5672,7 +5672,7 @@ export default function Home() {
   }
   function acceptSapCalendarProposal(proposal: SapCalendarProposal): boolean {
     if (proposal.year !== year) {
-      setMessage("La propuesta SAP corresponde a otro año. Selecciona ese año antes de importarla.");
+      setMessage("La proposta SAP correspon a un altre any. Selecciona aquell any abans d'importar-la.");
       return false;
     }
     let existing = Object.keys(plan).length > 0 || periods.length > 0;
@@ -5683,7 +5683,7 @@ export default function Home() {
       if (Array.isArray(storedPeriods) && storedPeriods.length > 0) existing = true;
     } catch { existing = true; }
     if (existing) {
-      setMessage("Ya existe un calendario para este año. La importación SAP no lo sobrescribe.");
+      setMessage("Ja existeix un calendari per a aquest any. La importació SAP no el sobreescriu.");
       return false;
     }
     const nextPlan = proposal.yearPlan as unknown as YearPlan;
@@ -5692,7 +5692,7 @@ export default function Home() {
     persistPeriods(nextPeriods);
     setMonth(1);
     setDays(nextPlan[1]?.days || makeDays(year, 1));
-    setMessage(`Calendario ${year} importado desde SAP. Los doce meses siguen pendientes de confirmación individual.`);
+    setMessage(`Calendari ${year} importat des de SAP. Els dotze mesos continuen pendents de confirmació individual.`);
     return true;
   }
   function savePriorEntitlement(value: number) {
