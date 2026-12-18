@@ -97,3 +97,18 @@ El botón actual Contrastar dades amb TMB no cambia de comportamiento.
 ## Criterio de aceptación
 
 No se considera terminado hasta que una importación de prueba cree un calendario nuevo sin alterar el calendario existente, preserve ediciones y datos originales, marque claramente la cobertura incompleta y deje todos los códigos desconocidos pendientes de revisión. La versión solo será validada cuando el usuario confirme expresamente su funcionamiento.
+
+
+## Consultas OData verificadas en la extracción anterior
+
+El exportador manual de noviembre de 2026 ya utilizó estas consultas sobre el servicio ZHR_CBE_ODATA_SRV:
+
+- ActividadCalSet: Aaaamm eq 'AÑO' and Pernr eq 'EMPLEADO'.
+- CalendarioSet: Aaaamm eq 'AÑO' and Pernr eq 'EMPLEADO' and Screen eq 'PAN1'.
+- ContingentesSet: Pernr eq 'EMPLEADO' and Screen eq 'PAN1'.
+- LeyendaCalSet: Screen eq 'PAN1'.
+- ValorActividadSet: Aaaamm eq 'AAAAMM' and Pernr eq 'EMPLEADO' and Screen eq 'PAN1', una consulta por mes.
+
+Hay una particularidad importante para la validación de identidad: aunque las consultas anuales se filtran con el número de empleado autenticado, las filas devueltas por ActividadCalSet, CalendarioSet y ContingentesSet pueden llevar Pernr = 00000000. LeyendaCalSet no necesita Pernr. Por tanto, el puente no debe aplicar a todas las entidades la misma regla de identidad que utiliza para ValorActividadSet. Debe validar cada entidad según su respuesta observada, eliminar Pernr y __metadata del documento transferido y no exponer el número de empleado en el payload.
+
+La extracción manual anterior eliminó esos campos y conservó los datos funcionales. El puente debe reproducir ese comportamiento sin almacenar cookies, tokens ni credenciales SAP.
