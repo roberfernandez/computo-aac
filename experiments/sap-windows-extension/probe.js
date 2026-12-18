@@ -75,7 +75,7 @@
   async function query() {
     if(disabled||!identity||running||done)return;
     running=true;var currentGeneration=++generation,started=Date.now(),pages=0,all=[];
-    calendar=[];completedPeriods=[];controller=new AbortController();var activeController=controller;
+    annual={calendario:[],actividades:[],contingentes:[],leyenda:[]};completedPeriods=[];controller=new AbortController();var activeController=controller;
     var timeout=setTimeout(function(){activeController.abort();},180000);
     set("querying",{http:null,records:0,pages:0,period:targetPeriod});
     async function read(entity,filter,month){
