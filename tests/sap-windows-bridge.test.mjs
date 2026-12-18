@@ -32,6 +32,11 @@ test("extension does not hardcode personal employee IDs or private credentials",
   assert.match(read("background.mjs"),/verifyBrowserIdentity/);
   assert.match(read("background.mjs"),/employee-mismatch/);
   assert.match(read("background.mjs"),/transaction\(\["pending","exports"\],"readwrite"\)/);
+  assert.match(read("background.mjs"),/anuales\?\{anuales:doc\.anuales\}/);
+  const receiver=readFileSync("public/sap-return/receiver.mjs","utf8");
+  assert.match(receiver,/employee-mismatch/);
+  assert.match(receiver,/anuales:doc\.anuales/);
+  assert.match(readFileSync("app/sap-review-panel.tsx","utf8"),/anuales\?:SapAnnualData/);
 });
 test("annual v2 document accepts full calendar sections and strips identity from section rows",()=>{
   const date=x=>"/Date("+Date.UTC(2026,0,x)+")/";
