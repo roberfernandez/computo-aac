@@ -21,7 +21,7 @@ type Difference = {period:string;id:string;concept:string;unit:string;sap:number
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
-const SAP_BRIDGE_ANDROID_APK="https://raw.githubusercontent.com/roberfernandez/computo-aac/5cd483fba1d0ab1c8aa1928bf44d64bd3fa7430f/releases/sap-bridge-android-v0.3.3/computo-pont-tmb-v0.3.3.apk";
+const SAP_BRIDGE_ANDROID_APK="https://github.com/roberfernandez/computo-aac/releases/download/sap-bridge-android-v0.3.3/computo-pont-tmb-v0.3.3.apk";
 // Chrome only allows normal Windows users to install an extension through Chrome Web Store.
 // The ID is set only after Google approves the private pilot; never link a manual ZIP as the default.
 const SAP_BRIDGE_WINDOWS_EXE="https://github.com/roberfernandez/computo-aac/releases/download/sap-windows-installer-v0.2.0/PontSAP-Windows-Instalador-Prueba-v0.2.0.exe";
