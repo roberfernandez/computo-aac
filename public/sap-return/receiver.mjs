@@ -20,7 +20,8 @@ async function save(record){
         if(annual){
           let profile;try{profile=JSON.parse(localStorage.getItem('metro-profile-v2')||localStorage.getItem('metro-profile-v1')||'null');}catch{}
           const expected=String(profile?.employeeNumber||'').trim();
-          if(!/^[0-9]{1,8}$/.test(expected)||expected.padStart(8,'0')!==doc.employeeNumber||!doc.anuales){tx.abort();return;}
+          if(!/^[0-9]{1,8}$/.test(expected)||expected.padStart(8,'0')!==doc.employeeNumber){failure="employee-mismatch";tx.abort();return;}
+          if(!doc.anuales){failure="missing-annual-data";tx.abort();return;}
         }
         const valoraciones=Object.fromEntries(doc.completedPeriods.map(period=>[period,doc.rows.filter(r=>new Date(Number(/^\/Date\((-?\d+)/.exec(r.Date)[1])).toISOString().startsWith(period))]));
         const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.anuales?{anuales:doc.anuales}:{})};
