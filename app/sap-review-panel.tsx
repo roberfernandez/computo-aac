@@ -539,7 +539,8 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
             </div>}
             {calendarExists?
               <p className="text-xs text-amber-200">Ja existeix un calendari per a {year}. Aquesta importació no el sobreescriu.</p>:
-              <button type="button" onClick={acceptCalendarProposal}
+              <p className="text-[11px] text-white/60">En acceptar, el calendari i els períodes es desaran amb la sincronització habitual de Còmput. Les seccions SAP completes es conservaran només en aquest dispositiu.</p>
+            <button type="button" onClick={acceptCalendarProposal}
                 className="w-full rounded-lg bg-[#71d7cc] px-3 py-2.5 text-sm font-semibold text-[#09232b]">
                 Acceptar i importar el calendari {year}
               </button>}
