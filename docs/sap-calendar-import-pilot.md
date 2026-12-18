@@ -1,6 +1,6 @@
 # Còmput AAC — importación de calendario desde SAP (piloto)
 
-**Estado:** parser y pruebas integrados en la rama feat/sap-calendar-import-pilot. Puente SAP e interfaz de importación pendientes. No desplegado y no validado para producción.
+**Estado:** parser, protocolo anual v2, extractores Android/Windows y vista previa/aceptación integrados en la rama feat/sap-calendar-import-pilot. Pendientes las pruebas en dispositivos reales y la validación del usuario. No fusionado ni desplegado.
 
 ## Objetivo reducido
 
@@ -88,14 +88,16 @@ El botón actual Contrastar dades amb TMB no cambia de comportamiento.
 ## Estado de implementación y siguientes pasos
 
 1. **Hecho:** parser puro en `lib/sap-calendar-import.js`, separado de la UI y sin escritura de almacenamiento.
-2. **Hecho:** pruebas sintéticas en `tests/sap-calendar-import.test.mjs`, incluidas vacaciones, descansos dentro de periodos, AGCE, prolongación cruzando medianoche, códigos desconocidos, contingentes y cobertura incompleta.
-3. **Hecho:** el workflow de validación de PR ejecuta la nueva batería de pruebas.
-4. **Pendiente:** ampliar el protocolo común para transportar el documento anual completo, con validación de integridad, año, identidad y número de días.
-5. **Pendiente:** adaptar el extractor Android y el extractor Windows al mismo esquema, manteniendo un único parser.
-6. **Pendiente:** guardar el documento anual localmente, sin sincronizar datos personales SAP completos a la nube.
-7. **Pendiente:** añadir la vista previa y aceptación del importador en Còmput, manteniendo el contraste como operación separada.
-8. **Pendiente:** probar primero Android y después Windows. El piloto continúa restringido al administrador hasta completar las pruebas de aislamiento y privacidad.
-9. **Pendiente:** validar con otros perfiles y situaciones reales antes de abrirlo a otros trabajadores.
+2. **Hecho:** 12 pruebas sintéticas para vacaciones, descansos, R.J., AGCE, prolongación cruzando medianoche, códigos desconocidos, contingentes y cobertura incompleta.
+3. **Hecho:** protocolo anual v2 con validación de estructura, fechas, número de días, identidad, secciones y campos permitidos.
+4. **Hecho:** extractores Android y Windows idénticos; las consultas anuales se ejecutan en el mismo orden y usan filtros SAP contrastados.
+5. **Hecho:** almacenamiento del documento anual completo en IndexedDB local. La sincronización privada de Supabase conserva únicamente las valoraciones permitidas; `anuales` no se envía a la nube.
+6. **Hecho:** la importación compara el número de empleado con el perfil local antes de guardar. El número de empleado y los campos `Pernr`/`__metadata` no se conservan en el documento local.
+7. **Hecho:** vista previa y aceptación explícita en Còmput. No sobrescribe un calendario existente; los doce meses importados quedan pendientes de confirmación individual.
+8. **Pendiente:** confirmar la ejecución completa del workflow y resolver cualquier incidencia de compilación o pruebas.
+9. **Pendiente:** generar APK Android y paquete/instalador Windows nuevos; no actualizar los enlaces de distribución hasta probarlos.
+10. **Pendiente:** pruebas reales Android y Windows con sesión SAP, comprobar persistencia local, rechazo de identidad ajena y ausencia de sincronización de `anuales`.
+11. **Pendiente:** validar con otros perfiles y situaciones reales antes de abrirlo a otros trabajadores.
 
 ## Criterio de aceptación
 
@@ -139,3 +141,29 @@ Resultado funcional del parser:
 - Se preservan las 55 entradas de la leyenda y los códigos desconocidos siguen generando revisión.
 
 La prueba real no valida todos los perfiles ni todos los años. La aceptación de la propuesta continúa siendo manual y la propuesta sale con `confirmed: false`.
+
+
+## Protocolo anual v2 y privacidad de los datos
+
+La extracción anual transporta cuatro secciones además de las valoraciones mensuales:
+
+- `CalendarioSet`: fecha, Phtd, Teorico, DayType y Type.
+- `ActividadCalSet`: Campo1–Campo7 y Extra1.
+- `ContingentesSet`: derechos, asignaciones, pendientes y fechas de vigencia.
+- `LeyendaCalSet`: códigos y descripciones.
+
+Los filtros usados son los recuperados de la extracción manual de noviembre. La validación de identidad es específica por entidad: `ValorActividadSet` debe devolver el número autenticado; en las tres entidades anuales personales se permite el centinela observado `00000000`; `LeyendaCalSet` es compartida y no necesita Pernr. Cualquier otro número de empleado se rechaza.
+
+El documento v2 solo transfiere los campos funcionales permitidos. El número de empleado viaja temporalmente para comprobarlo contra el perfil de Còmput, pero no se guarda. Tampoco se transfieren ni conservan `Pernr` o `__metadata`.
+
+Las cuatro secciones anuales se guardan únicamente en IndexedDB local. La función `minimalSapRecord` continúa reduciendo la sincronización de Supabase a las valoraciones económicas; `anuales` no se incluye en el payload de nube. Si se recupera una copia de valoraciones desde otro dispositivo, el calendario anual local solo se conserva cuando coincide la fecha de extracción.
+
+La vista previa se construye a partir del documento local. La aceptación llama a las funciones de persistencia normales de Còmput, pero solo si no existe un calendario previo para ese año. El contraste SAP sigue siendo una operación independiente.
+
+## Estado de revisión
+
+La PR borrador [#83](https://github.com/roberfernandez/computo-aac/pull/83) contiene el piloto completo. No se ha fusionado, desplegado ni publicado un APK o instalador nuevo.
+
+En la ejecución end-to-end local del protocolo v2 y parser sobre el archivo del 12/11/2026 se validaron 365 días, 1.194 tramos, 1 contingente, 55 entradas de leyenda y 2 valoraciones. Se reconstruyeron cuatro periodos: vacaciones anteriores, dos tramos de R.J. y vacaciones actuales. La prolongación del 19/07 sigue representada como 60 minutos.
+
+El archivo SAP original no se ha subido al repositorio. La extracción concreta contiene solo dos valoraciones de noviembre, por lo que la prueba acredita el calendario anual y la transferencia estructural, no la cobertura de nóminas de los doce meses.
