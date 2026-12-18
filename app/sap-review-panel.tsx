@@ -16,7 +16,7 @@ type SapAnnualData = {
   leyenda:Record<string,unknown>[];
 };
 type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>;anuales?:SapAnnualData};
-type StoredDoc = {key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[]};
+type StoredDoc = {key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[];sha256?:string};
 type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number;sapMissing?:boolean}[];note:string;status:string;reason:string;pendingDates:string[]};
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
@@ -207,6 +207,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [calendarProposal,setCalendarProposal]=useState<SapCalendarProposal|null>(null);
+  const [calendarProposalSource,setCalendarProposalSource]=useState<{year:number;extraido:string;sha256:string}|null>(null);
   const [calendarProposalError,setCalendarProposalError]=useState("");
   const [expanded,setExpanded]=useState(false);
   const [revision,setRevision]=useState(0);
@@ -214,7 +215,6 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
   const [reviewState,setReviewState]=useState<"loading"|"ready"|"error">("loading");
   const [reviewSaving,setReviewSaving]=useState("");
   const [reviewDrafts,setReviewDrafts]=useState<Record<string,string>>({});
-  useEffect(()=>{setCalendarProposal(null);setCalendarProposalError("");},[year,saved?.doc.extraido]);
   useEffect(()=>{
     let active=true;
     const ua=navigator.userAgent;
@@ -361,18 +361,27 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
         valoraciones:saved.doc.valoraciones
       });
       setCalendarProposal(proposal as SapCalendarProposal);
+      setCalendarProposalSource({year:saved.doc.ano,extraido:saved.doc.extraido,sha256:saved.sha256||""});
       setCalendarProposalError("");
     }catch(error){
       setCalendarProposal(null);
+      setCalendarProposalSource(null);
       setCalendarProposalError(error instanceof Error?error.message:"No se ha podido reconstruir la propuesta SAP.");
     }
   }
   function acceptCalendarProposal(){
     if(!calendarProposal)return;
+    if(!saved||!calendarProposalSource||calendarProposalSource.year!==year||calendarProposalSource.year!==saved.doc.ano||
+      calendarProposalSource.extraido!==saved.doc.extraido||calendarProposalSource.sha256!==(saved.sha256||"")){
+      setCalendarProposal(null);setCalendarProposalSource(null);
+      setNotice("La extracción SAP ha cambiado desde que preparaste la propuesta. Vuelve a generarla antes de importar.");
+      return;
+    }
     if(calendarExists){setNotice("Ya existe un calendario para este año. La importación no lo sobrescribe.");return;}
     if(!onAcceptCalendar){setNotice("La aceptación del calendario no está disponible.");return;}
     if(onAcceptCalendar(calendarProposal)===false){setNotice("No se ha importado el calendario. Revisa si ya existe un calendario para este año.");return;}
     setCalendarProposal(null);
+    setCalendarProposalSource(null);
     setCalendarProposalError("");
     setNotice("Propuesta SAP importada. Los doce meses siguen pendientes de confirmación individual.");
   }
@@ -531,7 +540,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
                 className="w-full rounded-lg bg-[#71d7cc] px-3 py-2.5 text-sm font-semibold text-[#09232b]">
                 Aceptar e importar calendario {year}
               </button>}
-            <button type="button" onClick={()=>{setCalendarProposal(null);setCalendarProposalError("");}}
+            <button type="button" onClick={()=>{setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
               className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">Cancelar propuesta</button>
           </div>}
         </div>}
