@@ -11,7 +11,7 @@ El flujo operativo de referencia es [Pont TMB Android · controlled build](https
 1. Configurar el entorno de Actions pont-tmb-signing restringido a main, con revisión del propietario. Cargar allí el almacén original protegido de nuevo y su contraseña mediante el procedimiento privado. Mantener una copia de recuperación privada independiente.
 2. En Actions elegir el flujo controlado en main. La opción de firma está desactivada por defecto. El trabajo de firma se ejecuta por separado, sin checkout de código del piloto. Solo una firma coincidente permite generar el artefacto firmado.
 3. No ejecutar el flujo alternativo build-sap-android.yml de esta rama. Antes de integrar #83 retirar ese flujo duplicado y revisar la referencia de fuente en el flujo controlado. Para cada nueva candidata fijar explícitamente el commit y actualizar las comprobaciones de versión. Nunca generar una identidad alternativa.
-4. Pendiente la carga de secretos y el ensayo firmado. Mantener la instalación existente y el canal de retorno hasta que el propietario confirme el funcionamiento.
+4. Pendiente la carga de secretos y el ensayo firmado en Actions. Mantener la instalación existente y el canal de retorno hasta que el propietario confirme el funcionamiento.
 
 ## Nombres de secretos del entorno
 
@@ -32,3 +32,13 @@ La APK 0.3.2 instalada utiliza el certificado SHA-256:
 
 El workflow compara la firma de la nueva APK con esta huella y falla si no coincide. Así se impide publicar por error una actualización que Android no aceptaría sobre la instalación existente.
 
+
+## Recuperación y comprobación del 18 de diciembre
+
+La copia de recuperación privada se conserva fuera de GitHub, en los archivos privados del propietario. El procedimiento privado configurar_firma.py lee el archivo de respaldo original sin ejecutar su código, verifica que la clave firma un reto y compara el certificado con la huella de referencia. Vuelve a proteger la misma clave con una contraseña aleatoria y comprueba el resultado en memoria. Nunca adjuntar el archivo fuente de recuperación, ni la contraseña, ni el almacén a incidencias, artefactos, chats o commits.
+
+Para recuperar el servicio tras perder los secretos, obtener la copia privada y el procedimiento del propietario en un entorno de confianza. Verificar el propietario del repositorio y las restricciones del entorno pont-tmb-signing a main. Usar GitHub CLI autenticado con autorización temporal. Configurar únicamente los dos secretos obligatorios del entorno por entrada estándar. Si ya hay secretos, revisar la situación antes de sustituirlos. No se puede descargar una copia del almacén a partir de los secretos de Actions. Conservar la copia original privada independiente. Ejecutar el flujo controlado desde main con la opción de firma y verificar el certificado y el paquete antes de distribuir.
+
+La candidata 0.3.3 se compiló y firmó por separado en Work con las fuentes Android de 42d70f8, 19 pruebas correctas. APK SHA-256 6400865f699aa533f7e53ceeaff5077b222ea95802413aa1adea6825b87d2b01. apksigner verificó las firmas v2 y v3 tanto de la APK original 0.3.2 como de la candidata, con el mismo certificado y paquete. Código de versión 7 → 8. La compilación firmada en Actions queda pendiente. No está validada en dispositivo.
+
+Bloqueo de instalación para uso habitual: el receptor web en producción solo admite el protocolo anual v1. El puente candidato utiliza v2 para el año. Antes de instalar sobre la versión habitual se debe validar un receptor compatible con ambos formatos y preservar la sincronización existente. No fusionar el piloto automáticamente.
