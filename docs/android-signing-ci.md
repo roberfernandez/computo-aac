@@ -1,21 +1,19 @@
-# Android SAP bridge: firma y compilación en GitHub Actions
+# Pont TMB Android · continuidad de firma
 
-La compilación Android debe ejecutarse en GitHub Actions. El PC del usuario no forma parte del proceso habitual de compilación ni de publicación.
+Actualización del 18 de diciembre de 2026 para #82 y #83.
 
-## Flujo
+La identidad original de 0.3.2 se ha recuperado en una copia privada y verificado mediante firma de prueba y comparación con el certificado de la APK de 5cd483f. No publicar el material de recuperación, ni siquiera en archivos de código o registros.
 
-Workflow: `.github/workflows/build-sap-android.yml`
+El flujo operativo de referencia es [Pont TMB Android · controlled build](https://github.com/roberfernandez/computo-aac/actions/workflows/pont-tmb-controlled.yml) en main. El cambio edf3607 fija como fuente la revisión 42d70f8 del piloto, sin fusionarlo. [Ejecución sin firma](https://github.com/roberfernandez/computo-aac/actions/runs/50345730275) correcta. Pasaron 19 pruebas y se verificó la identidad de paquete y versión de la candidata 0.3.3, código 8. Sigue pendiente la validación del propietario.
 
-- Se inicia manualmente desde **Actions → Build signed SAP Android bridge → Run workflow**.
-- Descarga las dependencias Android fijadas por SHA-256.
-- Ejecuta las pruebas del puente.
-- Compila la APK desde el código del repositorio.
-- Verifica versión, código y certificado antes de publicar el artefacto.
-- Publica únicamente la APK; nunca publica el almacén de firma.
+## Operación
 
-## Secretos necesarios
+1. Configurar el entorno de Actions pont-tmb-signing restringido a main, con revisión del propietario. Cargar allí el almacén original protegido de nuevo y su contraseña mediante el procedimiento privado. Mantener una copia de recuperación privada independiente.
+2. En Actions elegir el flujo controlado en main. La opción de firma está desactivada por defecto. El trabajo de firma se ejecuta por separado, sin checkout de código del piloto. Solo una firma coincidente permite generar el artefacto firmado.
+3. No ejecutar el flujo alternativo build-sap-android.yml de esta rama. Antes de integrar #83 retirar ese flujo duplicado y revisar la referencia de fuente en el flujo controlado. Para cada nueva candidata fijar explícitamente el commit y actualizar las comprobaciones de versión. Nunca generar una identidad alternativa.
+4. Pendiente la carga de secretos y el ensayo firmado. Mantener la instalación existente y el canal de retorno hasta que el propietario confirme el funcionamiento.
 
-Configurar una sola vez en **Settings → Secrets and variables → Actions → New repository secret**:
+## Nombres de secretos del entorno
 
 | Secreto | Contenido |
 |---|---|
@@ -34,8 +32,3 @@ La APK 0.3.2 instalada utiliza el certificado SHA-256:
 
 El workflow compara la firma de la nueva APK con esta huella y falla si no coincide. Así se impide publicar por error una actualización que Android no aceptaría sobre la instalación existente.
 
-## Estado de recuperación
-
-El código y la APK 0.3.2 están en el repositorio, pero el certificado público incluido en la APK no permite reconstruir la clave privada. El almacén original debe recuperarse de una copia privada preexistente antes de configurar los secretos. No sustituirlo por una clave nueva ni desinstalar la aplicación instalada para sortear esta comprobación.
-
-Hasta recuperar la clave, el workflow queda preparado pero no se puede ejecutar con éxito. La APK 0.3.2 instalada no se modifica.
