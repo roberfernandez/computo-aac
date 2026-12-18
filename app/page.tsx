@@ -47,7 +47,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, storeCalendarYearSnapshot, syncComputoStorage, type SyncState } from "./computo-sync";
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
-import SapReviewPanel from "./sap-review-panel";
+import SapReviewPanel, {type SapCalendarProposal} from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
 import {authenticatedUserId,readSharedSession} from "./tmb-session";
 import {applyAccountCorrections} from "./private-corrections";
@@ -5670,6 +5670,29 @@ export default function Home() {
       .then(ok => setSyncState(ok ? "synced" : navigator.onLine ? "error" : "offline"))
       .catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
   }
+  function acceptSapCalendarProposal(proposal: SapCalendarProposal): boolean {
+    if (proposal.year !== year) {
+      setMessage("La propuesta SAP corresponde a otro año. Selecciona ese año antes de importarla.");
+      return false;
+    }
+    let existing = Object.keys(plan).length > 0 || periods.length > 0;
+    try {
+      const stored = JSON.parse(localStorage.getItem(`metro-year-${year}`) || "null");
+      if (stored && typeof stored === "object" && Object.keys(stored).length > 0) existing = true;
+    } catch { existing = true; }
+    if (existing) {
+      setMessage("Ya existe un calendario para este año. La importación SAP no lo sobrescribe.");
+      return false;
+    }
+    const nextPlan = proposal.yearPlan as unknown as YearPlan;
+    const nextPeriods = proposal.periods as unknown as PeriodRecord[];
+    persist(nextPlan);
+    persistPeriods(nextPeriods);
+    setMonth(1);
+    setDays(nextPlan[1]?.days || makeDays(year, 1));
+    setMessage(`Calendario ${year} importado desde SAP. Los doce meses siguen pendientes de confirmación individual.`);
+    return true;
+  }
   function savePriorEntitlement(value: number) {
     const next = Math.max(0, Math.floor(value || 0));
     setPriorEntitlement(next);
@@ -6783,7 +6806,9 @@ export default function Home() {
             </div>
           </section>
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
-          <SapReviewPanel year={year} facts={payrollFactsFor(plan,year,profile)} />
+          <SapReviewPanel year={year} facts={payrollFactsFor(plan,year,profile)}
+            calendarExists={Object.keys(plan).length>0||periods.length>0}
+            onAcceptCalendar={acceptSapCalendarProposal} />
           <section className="panel p-5">
             <details ref={periodFormRef}>
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[#71d7cc]">
