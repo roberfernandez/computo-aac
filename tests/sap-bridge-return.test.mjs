@@ -1,6 +1,60 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {webcrypto} from 'node:crypto';import {Receiver,sha256,validateDocument} from '../public/sap-return/protocol.mjs';globalThis.crypto??=webcrypto;
-const id='a'.repeat(32),row={Date:'/Date('+Date.UTC(2026,9,1)+')/',LongText:'Synthetic',Number:'1.00',Wagetype:'TEST'};
-const fixture=(annual=false)=>({schema:'tmb-computo-bridge-v1',period:annual?'2026':'2026-10',extractedAt:new Date().toISOString(),rows:Array.from({length:127},()=>({...row})),calendar:annual?Array.from({length:365},(_,i)=>({Date:'/Date('+(Date.UTC(2026,0,1)+i*86400000)+')/'})):[],completedPeriods:annual?Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0')):['2026-10']});
-test('127-record return is acknowledged only after storage commits',async()=>{let saved=false;const doc=fixture(),data=JSON.stringify(doc),hash=await sha256(data);const r=new Receiver(id,async x=>{assert.equal(x.doc.rows.length,127);saved=true;});assert.equal((await r.accept({type:'begin',id,length:data.length,count:127,period:doc.period,sha256:hash})).type,'begin-ack');await r.accept({type:'chunk',id,seq:0,data});const ack=await r.accept({type:'end',id});assert.equal(saved,true);assert.equal(ack.count,127);assert.equal(ack.type,'complete');await assert.rejects(()=>r.accept({type:'end',id}));});
-test('annual return requires all 12 periods and actual 365-day calendar',()=>{const doc=fixture(true);assert.equal(validateDocument(doc,127,'2026').rows.length,127);doc.completedPeriods.pop();assert.throws(()=>validateDocument(doc,127,'2026'));doc.completedPeriods=fixture(true).completedPeriods;doc.calendar.pop();assert.throws(()=>validateDocument(doc,127,'2026'));});
-test('wrong period, unexpected identity fields, corrupt payload and failed storage never confirm',async()=>{const doc=fixture();doc.rows[0].Pernr='must-not-be-transferred';assert.throws(()=>validateDocument(doc,127,'2026-10'));let saved=false;const r=new Receiver(id,async()=>{saved=true;});await r.accept({type:'begin',id,length:2,count:0,period:'2026',sha256:'b'.repeat(64)});await r.accept({type:'chunk',id,seq:0,data:'{}'});await assert.rejects(()=>r.accept({type:'end',id}));assert.equal(saved,false);});
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {Receiver,sha256,validateDocument} from '../public/sap-return/protocol.mjs';
+globalThis.crypto??=webcrypto;
+const id='a'.repeat(32),row={Date:'/Date('+Date.UTC(2026,9,1)+')/',LongText:'Synthetic',Number:'1.00',Wagetype:'TEST',Tmtype:'H'};
+const periods=Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
+const legacyFixture=()=>({schema:'tmb-computo-bridge-v1',period:'2026-10',extractedAt:new Date().toISOString(),
+  rows:Array.from({length:127},()=>({...row})),completedPeriods:['2026-10']});
+const annualFixture=()=>({schema:'tmb-computo-bridge-v2',period:'2026',extractedAt:new Date().toISOString(),employeeNumber:'00000001',
+  rows:Array.from({length:127},()=>({...row})),
+  anuales:{
+    calendario:Array.from({length:365},(_,i)=>({Date:'/Date('+(Date.UTC(2026,0,1)+i*86400000)+')/',DayType:'0',Teorico:'18:46 a 24:50',Phtd:'AGCG',Type:'Type10'})),
+    actividades:[{Campo1:'01.01.2026',Campo2:'18:46',Campo3:'24:50',Campo4:'Trabajo',Campo5:'',Campo6:'',Campo7:'',Extra1:''}],
+    contingentes:[{Quotatype:'90',Quotatext:'Vacaciones',Entitle:'23',Deduct:'22',Ordered:'0',Rest:'1',TimeunitText:'Días'}],
+    leyenda:[{Awart:'FM14',Colorfu:'Type10',Atext:'VACACIONES',Type:'Type04'}]
+  },completedPeriods:periods});
+
+test('legacy 127-record return is acknowledged only after storage commits',async()=>{
+  let saved=false;const doc=legacyFixture(),data=JSON.stringify(doc),hash=await sha256(data);
+  const receiver=new Receiver(id,async record=>{assert.equal(record.doc.rows.length,127);saved=true;});
+  assert.equal((await receiver.accept({type:'begin',id,length:data.length,count:127,period:doc.period,sha256:hash})).type,'begin-ack');
+  await receiver.accept({type:'chunk',id,seq:0,data});
+  const ack=await receiver.accept({type:'end',id});
+  assert.equal(saved,true);assert.equal(ack.count,127);assert.equal(ack.type,'complete');
+  await assert.rejects(()=>receiver.accept({type:'end',id}));
+});
+
+test('annual v2 return carries the complete SAP calendar to the local save callback',async()=>{
+  let saved=null;const doc=annualFixture(),data=JSON.stringify(doc),hash=await sha256(data);
+  const receiver=new Receiver(id,async record=>{saved=record;});
+  await receiver.accept({type:'begin',id,length:data.length,count:127,period:'2026',sha256:hash});
+  await receiver.accept({type:'chunk',id,seq:0,data});
+  const ack=await receiver.accept({type:'end',id});
+  assert.equal(ack.type,'complete');assert.equal(saved.doc.employeeNumber,'00000001');
+  assert.equal(saved.doc.anuales.calendario.length,365);assert.equal(saved.doc.anuales.actividades.length,1);
+});
+
+test('annual v2 requires all twelve valuation periods and the complete annual calendar',()=>{
+  const doc=annualFixture();assert.equal(validateDocument(doc,127,'2026').rows.length,127);
+  doc.completedPeriods.pop();assert.throws(()=>validateDocument(doc,127,'2026'),/incomplete-periods/);
+  doc.completedPeriods=periods;doc.anuales.calendario.pop();
+  assert.throws(()=>validateDocument(doc,127,'2026'),/incomplete-calendar/);
+});
+
+test('rejects employee identifiers inside SAP section rows and malformed annual identity',()=>{
+  const doc=annualFixture();
+  assert.throws(()=>validateDocument({...doc,anuales:{...doc.anuales,actividades:[{...doc.anuales.actividades[0],Pernr:'00000001'}]}},127,'2026'),/unexpected-field/);
+  assert.throws(()=>validateDocument({...doc,employeeNumber:'not-an-employee'},127,'2026'),/invalid-employee/);
+});
+
+test('wrong period, unexpected valuation identity fields, corrupt payload and failed storage never confirm',async()=>{
+  const doc=legacyFixture();doc.rows[0].Pernr='must-not-be-transferred';
+  assert.throws(()=>validateDocument(doc,127,'2026-10'),/unexpected-field/);
+  let saved=false;const receiver=new Receiver(id,async()=>{saved=true;});
+  await receiver.accept({type:'begin',id,length:2,count:0,period:'2026',sha256:'b'.repeat(64)});
+  await receiver.accept({type:'chunk',id,seq:0,data:'{}'});
+  await assert.rejects(()=>receiver.accept({type:'end',id}));
+  assert.equal(saved,false);
+});
