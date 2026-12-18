@@ -192,7 +192,7 @@ export type SapCalendarProposal = {
   metrics:{calendarRows:number;activityRows:number;activityDates:number;daysWithoutActivity:number;vacationWorkingDays:number;vacationContingent?:{entitlement:number;assigned:number;remaining:number;label:string}|null;proposalStatusCounts:Record<string,number>};
   reviewBeforeAcceptance:string[];
 };
-type SapReviewPanelProps={year:number;facts?:unknown;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>void};
+type SapReviewPanelProps={year:number;facts?:unknown;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>boolean};
 export default function SapReviewPanel({year,facts,calendarExists=false,onAcceptCalendar}:SapReviewPanelProps){
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
@@ -214,6 +214,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
   const [reviewState,setReviewState]=useState<"loading"|"ready"|"error">("loading");
   const [reviewSaving,setReviewSaving]=useState("");
   const [reviewDrafts,setReviewDrafts]=useState<Record<string,string>>({});
+  useEffect(()=>{setCalendarProposal(null);setCalendarProposalError("");},[year,saved?.doc.extraido]);
   useEffect(()=>{
     let active=true;
     const ua=navigator.userAgent;
@@ -370,7 +371,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
     if(!calendarProposal)return;
     if(calendarExists){setNotice("Ya existe un calendario para este año. La importación no lo sobrescribe.");return;}
     if(!onAcceptCalendar){setNotice("La aceptación del calendario no está disponible.");return;}
-    onAcceptCalendar(calendarProposal);
+    if(onAcceptCalendar(calendarProposal)===false){setNotice("No se ha importado el calendario. Revisa si ya existe un calendario para este año.");return;}
     setCalendarProposal(null);
     setCalendarProposalError("");
     setNotice("Propuesta SAP importada. Los doce meses siguen pendientes de confirmación individual.");
