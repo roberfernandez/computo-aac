@@ -108,7 +108,7 @@ async function saveToComputo(job,doc,hash,employeeNumber){
            if(previous&&Date.parse(previous.doc.extraido)>Date.parse(doc.extractedAt)){
              failure="older-extraction";tx.abort();return;
            }
-           store.put({key,doc:{ano:grant.year,extraido:doc.extractedAt,valoraciones},
+           store.put({key,doc:{ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.anuales?{anuales:doc.anuales}:{})},
              sha256:digest,
              history:[...(previous?.history||[]),{extraido:doc.extractedAt,cambios:0,records:doc.rows.length,sha256:digest}].slice(-12)});
            pending.delete(grant.nonce);
