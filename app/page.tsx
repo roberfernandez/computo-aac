@@ -45,7 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, storeCalendarYearSnapshot, syncComputoStorage, type SyncState } from "./computo-sync";
+import { calendarDownloadPending, deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, storeCalendarYearSnapshot, syncComputoStorage, type SyncState } from "./computo-sync";
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
 import SapReviewPanel, {type SapCalendarProposal} from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
@@ -3828,6 +3828,39 @@ function reconcileGeneratedYearPlan(source: YearPlan, canonical: YearPlan): Year
   }
   return result;
 }
+// Restore only a wholly detached period corroborated by the same revision backup.
+// Never infer dates from the period alone or replace a manually edited day.
+function restoreLinkedMini(plan:YearPlan, periods:PeriodRecord[], year:number, letter:FiestaLetter) {
+  const revision=letterCalendarRevision(year);
+  if(!revision||!periods.some(p=>p.kind==="MINI"))return plan;
+  const raw=localStorage.getItem(`metro-calendar-backup-${year}-${revision}-${letter}`);
+  if(!raw)return plan;
+  const result={...plan};
+  try{
+    const backup=JSON.parse(raw) as YearPlan;
+    for(const period of periods){
+      if(!period.id||period.kind!=="MINI"||period.periodYear==="ANTERIOR"||
+        Object.values(result).some(m=>m.days.some(d=>d.periodId===period.id)))continue;
+      const linked=Object.entries(backup).flatMap(([m,data])=>data.days
+        .filter(d=>d.periodId===period.id).map(d=>({month:Number(m),d})));
+      if(!linked.some(x=>x.d.status==="MINI")||linked.filter(x=>x.d.status==="LAUDO").length!==1)continue;
+      if(!linked.every(({month,d})=>{
+        const date=`${year}-${String(month).padStart(2,"0")}-${String(d.day).padStart(2,"0")}`;
+        const current=result[month]?.days.find(x=>x.day===d.day);
+        return (d.status==="MINI"||d.status==="LAUDO")&&date>=period.start&&date<=period.end&&
+          current&&!result[month].confirmed&&!current.periodId&&!hasPersonalDayAdjustments(current)&&
+          current.status==="AGCG"&&current.baseStatus==="AGCG"&&
+          current.note==="Previsión automática · continuidad de la letra "+letter;
+      }))continue;
+      for(const {month,d} of linked){
+        const m=result[month];
+        result[month]={...m,days:m.days.map(x=>x.day===d.day?{...x,status:d.status,periodId:period.id,
+          note:d.status==="LAUDO"?"Laude vinculat al miniperíode":"Miniperíode"}:x)};
+      }
+    }
+    return result;
+  }catch{return plan;}
+}
 function inferCyclePhase(year: number, source: Record<number, DayData[]>) {
   let bestPhase = 0,
     bestScore = -Infinity;
@@ -5425,6 +5458,7 @@ export default function Home() {
         activeProfile = { ...DEFAULT_PROFILE, ...savedProfile };
     } catch { /* Keep the active profile if the saved profile is malformed. */ }
     const raw = localStorage.getItem(`metro-year-${y}`);
+    let readable: YearPlan | undefined;
     if (raw)
       try {
         const savedDetectorVersion = Math.max(
@@ -5435,6 +5469,7 @@ export default function Home() {
             savedDetectorVersion === ANNUAL_DETECTOR_VERSION,
           parsed = JSON.parse(raw) as YearPlan,
           normalized = repairStoredPlan(parsed, y, activeProfile);
+        readable = normalized;
         const generatedByLetter = Object.values(normalized).some((monthPlan) =>
           [...monthPlan.days, ...monthPlan.original].some((day) =>
             day.note.startsWith("Previsión automática · continuidad de la letra "),
@@ -5446,7 +5481,7 @@ export default function Home() {
               localStorage.getItem(`metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`),
             ),
             canonicalPlan = makeCycleYearPlan(y, phase, activeProfile.fiestaLetter),
-            corrected = reconcileGeneratedYearPlan(normalized, canonicalPlan),
+            corrected = restoreLinkedMini(reconcileGeneratedYearPlan(normalized, canonicalPlan), nextPeriods, y, activeProfile.fiestaLetter),
             planDiffersFromCanonical = JSON.stringify(normalized) !== JSON.stringify(corrected);
           if (storedPhase !== phase || planDiffersFromCanonical) {
             const revision = letterCalendarRevision(y);
@@ -5487,7 +5522,7 @@ export default function Home() {
             return;
           }
         }
-        if (JSON.stringify(normalized) !== raw) {
+        if (JSON.stringify(normalized) !== JSON.stringify(parsed)) {
           const storing = storeCalendarYearSnapshot(y, JSON.stringify(normalized));
           if (storing) await storing;
           void pushStorageKey(`metro-year-${y}`).catch(() =>
@@ -5509,10 +5544,18 @@ export default function Home() {
         // that would discard personal days and leave saved periods unassigned.
         if (request === yearLoadRequest.current) {
           setSyncState(navigator.onLine ? "error" : "offline");
+          if(readable&&localStorage.getItem(`metro-year-${y}`)===raw){
+            applyLoadedYear(readable,0,`Calendari ${y} recuperat de la còpia desada. No s’ha pogut desar l’actualització. Revisa la sincronització abans d’editar.`);
+            return;
+          }
           setMessage(`No s’ha pogut obrir el calendari de ${y}. Es conserva l’any anterior; torna-ho a provar amb connexió i espai disponible.`);
         }
         return;
       }
+    if (typeof calendarDownloadPending==="function"&&calendarDownloadPending(y)) {
+      setMessage(`No hi ha espai per descarregar el calendari de ${y}. Es conserva la còpia privada sense generar una previsió nova.`);
+      return;
+    }
     if (y >= 2027 && !isSummer(activeProfile)) {
       const phase = cyclePhaseForLetter(y, activeProfile.fiestaLetter),
         generated = makeCycleYearPlan(y, phase, activeProfile.fiestaLetter),
@@ -6808,7 +6851,7 @@ export default function Home() {
             </div>
           </section>
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
-          <SapReviewPanel year={year} currentPlan={plan}
+          <SapReviewPanel key={year} year={year} currentPlan={plan}
             autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
               ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
               : undefined} facts={payrollFactsFor(plan,year,profile)}

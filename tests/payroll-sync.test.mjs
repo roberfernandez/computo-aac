@@ -150,3 +150,14 @@ test('restoration during an in-flight deletion is republished after the tombston
  assert.equal(values.has(key),true);
 });
 
+
+
+test('download gives calendars priority over verified derived caches',async()=>{
+ const target='metro-year-2030',payload={derived:true};
+ const {values,api}=setup(async()=>({ok:true,json:async()=>[{storage_key:key,payload},{storage_key:target,payload:{saved:true}}]}),
+ {quota:(k,v,m)=>k===target&&m.has(key)||k===key&&m.has(target)});
+ values.set(key,JSON.stringify(payload));values.set('metro-year-2026','{}');
+ await api.syncComputoStorage();
+ assert.equal(values.get(target),'{"saved":true}');
+ assert.equal(values.get('metro-year-2026'),'{}');
+});

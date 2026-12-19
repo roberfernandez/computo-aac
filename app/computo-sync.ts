@@ -194,6 +194,9 @@ function pruneIdenticalBackups(){
   for(const key of redundant) localStorage.removeItem(key);
 }
 
+const missingCalendars=new Set<number>();
+export function calendarDownloadPending(year:number){return missingCalendars.has(year);}
+
 export async function syncComputoStorage(onState?:(s:SyncState)=>void){
   const session=readSharedSession(); if(!session){onState?.("local");return;}
   onState?.("syncing");
@@ -229,6 +232,25 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
         // Preserve backups whose contents cannot be verified.
       }
     }
+    // Calendars and their linked periods take precedence over regenerable exports.
+    const payroll=(k:string)=>/^metro-payroll-facts-v1-\d{4}$/.test(k);
+    remote.sort((a,b)=>Number(payroll(a.storage_key))-Number(payroll(b.storage_key)));
+    const releasable=remote.filter(r=>payroll(r.storage_key)&&!isDeletedPayload(r.payload));
+    let incomplete=false;
+    function put(key:string,raw:string){
+      for(;;){
+        try{localStorage.setItem(key,raw);return;}
+        catch(error){
+          if(!(error instanceof DOMException&&error.name==="QuotaExceededError")||key.includes("metro-payroll-facts-v1-"))throw error;
+          const row=releasable.pop();
+          if(!row)throw error;
+          const k=row.storage_key, cached=localStorage.getItem(k);
+          if(!cached||pendingKeys().includes(k)||!localStorage.getItem("metro-year-"+k.slice(-4)))continue;
+          try{if(sameJson(JSON.parse(cached),row.payload))localStorage.removeItem(k);}catch{/* Keep unverifiable data. */}
+        }
+      }
+    }
+    missingCalendars.clear();
     const remoteKeys=new Set(remote.map(r=>r.storage_key));
     for(const row of remote) if(isComputoStorageKey(row.storage_key)) {
       if(isDeletedPayload(row.payload)) {
@@ -237,27 +259,34 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
         continue;
       }
       const incoming=decodePayload(row.payload), current=localStorage.getItem(row.storage_key);
+      if(current!==null){
+        try{if(sameJson(JSON.parse(current),row.payload))continue;}catch{/* Raw strings use exact comparison. */}
+      }
       // La primera convergencia nunca destruye una copia local distinta: se conserva como respaldo recuperable.
       if(current!==null && current!==incoming) {
         // Keep the original recoverable; if quota is full, do not overwrite it.
         try {
-          localStorage.setItem(`computo-sync-backup-v1:${row.storage_key}`, current);
+          put(`computo-sync-backup-v1:${row.storage_key}`, current);
         } catch (error) {
           if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+          if(!payroll(row.storage_key))incomplete=true;
           console.warn("[Còmput AAC] Sin espacio para respaldar datos locales; se conserva el original", { key: row.storage_key });
           continue;
         }
       }
       try {
-        localStorage.setItem(row.storage_key,incoming);
+        put(row.storage_key,incoming);
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+        if(!payroll(row.storage_key))incomplete=true;
+        if(/^metro-year-\d{4}$/.test(row.storage_key))missingCalendars.add(Number(row.storage_key.slice(-4)));
         console.warn("[Còmput AAC] Sin espacio para descargar datos; se conserva la versión local", { key: row.storage_key });
       }
     }
     const localKeys:string[]=[]; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&isComputoStorageKey(key)&&!remoteKeys.has(key))localKeys.push(key);}
     for(const key of localKeys) await pushStorageKey(key);
-    onState?.("synced");
+    onState?.(incomplete?"error":"synced");
   }catch{ onState?.(navigator.onLine ? "error":"offline"); }
 }
+
 
