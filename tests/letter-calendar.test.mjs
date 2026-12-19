@@ -242,3 +242,29 @@ test('a late quota recovery cannot replace a more recently selected year',async(
   assert.equal(state.year,2029);assert.equal(state.month,2);
   assert.deepEqual(state.plan,clone(forecast('M',2029)));
 });
+
+
+test('saved year remains navigable if an upgrade cannot be written',async()=>{
+ const saved=legacy('M');
+ const {storage}=load(2027,'M',saved);
+ storage.set('metro-year-2027',JSON.stringify(saved));
+ let selected;
+ c.setYear=y=>{selected=y};
+ c.storeCalendarYearSnapshot=()=>{throw new DOMException('Full','QuotaExceededError')};
+ await c.loadYear(2027,1);
+ assert.equal(selected,2027);
+ assert.deepEqual(JSON.parse(storage.get('metro-year-2027')),saved);
+});
+
+test('restore only fully detached linked days from matching backup without overwriting edits',()=>{
+ const plan=clone(forecast('K')),backup=clone(plan);
+ const work=backup[1].days.filter(d=>d.status==='AGCG');
+ for(const [i,d] of work.slice(0,3).entries())Object.assign(d,{periodId:'fixture',status:i?'MINI':'LAUDO'});
+ const period={kind:'MINI',id:'fixture',start:'2027-01-01',end:'2027-01-31'};
+ const {storage}=load(2027,'K',plan);
+ storage.set('metro-calendar-backup-2027-2027-klmn-1-K',JSON.stringify(backup));
+ const restore=()=>clone(c.restoreLinkedMini(plan,[period],2027,'K'));
+ assert.deepEqual(restore()[1].days.filter(d=>d.periodId).map(d=>d.status),['LAUDO','MINI','MINI']);
+ plan[1].days[work[1].day-1].manualEdited=true;
+ assert.deepEqual(restore(),plan);
+});
