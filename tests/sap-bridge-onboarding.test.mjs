@@ -3,21 +3,21 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
-test("Windows direct install is exposed only when the bridge is absent",()=>{
+test("Windows download stays visible even with the bridge installed",()=>{
  assert.match(panel,/bridgePlatform==="desktop"&&!desktopBridge&&/);
  assert.match(panel,/NEXT_PUBLIC_SAP_BRIDGE_CHROME_WEBSTORE_ID/);
  assert.match(panel,/chromewebstore\.google\.com\/detail/);
  assert.match(panel,/Instal·lar Pont SAP a Chrome/);
  assert.match(panel,/onClick=\{\(\)=>window\.location\.reload\(\)\}/);
- assert.match(panel,/SAP_BRIDGE_WINDOWS_EXE/);
+ assert.match(panel,/isWindows&&bridgePlatform==="desktop"&&<div[^>]*>\s*<a href=\{SAP_BRIDGE_WINDOWS_EXE\}/);
  assert.match(panel,/sap-windows-installer-v0\.2\.0\/PontSAP-Windows-Instalador-Prueba-v0\.2\.0\.exe/);
  assert.match(panel,/Descarregar instal·lador Pont SAP · Windows/);
  assert.match(panel,/Carrega sense empaquetar/);
  assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS_ZIP|Descomprimeix el ZIP/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
- assert.match(panel,/Descarregar pont TMB · Android 0\.3\.3/);
- assert.match(panel,/sap-bridge-android-v0\.3\.3\/computo-pont-tmb-v0\.3\.3\.apk/);
+ assert.match(panel,/Descarregar pont TMB · Android 0\.3\.5/);
+ assert.match(panel,/downloads\/computo-pont-tmb-v0\.3\.5\.apk/);
  assert.match(panel,/S\.browser_fallback_url=/);
  assert.match(panel,/pont=instala-android/);
  assert.match(panel,/setAndroidGuide\(true\)/);
@@ -62,3 +62,4 @@ test("Android v0.3.4 build reuses the installed signing key and refuses silent k
  assert.match(build,/TMB_SAP_CREATE_DEBUG_KEYSTORE!=="1"/);
  assert.match(build,/Do not generate a new key for an in-place update/);
 });
+

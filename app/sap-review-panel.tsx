@@ -21,7 +21,7 @@ type Difference = {period:string;id:string;concept:string;unit:string;sap:number
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
-const SAP_BRIDGE_ANDROID_APK="https://github.com/roberfernandez/computo-aac/releases/download/sap-bridge-android-v0.3.3/computo-pont-tmb-v0.3.3.apk";
+const SAP_BRIDGE_ANDROID_APK="/computo-aac/downloads/computo-pont-tmb-v0.3.5.apk";
 // Chrome only allows normal Windows users to install an extension through Chrome Web Store.
 // The ID is set only after Google approves the private pilot; never link a manual ZIP as the default.
 const SAP_BRIDGE_WINDOWS_EXE="https://github.com/roberfernandez/computo-aac/releases/download/sap-windows-installer-v0.2.0/PontSAP-Windows-Instalador-Prueba-v0.2.0.exe";
@@ -233,6 +233,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
+  const [isWindows,setIsWindows]=useState(false);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
   const [androidGuide,setAndroidGuide]=useState(false);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
@@ -256,6 +257,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     const ua=navigator.userAgent;
     queueMicrotask(()=>{
       if(!active)return;
+      setIsWindows(/Windows NT/i.test(ua));
       setBridgePlatform(/Android/i.test(ua)?"android":/Windows|Macintosh|Linux/i.test(ua)?"desktop":"unsupported");
       if(new URLSearchParams(window.location.search).get("pont")==="instala-android"){
         setAndroidGuide(true);
@@ -457,12 +459,19 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </button>
         {bridgePlatform==="desktop"&&desktopBridge&&
           <p className="text-xs text-emerald-200">Pont de Chrome detectat. Ja pots contrastar les dades amb TMB des d&apos;aquest ordinador.</p>}
+        {isWindows&&bridgePlatform==="desktop"&&<div className="space-y-2">
+              <a href={SAP_BRIDGE_WINDOWS_EXE} target="_blank" rel="noopener noreferrer"
+                className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
+                Descarregar instal·lador Pont SAP · Windows 0.2.0 (EXE)
+              </a>
+          <p className="text-xs text-amber-200">Versió de prova sense signatura digital per a Chrome. Cal activar l’extensió manualment. Si el pont ja funciona, no cal reinstal·lar-lo.</p>
+        </div>}
         {bridgePlatform==="desktop"&&!desktopBridge&&
           <div className="space-y-3 rounded-lg border border-amber-400/35 bg-[#091b23] p-3">
             <p className="text-sm font-semibold text-amber-200">{saved?"Pots consultar el contrast SAP en aquest ordinador":"Encara no hi ha dades SAP per consultar"}</p>
             <p className="text-xs text-white/70">{saved?"Les valoracions s&apos;han recuperat del teu compte privat. No necessites instal·lar cap extensió per consultar-les.":"Pots importar els registres des de l&apos;Android i es recuperaran automàticament aquí amb el mateix compte de Còmput."}</p>
-            <details className="rounded border border-white/20 p-2">
-              <summary className="cursor-pointer text-xs text-white/70">Opció avançada: extreure dades noves des de Windows (prova)</summary>
+            {isWindows&&<details className="rounded border border-white/20 p-2">
+              <summary className="cursor-pointer text-xs text-white/70">Com instal·lar el pont de Windows</summary>
               <div className="mt-3 space-y-3">
                 <p className="text-xs text-white/70">La instal·lació provisional del pont de Chrome requereix passos manuals. No és necessària per consultar les dades sincronitzades.</p>
             {SAP_BRIDGE_CHROME_WEBSTORE_URL?<>
@@ -472,11 +481,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               </a>
               <p className="text-xs text-white/80">Chrome obrirà la fitxa de l&apos;extensió a Chrome Web Store. Prem «Afegeix a Chrome», confirma els permisos i torna aquí. No cal descarregar cap ZIP ni buscar carpetes.</p>
             </>:<>
-              <a href={SAP_BRIDGE_WINDOWS_EXE} target="_blank" rel="noopener noreferrer"
-                className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
-                Descarregar instal·lador Pont SAP · Windows
-              </a>
-              <p className="text-xs text-white/80">Descàrrega directa de l&apos;instal·lador provisional (EXE) de la versió 0.1.1. No cal descarregar ni descomprimir cap ZIP.</p>
+
+              <p className="text-xs text-white/80">Descàrrega directa de l&apos;instal·lador provisional (EXE) de la versió 0.2.0. No cal descarregar ni descomprimir cap ZIP.</p>
               <ol className="list-decimal space-y-1.5 pl-5 text-xs text-white/80">
                 <li>Obre el fitxer EXE que acaba de descarregar Chrome. És una versió de prova sense signatura digital.</li>
                 <li>L&apos;instal·lador prepararà els fitxers, copiarà la ruta de la carpeta i obrirà Chrome a extensions.</li>
@@ -489,19 +495,20 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               onClick={()=>window.location.reload()}>Comprovar instal·lació · Recarregar Còmput</button>
             <p className="text-[11px] text-white/55">Pilot limitat a comptes autoritzats. Utilitza només el teu perfil de Chrome i la teva sessió corporativa.</p>
               </div>
-            </details>
+            </details>}
           </div>}
         {bridgePlatform==="android"&&
           <div className="space-y-2">
             <p className="text-xs text-white/70">Android · El pont TMB s&apos;obrirà en la seva aplicació. Inicia sessió al portal oficial quan ho demani.</p>
+              <a download="computo-pont-tmb-v0.3.5.apk" href={SAP_BRIDGE_ANDROID_APK} className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
+                Descarregar pont TMB · Android 0.3.5 (APK)
+              </a>
             <button type="button" aria-expanded={androidGuide} onClick={()=>setAndroidGuide(v=>!v)}
               className="w-full rounded border border-white/25 px-3 py-2 text-xs font-medium text-white/85">
-              {androidGuide?"Amagar guia d'instal·lació":"No tens el pont Android? Descarrega'l i instal·la'l"}
+              {androidGuide?"Amagar guia d'instal·lació":"Com instal·lar o actualitzar el pont"}
             </button>
             {androidGuide&&<div className="space-y-2 rounded border border-white/15 p-3">
-              <a href={SAP_BRIDGE_ANDROID_APK} className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
-                Descarregar pont TMB · Android 0.3.3
-              </a>
+
               <ol className="list-decimal space-y-1.5 pl-5 text-xs text-white/80">
                 <li>Descarrega l&apos;APK des de l&apos;enllaç anterior.</li>
                 <li>Obre el fitxer descarregat i confirma la instal·lació. Si Android ho demana, autoritza aquesta font només per a aquest instal·lador.</li>
@@ -684,6 +691,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     </section>
   );
 }
+
 
 
 
