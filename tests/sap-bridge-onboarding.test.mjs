@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
-test("Windows download stays visible even with the bridge installed",()=>{
- assert.match(panel,/bridgePlatform==="desktop"&&!desktopBridge&&/);
- assert.match(panel,/NEXT_PUBLIC_SAP_BRIDGE_CHROME_WEBSTORE_ID/);
- assert.match(panel,/chromewebstore\.google\.com\/detail/);
- assert.match(panel,/Instal·lar Pont SAP a Chrome/);
- assert.match(panel,/onClick=\{\(\)=>window\.location\.reload\(\)\}/);
- assert.match(panel,/isWindows&&bridgePlatform==="desktop"&&<div[^>]*>\s*<a href=\{SAP_BRIDGE_WINDOWS_EXE\}/);
- assert.match(panel,/sap-windows-installer-v0\.2\.0\/PontSAP-Windows-Instalador-Prueba-v0\.2\.0\.exe/);
- assert.match(panel,/Descarregar instal·lador Pont SAP · Windows/);
- assert.match(panel,/Carrega sense empaquetar/);
- assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS_ZIP|Descomprimeix el ZIP/);
+test("desktop retrieves the private snapshot without offering an installer",()=>{
+ assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS|chromewebstore|\.exe|Descarregar instal·lador/i);
+ assert.match(panel,/if\(bridgePlatform!=="android"&&!desktopBridge\)\{\s*setSapSyncRetry/);
+});
+test("empty years prepare a draft and existing calendars compare without overwriting",()=>{
+ assert.match(panel,/Obtenir dades de SAP TMB/);
+ assert.match(panel,/Contrastar el calendari amb SAP TMB/);
+ assert.match(panel,/annualReady&&!calendarExists\)prepareEmptyYear/);
+ assert.match(panel,/busy\|\|!calendarExists\|\|!annualReady/);
+ assert.match(panel,/if\(calendarExists\)\{setNotice/);
+ assert.match(panel,/onClick=\{acceptCalendarProposal\}/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
  assert.match(panel,/Descarregar pont TMB · Android 0\.3\.5/);
