@@ -47,7 +47,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { calendarDownloadPending, deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, storeCalendarYearSnapshot, syncComputoStorage, type SyncState } from "./computo-sync";
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
-import SapReviewPanel, {type SapCalendarProposal} from "./sap-review-panel";
+import SapReviewPanel from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
 import {authenticatedUserId,readSharedSession} from "./tmb-session";
 import {applyAccountCorrections} from "./private-corrections";
@@ -5355,6 +5355,7 @@ function modificationError(d: DayData, days: DayData[], year: number, month: num
 }
 
 export default function Home() {
+  const [sapPilot,setSapPilot]=useState(false);
   const [year, setYear] = useState(INITIAL_YEAR),
     [month, setMonth] = useState(1),
     [plan, setPlan] = useState<YearPlan>({}),
@@ -5604,7 +5605,9 @@ export default function Home() {
         const session=readSharedSession(),uid=session?await authenticatedUserId(session):null;
         if(uid&&session)await applyAccountCorrections(uid,session);
       }catch{setMessage("No s’han aplicat les correccions privades: es conserva la planificació anterior.");}
-      loadYear(INITIAL_YEAR);
+      const resume=Number(sessionStorage.getItem("computo-sap-resume-year"));
+      sessionStorage.removeItem("computo-sap-resume-year");
+      loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
       try {
         const stored = localStorage.getItem("metro-profile-v2"),
           previous = localStorage.getItem("metro-profile-v1");
@@ -5720,31 +5723,6 @@ export default function Home() {
     pushStorageKey(key)
       .then(ok => setSyncState(ok ? "synced" : navigator.onLine ? "error" : "offline"))
       .catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
-  }
-  function acceptSapCalendarProposal(proposal: SapCalendarProposal): boolean {
-    if (proposal.year !== year) {
-      setMessage("La proposta SAP correspon a un altre any. Selecciona aquell any abans d'importar-la.");
-      return false;
-    }
-    let existing = Object.keys(plan).length > 0 || periods.length > 0;
-    try {
-      const stored = JSON.parse(localStorage.getItem(`metro-year-${year}`) || "null");
-      const storedPeriods = JSON.parse(localStorage.getItem(`metro-periods-${year}`) || "[]");
-      if (stored && typeof stored === "object" && Object.keys(stored).length > 0) existing = true;
-      if (Array.isArray(storedPeriods) && storedPeriods.length > 0) existing = true;
-    } catch { existing = true; }
-    if (existing) {
-      setMessage("Ja existeix un calendari per a aquest any. La importació SAP no el sobreescriu.");
-      return false;
-    }
-    const nextPlan = proposal.yearPlan as unknown as YearPlan;
-    const nextPeriods = proposal.periods as unknown as PeriodRecord[];
-    persist(nextPlan);
-    persistPeriods(nextPeriods);
-    setMonth(1);
-    setDays(nextPlan[1]?.days || makeDays(year, 1));
-    setMessage(`Calendari ${year} importat des de SAP. Els dotze mesos continuen pendents de confirmació individual.`);
-    return true;
   }
   function savePriorEntitlement(value: number) {
     const next = Math.max(0, Math.floor(value || 0));
@@ -6758,7 +6736,15 @@ export default function Home() {
       </div>
       <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 sm:grid-cols-[280px_minmax(0,1fr)] md:grid-cols-[320px_minmax(0,1fr)] md:px-8 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside className="space-y-4">
+          <SapReviewPanel key={year} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
+            autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
+              ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
+              : undefined} facts={payrollFactsFor(plan,year,profile)}
+            calendarExists={Object.keys(plan).length>0||periods.length>0}
+            />
           <section className="panel p-5">
+            <details open={!sapPilot}>
+              <summary className={sapPilot?"cursor-pointer text-sm font-semibold text-[#71d7cc]":"hidden"}>Altres mètodes d’importació</summary>
             <Tabs
               value={uploadMode}
               onValueChange={(v) => setUploadMode(v as "annual" | "monthly")}
@@ -6847,6 +6833,7 @@ export default function Home() {
                 </Button>
               </TabsContent>
             </Tabs>
+            </details>
             <div
               className={`status-note ${planReady ? "ok" : "warning"}`}
             >
@@ -6859,12 +6846,6 @@ export default function Home() {
             </div>
           </section>
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
-          <SapReviewPanel key={year} year={year} currentPlan={plan}
-            autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
-              ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
-              : undefined} facts={payrollFactsFor(plan,year,profile)}
-            calendarExists={Object.keys(plan).length>0||periods.length>0}
-            onAcceptCalendar={acceptSapCalendarProposal} />
           <section className="panel p-5">
             <details ref={periodFormRef}>
               <summary className="min-h-11 cursor-pointer py-3 font-semibold text-[#71d7cc]">
