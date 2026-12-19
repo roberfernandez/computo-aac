@@ -5377,7 +5377,10 @@ export default function Home() {
     } catch { /* Invalid personal storage is handled by the existing plan loader. */ }
     Promise.all(sourceYears.map(y => officialCalendar.load(y))).then(calendars => {
       if (cancelled) return;
-      const missing = calendars.flatMap(c => [...c].filter(([, code]) => code === null).map(([date]) => date));
+      const missing = calendars.flatMap(c => [...c].filter(([date, code]) => {
+        const [y,m,d]=date.split("-").map(Number);
+        return code === null && !calendarCategory(y,m,d).code;
+      }).map(([date]) => date));
       setCalendarStatus(missing.length
         ? projectedYear
           ? `Calendari oficial ${year} carregat. ${missing.length} dates sense categoria utilitzen una estimació fins que es completi el calendari.`
@@ -7655,7 +7658,7 @@ export default function Home() {
                 {(() => {
                   const category = calendarCategory(year, month, selected.day);
                   return <p className="mt-2 rounded-xl border border-[#eeb64b]/25 p-3 text-sm">
-                    {category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {calendarServiceLabel(category.code?.replaceAll("_", " ") || "No disponible · còmput pendent")}.
+                    {category.source === "corrected" ? "Categoria corregida a Còmput" : category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {calendarServiceLabel(category.code?.replaceAll("_", " ") || "No disponible · còmput pendent")}.
                     {category.source === "estimated" ? " S’actualitzarà quan es carregui el calendari oficial." : " Es consulta per data i no es modifica des del calendari personal."}
                     {calendarServiceClockChange(year, month, selected.day) && " Aquest servei de dissabte travessa el canvi d’hora."}
                   </p>;

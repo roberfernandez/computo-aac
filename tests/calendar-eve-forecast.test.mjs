@@ -81,8 +81,8 @@ test('non-stop, Christmas Eve, ordinary Sundays, other holiday eves and unresolv
 test('all official 2024–2026 rows and a future official category take precedence over estimates',async()=>{
   for(const row of fixtures){
     const [y,m,d]=row.fecha.split('-').map(Number),result=mod.calendarCategory(y,m,d);
-    assert.equal(result.code,row.categoria_codigo,row.fecha);
-    assert.equal(result.source,row.categoria_codigo?'official':'unavailable',row.fecha);
+    assert.equal(result.code,row.categoria_codigo??"FEINER",row.fecha);
+    assert.equal(result.source,row.categoria_codigo?'official':'corrected',row.fecha);
   }
   const future=Array.from({length:365},(_,i)=>({fecha:new Date(Date.UTC(2027,0,i+1)).toISOString().slice(0,10),categoria_codigo:'FEINER'}));
   const official=calendar(future);await official.officialCalendar.load(2027);
@@ -121,5 +121,25 @@ test('KLMN base calendars, annual rest exceptions and fixed full-time schedules 
   for(const turn of ['T1','T2','T4','T5']){
     const p={...profiles[0],turn};
     assert.equal(calculate(3,28,p).workedMinutes,c.shiftFor(p,'NORMAL',6,2027,3).minutes);
+  }
+});
+
+
+test('corrected weekdays use the normal schedule, preserve rests and yield to official updates',async()=>{
+  const updated=calendar(fixtures.map(r=>r.categoria_codigo===null?{...r,categoria_codigo:'FESTIU'}:r));
+  assert.equal(updated.calendarCategory(2025,3,31).source,'unavailable');
+  await updated.officialCalendar.load(2025);
+  for(const [m,d] of [[3,31],[6,30]]){
+    assert.equal(updated.calendarCategory(2025,m,d).code,'FESTIU');
+    const base=workday(d);
+    const result=c.calcDay(base,[base],2025,m,profiles[0]);
+    assert.equal(result.workedMinutes,364);
+    assert.equal(result.value,-0.64);
+    for(const status of ['MINI','DCOM','FEST']){
+      const day={...base,status};
+      const rest=c.calcDay(day,[day],2025,m,profiles[0]);
+      assert.equal(rest.workedMinutes,0);
+      assert.equal(rest.value,0);
+    }
   }
 });
