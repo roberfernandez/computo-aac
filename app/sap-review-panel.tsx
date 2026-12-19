@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useEffectEvent,useState} from "react";
+import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {sameJson} from "./computo-sync";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
@@ -435,6 +435,26 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     });
     return()=>{active=false;};
   },[uid,year,annualReady,saved?.doc.extraido,calendarExists]);
+  const welcomeDialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    if(auth!=="owner"||!uid||androidGuide||bridgePlatform==="checking")return;
+    const dialog=welcomeDialog.current;
+    if(!dialog||dialog.open)return;
+    const key="computo-welcome-sap-v1:"+uid;
+    try{
+      if(localStorage.getItem(key)==="seen")return;
+      dialog.showModal();
+      localStorage.setItem(key,"seen");
+    }catch{ /* The manual welcome link stays available if storage is blocked. */ }
+  },[auth,uid,androidGuide,bridgePlatform]);
+  function welcomeAction(compare:boolean){
+    welcomeDialog.current?.close();
+    const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
+    if(panel)panel.open=true;
+    if(annualReady)prepareCalendarProposal();
+    else if(!compare)void launchSap();
+    requestAnimationFrame(()=>document.getElementById(annualReady?"sap-annual-result":"sap-pilot")?.scrollIntoView({block:"start"}));
+  }
   const canExtract=bridgePlatform==="android"||desktopBridge;
   if(auth!=="owner")return null;
   const comparison=saved?compareSapToComputo(saved.doc,facts??localFacts(year)):null;
@@ -576,11 +596,29 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   }
   return (
     <section className="panel !p-0 overflow-hidden" aria-label="Contrast experimental amb TMB">
+      <dialog ref={welcomeDialog} aria-labelledby="sap-welcome-title" className="mx-auto mb-auto mt-[4dvh] max-h-[92dvh] w-[min(94vw,36rem)] overflow-y-auto rounded-3xl border border-[#71d7cc]/40 bg-[#0b2029] p-5 text-left text-white shadow-2xl backdrop:bg-[#031015]/90 sm:p-8">
+        <div className="mb-5 flex items-center justify-between gap-2 text-sm font-bold text-[#71d7cc]">
+          <span><span className="mr-2 rounded-full bg-[#b91c3b] px-2 py-1 text-xs text-white">NOU</span> Còmput AAC · {year}</span>
+          <button type="button" className="size-10 rounded-full border border-white/25 text-2xl text-white" aria-label="Tancar la benvinguda" onClick={()=>welcomeDialog.current?.close()}>×</button>
+        </div>
+        <h2 id="sap-welcome-title" className="text-2xl font-bold leading-tight sm:text-3xl">El teu calendari, directament de SAP TMB</h2>
+        <p className="mt-2 text-sm text-white/80">{canExtract?"Ja no cal fotografiar el calendari.":"Utilitza les dades que has sincronitzat des d’Android."}</p>
+        <button type="button" disabled={busy} onClick={()=>welcomeAction(false)} className="mt-5 block w-full rounded-2xl bg-[#f7ca6e] p-4 text-left text-[#09232b]">
+          <strong className="block text-lg leading-tight">{calendarExists?"Començar de zero amb SAP":"Crear el calendari amb SAP"}</strong>
+          <span className="mt-2 block text-sm">{annualReady?"Utilitza la darrera extracció":canExtract?"Obté les dades de TMB":"Recupera la còpia privada"} i revisa la proposta abans de desar-la.</span>
+        </button>
+        <button type="button" disabled={busy||!calendarExists} onClick={()=>welcomeAction(true)} className="mt-3 block w-full rounded-2xl border-2 border-[#71d7cc] bg-[#103139] p-4 text-left disabled:opacity-65">
+          <strong className="block text-lg leading-tight text-[#71d7cc]">Contrastar el meu calendari</strong>
+          <span className="mt-2 block text-sm">{!calendarExists?"Disponible quan tinguis un calendari desat.":annualReady?"Compara la darrera extracció amb les teves anotacions sense modificar-les.":"Consulta com obtenir les dades necessàries per comparar."}</span>
+        </button>
+        <p className="mt-4 text-sm text-white/80">Només se substituirà el calendari si ho confirmes. Abans en desarem una còpia privada.</p>
+        <button type="button" className="mt-3 w-full rounded-xl py-3 text-sm font-semibold underline underline-offset-4" onClick={()=>welcomeDialog.current?.close()}>Continuar a Còmput</button>
+      </dialog>
       <details id="sap-pilot" className="group scroll-mt-24" open>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-semibold text-[#f7ca6e]">Calendari automàtic · SAP TMB</span>
           <span className="flex shrink-0 items-center gap-2">
-            {saved&&<span className="text-[11px] text-emerald-200">SAP {year}</span>}
+            <span className="text-sm text-emerald-200">{year}</span>
             <span aria-hidden="true" className="text-sm text-white/60 transition-transform group-open:rotate-180">⌄</span>
           </span>
         </summary>
@@ -589,13 +627,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         <button type="button" disabled={busy||bridgePlatform==="checking"||(!canExtract&&sapSyncState==="checking")}
           onClick={()=>void launchSap()}
           className="w-full rounded-lg bg-[#f7ca6e] px-3 py-3 font-bold text-[#09232b] disabled:opacity-50">
-          {busy?"Verificant accés…":(calendarExists?"Actualitzar dades de SAP TMB":"Importar calendari de SAP TMB")+" · "+year}
+          {busy?"Verificant accés…":(calendarExists?"Actualitzar dades de SAP TMB":"Importar calendari de SAP TMB")}
         </button>
         <p className="text-xs text-white/75">{canExtract?"Consulta el portal oficial de TMB.":"Recupera la còpia privada del teu compte. Per actualitzar-la, extreu i sincronitza el calendari des d’Android."} {calendarExists?"El calendari actual es conserva.":"Es prepararà automàticament el calendari perquè el revisis abans de desar-lo."}</p>
         {calendarExists&&<button type="button" disabled={busy||!calendarExists||!annualReady}
           onClick={()=>{prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));}}
           className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-3 font-semibold text-[#71d7cc] disabled:opacity-50">
-          Contrastar el calendari amb SAP TMB · {year}
+          Contrastar calendari amb SAP
         </button>}
         {calendarExists&&annualReady&&!calendarProposal&&<button type="button" className="w-full rounded-lg border border-white/25 p-2 text-sm" onClick={()=>{prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView());}}>Començar de zero amb SAP · Revisar proposta</button>}
         {(!calendarExists||!annualReady)&&<p className="text-xs text-white/65">{!calendarExists?"El contrast estarà disponible quan hi hagi un calendari desat.":"Per comparar, cal obtenir el calendari anual de SAP."}</p>}
@@ -616,6 +654,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             </div>}
           </div>}
       </div>
+      <button type="button" className="w-full py-2 text-sm text-[#71d7cc] underline" onClick={()=>welcomeDialog.current?.showModal()}>Tornar a veure la benvinguda</button>
       <details className="space-y-2"><summary className="cursor-pointer text-sm text-white/70">Sincronització i importació manual</summary>
       <details><summary className="cursor-pointer text-xs text-white/60">Importar un fitxer JSON</summary>
       <p className="text-sm font-semibold text-[#f7ca6e]">2 · Importar i contrastar les dades</p>

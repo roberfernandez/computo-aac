@@ -9,7 +9,7 @@ test("desktop retrieves the private snapshot without offering an installer",()=>
 });
 test("empty years prepare a draft and existing calendars compare without overwriting",()=>{
  assert.match(panel,/Actualitzar dades de SAP TMB/);
- assert.match(panel,/Contrastar el calendari amb SAP TMB/);
+ assert.match(panel,/Contrastar calendari amb SAP/);
  assert.match(panel,/annualReady&&!calendarExists\)prepareEmptyYear/);
  assert.match(panel,/busy\|\|!calendarExists\|\|!annualReady/);
  assert.match(panel,/if\(auth!=="owner"\)return null/);
@@ -74,9 +74,15 @@ test("Android v0.3.4 build reuses the installed signing key and refuses silent k
 });
 
 
-test("pilot shortcut follows verified access and late session changes",()=>{
+test("pilot welcome follows verified access and late session changes",()=>{
  const page=readFileSync("app/page.tsx","utf8");
- assert.match(page,/sapPilot&&<button[^]*?NOU · SAP/);
+ assert.doesNotMatch(page,/NOU · SAP/);
+ assert.match(panel,/computo-welcome-sap-v1:/);
+ assert.match(panel,/localStorage.getItem\(key\)==="seen"/);
+ assert.match(panel,/Tornar a veure la benvinguda/);
+ assert.match(panel,/welcomeAction\(false\)/);
+ assert.match(panel,/welcomeAction\(true\)/);
+ assert.doesNotMatch(panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")),/commitChange|requestChange/);
  assert.match(panel,/window.addEventListener\("storage",changed\)/);
  assert.match(panel,/if\(!active\|\|request!==seq\)return/);
  assert.match(panel,/setAuth\("hidden"\);setUid\(""\);onPilot\(false\)/);

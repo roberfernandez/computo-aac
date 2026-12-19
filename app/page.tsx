@@ -5363,9 +5363,11 @@ export default function Home() {
   const [syncState, setSyncState] = useState<SyncState>("local");
   const [officialRevision, setOfficialRevision] = useState(0);
   const [calendarStatus, setCalendarStatus] = useState("Carregant el calendari oficial…");
+  const [calendarFailed,setCalendarFailed]=useState(false);
   const [calendarRetry, setCalendarRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setCalendarFailed(false);
     const projectedYear = year > new Date().getFullYear();
     setCalendarStatus(projectedYear
       ? `Previsió orientativa ${year}: s’apliquen la continuïtat de la lletra i les categories estimades fins que es carregui el calendari TMB.`
@@ -5391,6 +5393,7 @@ export default function Home() {
     }).catch(() => {
       if (cancelled) return;
       setOfficialRevision(v => v + 1);
+      setCalendarFailed(true);
       setCalendarStatus(projectedYear
         ? `Calendari TMB ${year} encara no disponible. Es mostra una previsió orientativa amb categories estimades; en carregar el calendari de la intranet s’actualitzaran els càlculs.`
         : "No s’ha pogut carregar el calendari oficial. El reconeixement de colors continua disponible; les jornades sense categoria i els seus totals queden pendents. Torna a provar de carregar-lo.");
@@ -6615,10 +6618,6 @@ export default function Home() {
               </p>
               <h1 className="text-base font-bold tracking-tight sm:text-lg lg:text-xl">
                 Còmput AAC{" "}
-                {sapPilot&&<button type="button" className="inline-flex items-center rounded-full bg-[#f7ca6e] px-3 py-1 text-xs font-bold text-[#09232b]" onClick={()=>{
-                  const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
-                  if(panel){panel.open=true;panel.scrollIntoView({block:"start"});}
-                }}>NOU · SAP</button>}{" "}
                 <span className="text-[#eeb64b]">
                   {profile.name} - {profile.employeeNumber}
                 </span>
@@ -6684,7 +6683,7 @@ export default function Home() {
       </header>
       <div role="status" className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">
         {computoText(calendarStatus)}
-        <Button variant="ghost" onClick={() => setCalendarRetry(v => v + 1)}>Torna a provar de carregar el calendari oficial</Button>
+        {calendarFailed&&<Button variant="ghost" onClick={() => setCalendarRetry(v => v + 1)}>Torna a provar de carregar el calendari oficial</Button>}
       </div>
       {isFullTime(profile) && <p className="mx-auto max-w-[1500px] px-4 pt-4 text-sm text-amber-200 md:px-8">Temps complet · previsió d’horaris. Còmput i conceptes retributius pendents de validar.{["T1", "T2"].includes(profileTurn(profile)) && " Dissabtes i non stop: horari històric per confirmar."}</p>}
       {isSummer(profile) && activeSummerContract.percentage === "75" && summerMissingAssignmentMonths.length > 0 && Object.keys(plan).length > 0 && (
