@@ -82,8 +82,30 @@ test("pilot welcome follows verified access and late session changes",()=>{
  assert.match(panel,/Tornar a veure la benvinguda/);
  assert.match(panel,/welcomeAction\(false\)/);
  assert.match(panel,/welcomeAction\(true\)/);
- assert.doesNotMatch(panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")),/commitChange|requestChange/);
+ assert.doesNotMatch(panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")),/commitChange|computo_calendar_swap/);
  assert.match(panel,/window.addEventListener\("storage",changed\)/);
  assert.match(panel,/if\(!active\|\|request!==seq\)return/);
  assert.match(panel,/setAuth\("hidden"\);setUid\(""\);onPilot\(false\)/);
+});
+
+test("welcome previews the fresh extraction without writing or confirming a comparison",()=>{
+ const action=panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")).replace("compare:boolean","compare").replace(" as HTMLDetailsElement|null","");
+ const request=panel.slice(panel.indexOf("function requestChange"),panel.indexOf("async function commitChange"));
+ const run=new Function("compare","ready","annualReady",`
+   let result=null;
+   const welcomeDialog={},document={getElementById:()=>null},requestAnimationFrame=()=>{},
+     currentPlan={},currentPeriods=[],saved={doc:{extraido:"fresh"}},calendarProposalSource={extraido:"old"},
+     setWelcomeMode=()=>{},setSwapError=()=>{},setConfirm=v=>result=v,
+     prepareCalendarProposal=()=>ready,launchSap=()=>result="launch";
+   ${request}
+   ${action}
+   welcomeAction(compare);
+   return result;
+ `);
+ assert.equal(run(false,true,true).stamp,"fresh");
+ assert.equal(run(true,true,true),null);
+ assert.equal(run(false,false,true),null);
+ assert.equal(run(false,false,false),"launch");
+ assert.match(panel,/setCalendarProposalError\(""\);\s*return true;/);
+ assert.match(panel,/Veure la proposta completa/);
 });
