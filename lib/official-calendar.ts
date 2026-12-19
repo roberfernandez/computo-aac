@@ -84,10 +84,13 @@ export function officialCategory(year: number, month: number, day: number) {
   return officialCalendar.get(year, month, day);
 }
 
-export type CalendarCategorySource = "official" | "estimated" | "unavailable";
+export type CalendarCategorySource = "corrected" | "official" | "estimated" | "unavailable";
 export function calendarCategory(year: number, month: number, day: number) {
   const official = officialCategory(year, month, day);
   if (official) return { code: official, source: "official" as const };
+  // Explicit gaps in a fully loaded year. Never infer a shift during a failed request.
+  if (official === null && year === 2025 && ((month === 3 && day === 31) || (month === 6 && day === 30)))
+    return { code: "FEINER" as const, source: "corrected" as const };
   if (year > new Date().getFullYear())
     return { code: estimatedCategory(year, month, day), source: "estimated" as const };
   return { code: null, source: "unavailable" as const };
@@ -240,4 +243,5 @@ export function officialHolidayFor(year: number, month: number, day: number) {
   if (!holidays) return false;
   return holidays.has(key);
 }
+
 

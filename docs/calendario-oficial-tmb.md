@@ -50,7 +50,7 @@ Dos detalles para revisar antes del merge:
 
 ## Categorías no disponibles y errores
 
-- `2025-03-31` y `2025-06-30` conservan `NULL`. No se sustituyen por FEINER ni por el día de la semana.
+- `2025-03-31` y `2025-06-30` conservan `NULL`. Còmput aplica FEINER únicamente a esos dos valores nulos tras cargar el año completo. La interfaz identifica la corrección. Se mantienen los descansos, ausencias y ajustes personales. Una categoría oficial posterior tiene prioridad.
 - Jornada que necesita categoría ausente: cada resultado dependiente muestra **Pendiente** y se propaga solo a las sumas que incluyen ese resultado. Los demás resultados se conservan. No se suma un total parcial como completo.
 - Un descanso/ausencia personal que ya computaba cero conserva cero: no requiere determinar un horario de trabajo. El aviso de categoría ausente sigue visible.
 - Error HTTP, conexión, timeout de 12 segundos, año incompleto, duplicado, fecha inválida o código desconocido: no se acepta ese año en memoria. Aviso visible y botón de reintento. No se utiliza el rojo ni las listas antiguas como fallback.
@@ -110,7 +110,7 @@ Los cinco archivos distintos, antes y después de portar la integración, son:
 - `COMPUTO_ANTERIOR` con horario desconocido: saldo, minutos imputados y nocturnidad del año actual permanecen a cero. El crédito al año anterior queda pendiente. El indicador de horas ordinarias de esa jornada sigue pendiente porque el horario no se conoce; eso no invalida el saldo del año actual.
 - T4/T5: las horas de su horario fijo, y sus ampliaciones explícitas, se conservan sin categoría. Los conceptos de compensación a tiempo completo siguen pendientes por la limitación preexistente, no por el NULL.
 - Horario personalizado completo: se conservan sus horas, nocturnidad y Hora Nona cuando correspondan. En T8 ordinario el saldo sigue pendiente porque requiere comparar con la jornada de referencia desconocida. En `COMPUTO_ACTUAL` se conoce el valor de la jornada completa; en `COMPUTO_ANTERIOR` se conoce el crédito transferido y el saldo actual sigue a cero.
-- El aviso identifica las categorías ausentes, sin afirmar que todo el año esté invalidado. No se asigna un código a ninguna fecha NULL.
+- El aviso identifica las categorías ausentes, sin afirmar que todo el año esté invalidado. Los huecos sin corrección explícita siguen pendientes.
 
 ### Origen exacto de 23:50
 
@@ -121,3 +121,4 @@ La integración cambió el disparador a `code.endsWith("_FINS_23H")`, no el hora
 ### Cambio de hora
 
 El 24/10/2026 activa la regla porque su propio código es `DISSABTE_CANVI_HORA`. Las pruebas sustituyen la fuente oficial por una que falla si se consulta cualquier otro día: la jornada se calcula correctamente. Sin ese código, ni el 24 ni el 31 de octubre activan el sábado largo. La distinción otoño/primavera se conserva para no aplicar el horario largo de otoño al cambio de marzo; no determina ni reconstruye la fecha del evento.
+

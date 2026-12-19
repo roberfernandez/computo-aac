@@ -61,8 +61,8 @@ test('started quarters are retained inside the eighth-to-ninth-hour window, capp
 
 test('rest, leave and unresolved schedules retain their safeguards, including the missing-category path',()=>{
   for(const status of ['DCOM','FEST','VACACIONES','MINI','LAUDO','HUELGA_LEGAL'])assert.equal(calc('2026-01-09',profiles[0],{status,...custom(510)}).horaNona,0,status);
-  assert.ok(Number.isNaN(calc('2025-03-31').horaNona));
-  assert.equal(calc('2025-03-31',profiles[0],custom(510)).horaNona,0); // Known Monday schedule, missing category.
+  assert.equal(calc('2025-03-31').horaNona,0);
+  assert.equal(calc('2025-03-31',profiles[0],custom(510)).horaNona,0); // Ordinary Monday.
   assert.equal(calc('2023-01-06',profiles[0],custom(510)).horaNona,.5); // Known Friday, unavailable category.
   for(const turn of ['T1','T2','T4','T5'])assert.equal(calc('2026-01-09',{...profiles[0],turn},custom(510)).horaNona,0);
   const summer={turn:'ESTIU',contract:'75',summer:{2026:{percentage:'75',assignments:[{month:7,fiestaLetter:'M',shift:'AT86'}]}}};
@@ -85,7 +85,7 @@ test('every official fixture and T8 profile preserves all calculation fields apa
       continue;
     }
     assert.deepEqual(newFields,oldFields,`${row.fecha}/${p.contract}/${p.subturn}`);
-    if(!row.categoria_codigo)assert.ok(Number.isNaN(after));
+    if(!row.categoria_codigo)assert.equal(after,0);
     else {
       const eligible=[0,5,6].includes(new Date(`${row.fecha}T00:00:00Z`).getUTCDay())||holidayKeys[y].includes(row.fecha.slice(5));
       assert.equal(after,eligible?Math.min(1,before):0,row.fecha);
@@ -106,3 +106,4 @@ test('daily/monthly exports remove the false alerts while real eligible discrepa
   assert.deepEqual(report.rows.filter(r=>r.id==='horaNonaHours').flatMap(r=>r.days.map(d=>d.date)),['2026-04-03']);
   assert.equal(JSON.stringify(doc),before);
 });
+

@@ -64,7 +64,27 @@ test('no reconstruction from red digits, fixed Non Stop dates or tomorrow holida
   assert.equal(calc('2024-08-16').workedMinutes,510); // Non Stop outside the old fixed list
 });
 
-test('NULL and unavailable years propagate pending instead of zero into hours and balances', () => {
+test('known calendar gaps use the ordinary weekday schedule without changing personal rests',()=>{
+  for(const date of ['2025-03-31','2025-06-30']){
+    const result=calc(date);
+    assert.equal(result.workedMinutes,364);
+    assert.equal(result.value,-0.64);
+    for(const status of ['MINI','DCOM','FEST']){
+      const rest=calc(date,profile,{status});
+      assert.equal(rest.workedMinutes,0);
+      assert.equal(rest.value,0);
+    }
+  }
+});
+
+function simulateMissingCategory(t){
+  const original=context.calendarCategory;
+  context.calendarCategory=(y,m,d)=>original(y,m,d).source==='corrected'
+    ? {code:null,source:'unavailable'} : original(y,m,d);
+  t.after(()=>{context.calendarCategory=original;});
+}
+test('NULL and unavailable years propagate pending instead of zero into hours and balances', (t) => {
+  simulateMissingCategory(t);
   for(const [y,m,d] of [[2025,3,31],[2025,6,30],[2027,1,2]]) {
     const x=day(d), c=api.calcDay(x,[x],y,m,profile);
     for(const field of ['value','workedMinutes','ordinaryHours','nightHours','horaNona']) assert.ok(Number.isNaN(c[field]),field);
@@ -126,7 +146,8 @@ test('network errors and malformed responses never populate cache and can be ret
 });
 
 
-test('NULL on personal rest or absence does not invalidate monthly or annual balances', () => {
+test('NULL on personal rest or absence does not invalidate monthly or annual balances', (t) => {
+  simulateMissingCategory(t);
   for(const status of ['DCOM','FEST','VACACIONES','VAC_ANTERIOR','MINI','LAUDO','RJ','ENFERMEDAD','PERMISO','HUELGA_LEGAL']) {
     const unknown={...day(31),status}, known=day(28);
     const total=api.totalFor([known,unknown],2025,3,profile);
@@ -135,7 +156,8 @@ test('NULL on personal rest or absence does not invalidate monthly or annual bal
   }
 });
 
-test('NULL credit to previous year leaves current balance and night totals independent', () => {
+test('NULL credit to previous year leaves current balance and night totals independent', (t) => {
+  simulateMissingCategory(t);
   const unknown={...day(31),status:'COMPUTO_ANTERIOR'}, known=day(28);
   const c=api.calcDay(unknown,[unknown],2025,3,profile);
   for(const field of ['value','workedMinutes','nightMinutes','nightHours']) assert.equal(c[field],0,field);
@@ -146,7 +168,8 @@ test('NULL credit to previous year leaves current balance and night totals indep
   assert.equal(api.previousYearCreditMinutes({3:{days:[day(31)]}},2025,profile),0);
 });
 
-test('NULL preserves fixed T4/T5 hours and complete personal schedules', () => {
+test('NULL preserves fixed T4/T5 hours and complete personal schedules', (t) => {
+  simulateMissingCategory(t);
   for(const turn of ['T4','T5']) {
     const p={...profile,turn}; const c=calc('2025-03-31',p);
     assert.equal(c.workedMinutes,469);assert.equal(c.ordinaryHours,7.82);
@@ -181,3 +204,4 @@ test('clock-change event reads only the current Saturday code, never the next da
   assert.equal(current.calcDay(day(28),[day(28)],2026,3,p).shift,'20:30–03:00');
   assert.doesNotMatch(source,/lastSaturdayOfOctober|officialCategory\(year, month, d.day \+ 1\)/);
 });
+

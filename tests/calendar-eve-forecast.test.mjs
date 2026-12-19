@@ -81,8 +81,8 @@ test('non-stop, Christmas Eve, ordinary Sundays, other holiday eves and unresolv
 test('all official 2024–2026 rows and a future official category take precedence over estimates',async()=>{
   for(const row of fixtures){
     const [y,m,d]=row.fecha.split('-').map(Number),result=mod.calendarCategory(y,m,d);
-    assert.equal(result.code,row.categoria_codigo,row.fecha);
-    assert.equal(result.source,row.categoria_codigo?'official':'unavailable',row.fecha);
+    assert.equal(result.code,row.categoria_codigo??"FEINER",row.fecha);
+    assert.equal(result.source,row.categoria_codigo?'official':'corrected',row.fecha);
   }
   const future=Array.from({length:365},(_,i)=>({fecha:new Date(Date.UTC(2027,0,i+1)).toISOString().slice(0,10),categoria_codigo:'FEINER'}));
   const official=calendar(future);await official.officialCalendar.load(2027);
@@ -123,3 +123,4 @@ test('KLMN base calendars, annual rest exceptions and fixed full-time schedules 
     assert.equal(calculate(3,28,p).workedMinutes,c.shiftFor(p,'NORMAL',6,2027,3).minutes);
   }
 });
+
