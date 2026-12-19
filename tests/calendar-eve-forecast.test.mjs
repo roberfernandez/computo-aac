@@ -124,3 +124,22 @@ test('KLMN base calendars, annual rest exceptions and fixed full-time schedules 
   }
 });
 
+
+test('corrected weekdays use the normal schedule, preserve rests and yield to official updates',async()=>{
+  const updated=calendar(fixtures.map(r=>r.categoria_codigo===null?{...r,categoria_codigo:'FESTIU'}:r));
+  assert.equal(updated.calendarCategory(2025,3,31).source,'unavailable');
+  await updated.officialCalendar.load(2025);
+  for(const [m,d] of [[3,31],[6,30]]){
+    assert.equal(updated.calendarCategory(2025,m,d).code,'FESTIU');
+    const base=workday(d);
+    const result=c.calcDay(base,[base],2025,m,profiles[0]);
+    assert.equal(result.workedMinutes,364);
+    assert.equal(result.value,-0.64);
+    for(const status of ['MINI','DCOM','FEST']){
+      const day={...base,status};
+      const rest=c.calcDay(day,[day],2025,m,profiles[0]);
+      assert.equal(rest.workedMinutes,0);
+      assert.equal(rest.value,0);
+    }
+  }
+});
