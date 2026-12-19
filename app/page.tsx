@@ -6696,7 +6696,8 @@ export default function Home() {
           Estiu 100 % · jornada completa T1/T2 segons l’assignació mensual. Dissabtes i non stop mantenen la mateixa referència històrica pendent de confirmar que T1/T2.
         </p>
       )}
-      <div className="mx-auto max-w-[1500px] px-4 pt-5 md:px-8">
+      <div id="computo-calendar-view" className="mx-auto max-w-[1500px] scroll-mt-4 px-4 pt-5 md:px-8">
+        {message==="Calendari importat correctament des de SAP TMB."&&<p role="status" className="mb-4 rounded-xl border border-emerald-300/40 bg-emerald-900/30 p-4 font-semibold text-emerald-200">Calendari de {year} importat correctament des de SAP TMB.</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex rounded-xl border border-white/10 bg-[#0b2029] p-1">
             <Button
@@ -6742,7 +6743,17 @@ export default function Home() {
       </div>
       <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 sm:grid-cols-[280px_minmax(0,1fr)] md:grid-cols-[320px_minmax(0,1fr)] md:px-8 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside className="space-y-4">
-          <SapReviewPanel key={year} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
+          <SapReviewPanel key={year} onImported={target=>{
+            const next=target.plan as YearPlan;
+            ++yearLoadRequest.current;
+            setPlan(next);
+            setPeriods(target.periods as PeriodRecord[]);
+            setDays(next[month]?.days||makeDays(year,month));
+            cancelMultiSelection();
+            setScreen("year");
+            setMessage("Calendari importat correctament des de SAP TMB.");
+            setSyncState("synced");
+          }} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
             autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
               ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
               : undefined} facts={payrollFactsFor(plan,year,profile)}
