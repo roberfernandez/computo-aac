@@ -196,3 +196,37 @@ test("strike requires an unambiguous full service without conflicting work",()=>
  for(const d of ["03","04"])assert.equal(day(p,"2026-03-"+d).status,"HUELGA_LEGAL");
  for(const d of ["05","06"])assert.equal(day(p,"2026-03-"+d).status,"REVISAR");
 });
+
+test("service clock requires a matching autumn schedule and keeps SAP evidence",()=>{
+ const doc=makeDocument(2025);
+ const date="2025-10-25";
+ const row=doc.anuales.calendario.find(r=>r.Date===odataDate(date));
+ Object.assign(row,{Phtd:"AGCE",Teorico:"21:10 a 30:00"});
+ doc.anuales.actividades=[segment("25.10.2025","21:10","30:00")];
+ const schedule={start:"21:10",end:"05:00",minutes:530};
+ const build=shift=>buildSapCalendarProposal(doc,{autumnShift:()=>shift});
+ const p=build(schedule);
+ const d=day(p,date);
+ assert.equal(d.special,"NINGUNA");
+ assert.equal(d.extraHours,0);
+ assert.equal(p.provenance.find(r=>r.date===date).serviceClock.serviceEnd,"06:00");
+ for(const other of [undefined,{...schedule,minutes:470},{...schedule,start:"21:00"},{...schedule,end:"04:00"}]){
+  assert.equal(day(build(other),date).modificationPlacement,"PERSONALIZADO");
+ }
+ doc.anuales.actividades[0].Campo3="30:04";
+ assert.equal(day(build(schedule),date).customEnd,"06:00");
+});
+test("MINI and RJ only match within the same confirmed laudo period",()=>{
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.03.2026","","","Laudo"),segment("03.03.2026","","","R.J.")];
+ const p=buildSapCalendarProposal(doc), plan=structuredClone(p.yearPlan);
+ const [first,second]=plan[3].days.slice(1,3);
+ first.periodId="period-a";second.status="MINI";second.periodId="period-b";
+ const check=()=>compareCalendarDays(p,plan).find(x=>x.date==="2026-03-03").result;
+ assert.equal(check(),"Diferència");
+ second.periodId=first.periodId;
+ assert.equal(check(),"Coincideix");
+ assert.equal(p.yearPlan[3].days[2].status,"RJ");
+ second.extraHours=1;
+ assert.equal(check(),"Diferència");
+});

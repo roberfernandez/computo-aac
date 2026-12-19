@@ -803,9 +803,9 @@ function shiftFor(
 // Complement del Quadre 21/10/2026, línies convencionals. The service
 // clock is kept unchanged until leaving the shift. Published clock labels are
 // therefore NOT enough to derive duration on the repeated-hour night.
-function autumn2026Shift(profile: UserProfile, year: number, month: number,
+function autumnServiceShift(profile: UserProfile, year: number, month: number,
   code: string, special: DayData["special"]): ShiftDefinition | undefined {
-  if (year !== 2026 || month !== 10 || code !== "DISSABTE_CANVI_HORA" ||
+  if (month !== 10 || code !== "DISSABTE_CANVI_HORA" ||
       !["NINGUNA", "MODIFICACION"].includes(special)) return undefined;
   const summer = isSummer(profile);
   const assignment = summer ? summerAssignmentFor(profile, year, month) : undefined;
@@ -1043,9 +1043,9 @@ function calcDay(
   } else if (d.special === "FESTIVO_ESPECIAL" || d.special === "VISPERA_MANUAL" || d.status === "VISPERA_FESTIVO") {
     kind = "FRIDAY_EVE"; reason = "Jornada especial · manual";
   }
-  const autumn = autumn2026Shift(profile, year, month, code, d.special);
+  const autumn = autumnServiceShift(profile, year, month, code, d.special);
   if (autumn) {
-    reason = "Cambio de hora · comunicado TMB 21/10/2026 · reloj de servicio sin atrasar";
+    reason = "Cambio de hora · reloj de servicio sin atrasar";
     if (!isSummer(profile) && profile.contract === "75" && !isFullTime(profile)) {
       const subturn = profile.subturn || "T8.1";
       if (["T8.1", "T8.2", "T8.3"].includes(subturn))
@@ -6808,7 +6808,10 @@ export default function Home() {
             </div>
           </section>
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
-          <SapReviewPanel year={year} currentPlan={plan} facts={payrollFactsFor(plan,year,profile)}
+          <SapReviewPanel year={year} currentPlan={plan}
+            autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
+              ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
+              : undefined} facts={payrollFactsFor(plan,year,profile)}
             calendarExists={Object.keys(plan).length>0||periods.length>0}
             onAcceptCalendar={acceptSapCalendarProposal} />
           <section className="panel p-5">

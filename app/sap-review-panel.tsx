@@ -195,7 +195,7 @@ export type SapCalendarProposal = {
   reviewBeforeAcceptance:string[];
 };
 type ComparisonDay = {
-  date:string;result:string;current:string;proposed:string;
+  date:string;result:string;explanation?:string;current:string;proposed:string;
   extension?:{minutes:number;annotationDates:string[]};
   segments:{start:string|null;end:string|null;description:string}[];
 };
@@ -205,6 +205,7 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
   const groups=[
     {label:"Diferències i revisions",days:attention},
     {label:"Prolongacions vinculades",days:rows.filter(row=>row.extension)},
+    {label:"Equivalències i aclariments",days:rows.filter(row=>row.explanation)},
     {label:"Tots els dies",days:rows}
   ];
   return <section className="space-y-2 rounded-lg border border-[#71d7cc]/40 p-3 text-xs">
@@ -218,6 +219,7 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
         {days.map(row=><details className="border-t border-white/15 py-2" key={row.date}>
           <summary className="cursor-pointer break-words">{row.date.split("-").reverse().join("/")} · {row.result}
             <span className="block">Còmput · {row.current}</span><span className="block">SAP · {row.proposed}</span>
+            {row.explanation&&<span className="block text-[#71d7cc]">{row.explanation}</span>}
           </summary>
           {row.extension&&<p>Final de servei +{row.extension.minutes} min · Anotació SAP {row.extension.annotationDates.join(", ")}</p>}
           {row.segments.map((seg,i)=><p key={i} className="break-words">{seg.start} {seg.end} · {seg.description}</p>)}
@@ -226,8 +228,8 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
     </details>)}
   </section>;
 }
-type SapReviewPanelProps={year:number;facts?:unknown;currentPlan?:unknown;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>boolean};
-export default function SapReviewPanel({year,facts,currentPlan,calendarExists=false,onAcceptCalendar}:SapReviewPanelProps){
+type SapReviewPanelProps={year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>boolean};
+export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calendarExists=false,onAcceptCalendar}:SapReviewPanelProps){
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
@@ -393,7 +395,7 @@ export default function SapReviewPanel({year,facts,currentPlan,calendarExists=fa
         origen:"Consultes Bàsiques TMB · SAP",
         anuales:saved.doc.anuales,
         valoraciones:saved.doc.valoraciones
-      });
+      },{autumnShift});
       setCalendarProposal(proposal as SapCalendarProposal);
       setCalendarProposalSource({year:saved.doc.ano,extraido:saved.doc.extraido,sha256:saved.sha256||""});
       setCalendarProposalError("");

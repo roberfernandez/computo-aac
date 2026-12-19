@@ -76,6 +76,14 @@ test('every official fixture and T8 profile preserves all calculation fields apa
   for(const row of fixtures)for(const p of profiles){
     const [y,m,n]=row.fecha.split('-').map(Number),d=day(n),a=api.calcDay(d,[d],y,m,p),b=old.calcDay(d,[d],y,m,p);
     const {horaNona:before,...oldFields}=b,{horaNona:after,...newFields}=a;
+    if(m===10 && row.categoria_codigo==='DISSABTE_CANVI_HORA'){
+      const reference=old.calcDay(day(24),[day(24)],2026,10,p);
+      for(const field of ['shift','workedMinutes','ordinaryHours','nightPayableMinutes','value']){
+        assert.equal(a[field],reference[field],row.fecha+'/'+field);
+      }
+      assert.equal(after,reference.workedMinutes>480?1:0,row.fecha);
+      continue;
+    }
     assert.deepEqual(newFields,oldFields,`${row.fecha}/${p.contract}/${p.subturn}`);
     if(!row.categoria_codigo)assert.ok(Number.isNaN(after));
     else {

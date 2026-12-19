@@ -20,7 +20,7 @@ jobs:
       - run: node --test tests/payroll-sync.test.mjs
       - run: node --test tests/computo-compensaciones.test.mjs
       - run: node --test tests/sap-comparison.test.mjs tests/hora-nona.test.mjs
-      - run: node --test tests/sap-calendar-import.test.mjs
+      - run: node --test tests/sap-calendar-import.test.mjs tests/autumn-clock.test.mjs
       - run: node --test tests/rounding-impact.test.mjs
       - run: node --test tests/monthly-pay-concepts.test.mjs tests/plus-convenio-strike.test.mjs tests/computo-language.test.mjs
       - run: node --test tests/letter-calendar.test.mjs tests/periods.test.mjs tests/imported-calendar.test.mjs tests/payroll-facts.test.mjs
