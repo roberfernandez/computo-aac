@@ -6,7 +6,7 @@ import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session"
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
-import {buildSapCalendarProposal} from "../lib/sap-calendar-import.js";
+import {buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
 type SapAnnualData = {
@@ -194,8 +194,40 @@ export type SapCalendarProposal = {
   metrics:{calendarRows:number;activityRows:number;activityDates:number;daysWithoutActivity:number;vacationWorkingDays:number;vacationContingent?:{entitlement:number;assigned:number;remaining:number;label:string;unit?:string}|null;proposalStatusCounts:Record<string,number>};
   reviewBeforeAcceptance:string[];
 };
-type SapReviewPanelProps={year:number;facts?:unknown;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>boolean};
-export default function SapReviewPanel({year,facts,calendarExists=false,onAcceptCalendar}:SapReviewPanelProps){
+type ComparisonDay = {
+  date:string;result:string;current:string;proposed:string;
+  extension?:{minutes:number;annotationDates:string[]};
+  segments:{start:string|null;end:string|null;description:string}[];
+};
+function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:unknown}){
+  const rows:ComparisonDay[]=compareCalendarDays(proposal,plan);
+  const attention=rows.filter(row=>row.result==="Diferència"||row.result==="Revisar");
+  const groups=[
+    {label:"Diferències i revisions",days:attention},
+    {label:"Prolongacions vinculades",days:rows.filter(row=>row.extension)},
+    {label:"Tots els dies",days:rows}
+  ];
+  return <section className="space-y-2 rounded-lg border border-[#71d7cc]/40 p-3 text-xs">
+    <h4 className="font-semibold text-[#71d7cc]">Comparació amb el calendari actual</h4>
+    <p>Es comparen estats i modificacions de jornada. No es canvia cap dia.</p>
+    <p>{["Coincideix","Diferència","Revisar","Només teòric","Sense calendari"].map(label=>
+      <span className="mr-3 inline-block" key={label}>{label} · {rows.filter(r=>r.result===label).length}</span>)}</p>
+    {groups.map(({label,days})=><details key={label}>
+      <summary className="cursor-pointer py-2 font-semibold">{label} ({days.length})</summary>
+      <div className="max-h-80 overflow-y-auto">
+        {days.map(row=><details className="border-t border-white/15 py-2" key={row.date}>
+          <summary className="cursor-pointer break-words">{row.date.split("-").reverse().join("/")} · {row.result}
+            <span className="block">Còmput · {row.current}</span><span className="block">SAP · {row.proposed}</span>
+          </summary>
+          {row.extension&&<p>Final de servei +{row.extension.minutes} min · Anotació SAP {row.extension.annotationDates.join(", ")}</p>}
+          {row.segments.map((seg,i)=><p key={i} className="break-words">{seg.start} {seg.end} · {seg.description}</p>)}
+        </details>)}
+      </div>
+    </details>)}
+  </section>;
+}
+type SapReviewPanelProps={year:number;facts?:unknown;currentPlan?:unknown;calendarExists?:boolean;onAcceptCalendar?:(proposal:SapCalendarProposal)=>boolean};
+export default function SapReviewPanel({year,facts,currentPlan,calendarExists=false,onAcceptCalendar}:SapReviewPanelProps){
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
@@ -516,7 +548,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
             Preparar proposta d’importació
           </button>}
           {calendarProposalError&&<p role="alert" className="text-xs text-amber-200">{calendarProposalError}</p>}
-          {calendarProposal&&<div className="space-y-3">
+          {calendarProposal&&calendarProposal.year===year&&<div className="space-y-3">
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.calendarRows}</b>Dies del calendari SAP</div>
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityRows}</b>Trams d’activitat</div>
@@ -524,13 +556,14 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.daysWithoutActivity}</b>Dates només teòriques</div>
             </div>
             <p className="text-xs text-white/75">Vacances: {calendarProposal.metrics.vacationWorkingDays} dies laborables identificats · {calendarProposal.periods.length} períodes SAP reconstruïts.</p>
-            {calendarProposal.metrics.vacationContingent&&<p className="text-xs text-white/75">Contingent SAP de vacances: {calendarProposal.metrics.vacationContingent.entitlement} de dret, {calendarProposal.metrics.vacationContingent.assigned} assignats i {calendarProposal.metrics.vacationContingent.remaining} pendents {calendarProposal.metrics.vacationContingent.unit||""}. No es força l’equivalència amb els dies identificats.</p>}
+            {calendarProposal.metrics.vacationContingent&&<p className="text-xs text-white/75">Contingent SAP de vacances: {calendarProposal.metrics.vacationContingent.entitlement} de dret, {calendarProposal.metrics.vacationContingent.assigned} assignats i {calendarProposal.metrics.vacationContingent.remaining} {calendarProposal.metrics.vacationContingent.remaining===1?"pendent":"pendents"}. No es força l’equivalència amb els dies identificats.</p>}
             <div className="rounded border border-white/10 p-2">
               <p className="text-xs font-semibold text-white/85">Estats reconstruïts</p>
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-white/70">
-                {Object.entries(calendarProposal.metrics.proposalStatusCounts).map(([status,count])=><span key={status}>{status}: {count}</span>)}
+                {Object.entries(calendarProposal.metrics.proposalStatusCounts).map(([status,count])=><span key={status}>{status==="HUELGA_LEGAL"?"Vaga legal":status}: {count}</span>)}
               </div>
             </div>
+            {calendarExists&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/> }
             {calendarProposal.reviewBeforeAcceptance.length>0&&<div className="rounded border border-amber-400/25 bg-amber-400/5 p-2">
               <p className="text-xs font-semibold text-amber-200">Revisions abans d’acceptar</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-white/75">
@@ -649,6 +682,7 @@ export default function SapReviewPanel({year,facts,calendarExists=false,onAccept
     </section>
   );
 }
+
 
 
 
