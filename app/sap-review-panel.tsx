@@ -330,16 +330,51 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     return()=>{active=false;window.removeEventListener("message",onDesktopBridge);};
   },[]);
   useEffect(()=>{
-    let active=true;
-    const s=readSharedSession();
-    if(!s){queueMicrotask(()=>{if(active)setAuth("hidden");});return()=>{active=false;};}
-    void verifiedOwner().then(id=>{
+    let active=true,seq=0,previous="",owner="";
+    let retry:number|undefined;
+    function hide(){
+      setAuth("hidden");setUid("");onPilot(false);
+      setSaved(null);setCopies([]);setReviews({});setConfirm(null);
+      setCalendarProposal(null);setNotice("");setReviewDrafts({});
+    }
+    const check=async(attempt=0)=>{
       if(!active)return;
-      if(id){setUid(id);setAuth("owner");}
-      else setAuth("hidden");
-    }).catch(()=>{if(active)setAuth("hidden");});
-    return()=>{active=false;};
-  },[]);
+      window.clearTimeout(retry);
+      const request=++seq;
+      const session=readSharedSession();
+      if(previous!==session?.access_token)hide();
+      previous=session?.access_token||"";
+      if(session){
+        try{
+          const id=await verifiedOwner();
+          if(!active||request!==seq)return;
+          if(readSharedSession()?.access_token!==session.access_token){hide();retry=window.setTimeout(refresh,200);return;}
+          if(id){
+            if(owner&&id!==owner){hide();window.location.reload();return;}
+            owner=id;setUid(id);setAuth("owner");return;
+          }
+        }catch{if(!active||request!==seq)return;}
+      }
+      hide();
+      if(attempt<2)retry=window.setTimeout(()=>void check(attempt+1),attempt===0?1500:5000);
+    };
+    const refresh=()=>{if(!document.hidden)void check();};
+    const changed=()=>{if((readSharedSession()?.access_token||"")!==previous)void check();};
+    queueMicrotask(refresh);
+    window.addEventListener("storage",changed);
+    window.addEventListener("online",refresh);
+    window.addEventListener("pageshow",refresh);
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return()=>{
+      active=false;window.clearTimeout(retry);
+      window.removeEventListener("storage",changed);
+      window.removeEventListener("online",refresh);
+      window.removeEventListener("pageshow",refresh);
+      window.removeEventListener("focus",refresh);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[onPilot]);
   useEffect(()=>{
     if(auth!=="owner"||!uid)return;
     let active=true,running=false;
@@ -541,7 +576,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   }
   return (
     <section className="panel !p-0 overflow-hidden" aria-label="Contrast experimental amb TMB">
-      <details className="group" open>
+      <details id="sap-pilot" className="group scroll-mt-24" open>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-semibold text-[#f7ca6e]">Calendari automàtic · SAP TMB</span>
           <span className="flex shrink-0 items-center gap-2">

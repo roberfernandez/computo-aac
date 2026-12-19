@@ -6615,6 +6615,10 @@ export default function Home() {
               </p>
               <h1 className="text-base font-bold tracking-tight sm:text-lg lg:text-xl">
                 Còmput AAC{" "}
+                {sapPilot&&<button type="button" className="inline-flex items-center rounded-full bg-[#f7ca6e] px-3 py-1 text-xs font-bold text-[#09232b]" onClick={()=>{
+                  const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
+                  if(panel){panel.open=true;panel.scrollIntoView({block:"start"});}
+                }}>NOU · SAP</button>}{" "}
                 <span className="text-[#eeb64b]">
                   {profile.name} - {profile.employeeNumber}
                 </span>
