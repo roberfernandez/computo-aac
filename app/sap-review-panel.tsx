@@ -6,7 +6,7 @@ import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session"
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
-import {buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
+import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
 type SapAnnualData = {
@@ -16,7 +16,7 @@ type SapAnnualData = {
   leyenda:Record<string,unknown>[];
 };
 type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>;anuales?:SapAnnualData};
-type StoredDoc = {key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[];sha256?:string};
+type StoredDoc = {remoteAnnual?:boolean;key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[];sha256?:string};
 type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number;sapMissing?:boolean}[];note:string;status:string;reason:string;pendingDates:string[]};
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
@@ -170,6 +170,33 @@ async function reviewSession(uid:string){
  if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el compte administrador.");
  return session;
 }
+async function annualTransfer(uid:string,doc:ExportDoc,send=false){
+ const session=await reviewSession(uid);
+ const key="metro-sap-calendar-v1-"+doc.ano;
+ const base=SUPABASE_URL+"/rest/v1/computo_sync";
+ const filter="?user_id=eq."+encodeURIComponent(uid)+"&storage_key=eq."+key;
+ const headers=reviewHeaders(session.access_token);
+ const response=await fetch(base+filter+"&select=payload",{headers,cache:"no-store",signal:AbortSignal.timeout(15000)});
+ if(!response.ok)throw Error();
+ const prior=(await response.json())[0]?.payload;
+ if(!send)return prior?restoreAnnualSnapshot(prior,doc):null;
+ const payload=privateAnnualSnapshot(doc);
+ restoreAnnualSnapshot(payload,doc);
+ if(prior){
+   if(prior.v!==1||!Number.isSafeInteger(prior.stamp)||prior.stamp>payload.stamp)throw Error();
+   if(prior.stamp===payload.stamp){
+     if(!restoreAnnualSnapshot(prior,doc)||JSON.stringify(prior.rows)!==JSON.stringify(payload.rows)||JSON.stringify(prior.quota)!==JSON.stringify(payload.quota))throw Error();
+     return null;
+   }
+ }
+ const data={payload,updated_at:new Date().toISOString()};
+ const write=await fetch(base+(prior?filter+"&payload->>stamp=eq."+prior.stamp+"&select=storage_key":"?select=storage_key"),{
+   method:prior?"PATCH":"POST",headers:{...headers,Prefer:"return=representation"},
+   body:JSON.stringify(prior?data:{...data,user_id:uid,storage_key:key}),signal:AbortSignal.timeout(20000)
+ });
+ if(!write.ok||(await write.json())[0]?.storage_key!==key)throw Error();
+ return null;
+}
 async function loadPrivateReviews(uid:string,year:number):Promise<ReviewMap>{
  const session=await reviewSession(uid),key=encodeURIComponent(reviewStorageKey(year));
  const response=await fetch(SUPABASE_URL+"/rest/v1/computo_sync?user_id=eq."+encodeURIComponent(uid)+"&storage_key=eq."+key+"&select=payload",{
@@ -239,6 +266,17 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [saved,setSaved]=useState<StoredDoc|null>(null);
   const [sapSyncState,setSapSyncState]=useState<"checking"|"empty"|"synced"|"offline"|"error">("checking");
   const [sapSyncError,setSapSyncError]=useState("");
+  const [annualMessage,setAnnualMessage]=useState("");
+  const [sendingAnnual,setSendingAnnual]=useState(false);
+  async function sendAnnual(){
+    if(!saved?.doc.anuales||saved.remoteAnnual||saved.doc.ano!==year||sendingAnnual)return;
+    setSendingAnnual(true);
+    try{
+      await annualTransfer(uid,saved.doc,true);
+      setAnnualMessage("Còpia privada desada. Obre o recarrega Còmput a l’altre dispositiu amb el mateix compte i any.");
+    }catch{setAnnualMessage("No s’ha pogut desar la còpia. Comprova la connexió i si hi ha una extracció més recent.");}
+    finally{setSendingAnnual(false);}
+  }
   const [sapSyncRetry,setSapSyncRetry]=useState(0);
   const [checked,setChecked]=useState(false);
   const [busy,setBusy]=useState(false);
@@ -289,7 +327,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   useEffect(()=>{
     if(auth!=="owner"||!uid)return;
     let active=true,running=false;
-    queueMicrotask(()=>{if(active){setSaved(null);setSapSyncState("checking");setSapSyncError("");}});
+    queueMicrotask(()=>{if(active){setSaved(null);setAnnualMessage("");setSapSyncState("checking");setSapSyncError("");}});
     async function syncNow(){
       if(running||!active)return;
       running=true;
@@ -298,6 +336,12 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         if(active)setSaved(local);
         const latest=await synchronizePrivateSap(uid,year);
         if(active){setSaved(latest);setSapSyncState(latest?"synced":"empty");setSapSyncError("");}
+        if(active&&latest&&!latest.doc.anuales){
+          try{
+            const anuales=await annualTransfer(uid,latest.doc);
+            if(active&&anuales)setSaved(current=>current===latest?{...latest,remoteAnnual:true,doc:{...latest.doc,anuales}}:current);
+          }catch{if(active)setAnnualMessage("No s’ha pogut consultar la còpia del calendari. Torna a sincronitzar.");}
+        }
       }catch(e){
         if(active){
           const message=e instanceof Error?e.message:"No s'han pogut sincronitzar les valoracions SAP.";
@@ -547,6 +591,12 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           <p className="mt-1">Còpia activa: {year} · {Object.values(saved.doc.valoraciones).reduce((sum,rows)=>sum+rows.length,0)} registres SAP.</p>
           <p className="mt-1 text-white/60">Cada importació vàlida més recent actualitza la còpia activa del mateix any. Pots tornar a importar dades quan vulguis.</p>
         </div>
+        {annualMessage&&<p role="status" className="text-sm text-amber-200">{annualMessage}</p>}
+        {saved.remoteAnnual&&<p className="text-xs">Calendari recuperat del compte privat per preparar la proposta. Les activitats desconegudes queden pendents de revisió.</p>}
+        {saved.doc.anuales&&!saved.remoteAnnual&&sapSyncState==="synced"&&<div className="space-y-2 rounded border border-white/20 p-3 text-xs">
+          <p>Opcional. Desa al compte privat de Supabase una còpia per a aquest any amb torns, horaris, tipus d’activitat (poden revelar dades de salut) i saldo de vacances. Substitueix la còpia de transferència anterior. S’exclouen identificadors de personal, notes i credencials.</p>
+          <button type="button" disabled={sendingAnnual} onClick={sendAnnual} className="w-full rounded border border-white/30 p-3">{sendingAnnual?"Desant…":"Sincronitzar el calendari amb altres dispositius"}</button>
+        </div>}
         {saved.doc.anuales&&<div className="space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
           <div>
             <p className="font-semibold text-[#71d7cc]">Importar calendari anual des de SAP</p>
@@ -594,7 +644,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">Cancel·lar proposta</button>
           </div>}
         </div>}
-        {saved&&!saved.doc.anuales&&<p className="rounded border border-amber-400/25 p-2 text-xs text-amber-200">Aquesta extracció només conté valoracions. Per importar el calendari, cal tornar a fer l’extracció amb el pont SAP actualitzat.</p>}
+        {saved&&!saved.doc.anuales&&<p className="rounded border border-amber-400/25 p-2 text-xs text-amber-200">Només hi ha valoracions en aquest dispositiu. Al dispositiu d’origen, prem «Sincronitzar el calendari amb altres dispositius» i després torna aquí. Si l’extracció original tampoc té calendari, actualitza el pont i extreu les dades de nou.
+          <button type="button" className="block rounded border p-2 mt-2" onClick={()=>setSapSyncRetry(v=>v+1)}>Tornar a sincronitzar</button></p>}
         {!comparison?.ready?<p className="text-sm text-amber-200">{comparison?.reason||"No hi ha dades de Còmput per comparar."}</p>:<>
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">
             <p className="font-semibold text-emerald-200">Contrast de les valoracions disponibles</p>
