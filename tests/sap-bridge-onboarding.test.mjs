@@ -20,7 +20,12 @@ test("Android installer is offered in-app and appears on Chrome intent fallback"
  assert.match(panel,/downloads\/computo-pont-tmb-v0\.3\.5\.apk/);
  assert.match(panel,/S\.browser_fallback_url=/);
  assert.match(panel,/pont=instala-android/);
- assert.match(panel,/setAndroidGuide\(true\)/);
+ assert.equal(panel.match(/setAndroidGuide\(true\)/g)?.length,1);
+ assert.match(panel,/Android\/i\.test\(ua\)&&url\.searchParams\.get\("pont"\)==="instala-android"/);
+ assert.match(panel,/url\.searchParams\.delete\("pont"\)/);
+ assert.match(panel,/androidGuide&&<div[^>]*>\s*<p[^>]*>[^<]*<\/p>\s*<a download=/);
+ assert.match(panel,/setAndroidGuide\(false\);\s*const fallback=/);
+ assert.doesNotMatch(panel,/setAndroidGuide\(v=>!v\)/);
 });
 test("installer guides never replace local SAP comparison or erase accepted reviews",()=>{
  assert.match(panel,/loadPrivateReviews\(uid,year\)/);
@@ -44,7 +49,7 @@ test("Chrome Web Store upload has manifest at the archive root, not a public use
 
 test("SAP panel occupies only one compact expandable row by default",()=>{
  assert.match(panel,/<section className="panel !p-0 overflow-hidden"/);
- assert.match(panel,/<details className="group">\s*<summary className="flex min-h-11/);
+ assert.match(panel,/<details className="group" ref=\{revealGuide\}>\s*<summary className="flex min-h-11/);
  assert.match(panel,/<span className="text-sm font-semibold text-\[#f7ca6e\]">Calendari i contrast amb SAP TMB<\/span>/);
  assert.match(panel,/<div className="space-y-3 border-t border-white\/15 p-3 sm:p-4">/);
  assert.doesNotMatch(panel,/<details className="group" open/);

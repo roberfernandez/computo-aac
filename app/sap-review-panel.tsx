@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useEffectEvent,useState} from "react";
+import {useCallback,useEffect,useEffectEvent,useState} from "react";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
@@ -256,6 +256,9 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [desktopBridge,setDesktopBridge]=useState(false);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
   const [androidGuide,setAndroidGuide]=useState(false);
+  const revealGuide=useCallback((node:HTMLDetailsElement|null)=>{
+    if(node&&androidGuide)node.open=true;
+  },[androidGuide]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
   const [sapSyncState,setSapSyncState]=useState<"checking"|"empty"|"synced"|"offline"|"error">("checking");
   const [sapSyncError,setSapSyncError]=useState("");
@@ -289,7 +292,10 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     queueMicrotask(()=>{
       if(!active)return;
       setBridgePlatform(/Android/i.test(ua)?"android":/Windows|Macintosh|Linux/i.test(ua)?"desktop":"unsupported");
-      if(new URLSearchParams(window.location.search).get("pont")==="instala-android"){
+      const url=new URL(window.location.href);
+      if(/Android/i.test(ua)&&url.searchParams.get("pont")==="instala-android"){
+        url.searchParams.delete("pont");
+        window.history.replaceState(window.history.state,"",url.href);
         setAndroidGuide(true);
         setNotice("No s'ha pogut obrir el pont Android. Segueix les instruccions d'instal·lació i torna a provar-ho.");
       }
@@ -402,6 +408,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         setNotice("Enviant la sol·licitud al pont de Chrome…");
       }else{
         const ticket=encodeURIComponent(result.ticket);
+        setAndroidGuide(false);
         const fallback=encodeURIComponent("https://roberfernandez.github.io/computo-aac/?pont=instala-android");
         window.location.href="intent://sync?ticket="+ticket+
           "#Intent;scheme=computo-tmb;package=cat.tmbagent.sapwebviewprobe;S.browser_fallback_url="+fallback+";end";
@@ -488,7 +495,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   }
   return (
     <section className="panel !p-0 overflow-hidden" aria-label="Contrast experimental amb TMB">
-      <details className="group">
+      <details className="group" ref={revealGuide}>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
           <span className="text-sm font-semibold text-[#f7ca6e]">Calendari i contrast amb SAP TMB</span>
           <span className="flex shrink-0 items-center gap-2">
@@ -513,21 +520,17 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         {bridgePlatform==="android"&&
           <div className="space-y-2">
             <p className="text-xs text-white/70">Android · El pont TMB s&apos;obrirà en la seva aplicació. Inicia sessió al portal oficial quan ho demani.</p>
+            {androidGuide&&<div className="space-y-2 rounded border border-white/15 p-3">
+              <p role="status" className="text-sm text-amber-200">No s’ha pogut obrir el pont TMB. Si ja el tens, torna-ho a provar. Si no, descarrega’l aquí.</p>
               <a download="computo-pont-tmb-v0.3.5.apk" href={SAP_BRIDGE_ANDROID_APK} className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
                 Descarregar pont TMB · Android 0.3.5 (APK)
               </a>
-            <button type="button" aria-expanded={androidGuide} onClick={()=>setAndroidGuide(v=>!v)}
-              className="w-full rounded border border-white/25 px-3 py-2 text-xs font-medium text-white/85">
-              {androidGuide?"Amagar guia d'instal·lació":"Com instal·lar o actualitzar el pont"}
-            </button>
-            {androidGuide&&<div className="space-y-2 rounded border border-white/15 p-3">
-
               <ol className="list-decimal space-y-1.5 pl-5 text-xs text-white/80">
                 <li>Descarrega l&apos;APK des de l&apos;enllaç anterior.</li>
                 <li>Obre el fitxer descarregat i confirma la instal·lació. Si Android ho demana, autoritza aquesta font només per a aquest instal·lador.</li>
-                <li>Torna a Còmput i prem <b>Contrastar dades amb TMB</b>.</li>
+                <li>Torna a Còmput i prem <b>Obtenir dades de SAP TMB</b>.</li>
               </ol>
-              <p className="text-[11px] text-white/55">El navegador no pot confirmar sempre si l&apos;APK ja està instal·lada. Si el pont s&apos;obre bé, no cal tornar-la a instal·lar.</p>
+              <button type="button" className="w-full rounded border border-white/25 py-2 text-sm" onClick={()=>setAndroidGuide(false)}>Amagar la descàrrega</button>
             </div>}
           </div>}
       </div>
