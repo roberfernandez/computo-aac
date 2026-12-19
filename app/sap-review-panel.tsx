@@ -453,7 +453,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     welcomeDialog.current?.close();
     const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
     if(panel)panel.open=true;
-    if(annualReady)prepareCalendarProposal();
+    if(annualReady){
+      const ready=prepareCalendarProposal();
+      if(ready&&!compare&&saved){
+        requestChange("",saved.doc.extraido);
+        return;
+      }
+    }
     else if(!compare)void launchSap();
     requestAnimationFrame(()=>document.getElementById(annualReady?"sap-annual-result":"sap-pilot")?.scrollIntoView({block:"start"}));
   }
@@ -530,15 +536,16 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       setCalendarProposal(proposal as SapCalendarProposal);
       setCalendarProposalSource({year:saved.doc.ano,extraido:saved.doc.extraido,sha256:saved.sha256||""});
       setCalendarProposalError("");
+      return true;
     }catch(error){
       setCalendarProposal(null);
       setCalendarProposalSource(null);
       setCalendarProposalError(error instanceof Error?error.message:"No s'ha pogut reconstruir la proposta SAP.");
     }
   }
-  function requestChange(key=""){
+  function requestChange(key="",stamp=calendarProposalSource?.extraido){
     setSwapError("");
-    setConfirm({key,before:JSON.stringify({plan:currentPlan,periods:currentPeriods}),stamp:calendarProposalSource?.extraido});
+    setConfirm({key,before:JSON.stringify({plan:currentPlan,periods:currentPeriods}),stamp});
   }
   async function commitChange(){
     if(!confirm||changing)return;
@@ -682,15 +689,24 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         <summary className="cursor-pointer">Restaurar una còpia de {year} ({copies.length})</summary>
         {copies.map(c=><button type="button" key={c.storage_key} className="mt-2 block w-full rounded border p-2" onClick={()=>requestChange(c.storage_key)}>Restaurar · {dayFmt(c.updated_at)}</button>)}
       </details>}
-      {swapError&&<p role="alert" className="text-sm text-amber-200">{swapError}</p>}
+      {swapError&&<p ref={el=>{el?.scrollIntoView({block:"center"});}} role="alert" className="text-sm text-amber-200">{swapError}</p>}
       {confirm&&<dialog ref={el=>{if(el&&!el.open)el.showModal();}} onCancel={e=>{e.preventDefault();if(!changing)setConfirm(null);}}
-        className="m-auto w-[min(90vw,26rem)] space-y-4 rounded-xl border border-amber-300/50 bg-[#09232b] p-5 text-white backdrop:bg-black/70">
-        <h3 className="text-lg font-bold">{confirm.key?"Restaurar la còpia":calendarExists?"Començar de zero amb SAP":"Importar des de SAP"} · {year}</h3>
+        aria-labelledby="sap-confirm-title" className="m-auto max-h-[90dvh] overflow-y-auto w-[min(90vw,26rem)] space-y-4 rounded-xl border border-amber-300/50 bg-[#09232b] p-5 text-white backdrop:bg-black/70">
+        <h3 id="sap-confirm-title" className="text-lg font-bold">{confirm.key?"Restaurar la còpia":calendarExists?"Començar de zero amb SAP":"Importar des de SAP"} · {year}</h3>
+        {!confirm.key&&(calendarProposal&&annualReady&&confirm.stamp===saved?.doc.extraido?
+          <div className="rounded-xl bg-white/5 p-3 text-sm">
+            <strong className="block text-[#71d7cc]">Proposta preparada · Encara no s’ha desat res</strong>
+            <p>{calendarProposal.metrics.activityDates} dies amb activitat · {calendarProposal.metrics.daysWithoutActivity} dies només teòrics</p>
+            <button type="button" disabled={changing} className="min-h-11 underline" onClick={()=>{
+              setConfirm(null);
+              requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));
+            }}>Veure la proposta completa</button>
+          </div>:<p role="alert">La proposta ha canviat. Cancel·la i torna a preparar-la.</p>)}
         <p className="text-sm">Desarem una còpia privada abans de substituir el calendari, les anotacions i els períodes de {year}. Es conserven els altres anys, el perfil i les nòmines.</p>
         <p className="text-sm text-amber-200">{confirm.key?"Còpia del "+dayFmt(copies.find(c=>c.storage_key===confirm.key)!.updated_at):
           "Els dies només teòrics ("+(calendarProposal?.metrics.daysWithoutActivity??0)+") no acrediten activitat real. Revisa els dotze mesos després d’importar."}</p>
         <button type="button" className="w-full rounded border p-3" disabled={changing} onClick={()=>setConfirm(null)}>Cancel·lar</button>
-        <button type="button" className="w-full rounded bg-[#f7ca6e] p-3 font-semibold text-[#09232b]" disabled={changing} onClick={commitChange}>{changing?"Desant…":confirm.key?"Crear còpia i restaurar":"Crear còpia i importar"}</button>
+        <button type="button" className="w-full rounded bg-[#f7ca6e] p-3 font-semibold text-[#09232b]" disabled={changing||(!confirm.key&&(!calendarProposal||!annualReady||confirm.stamp!==saved?.doc.extraido))} onClick={commitChange}>{changing?"Desant…":confirm.key?"Crear còpia i restaurar":"Crear còpia i importar"}</button>
       </dialog>}
       {notice&&<p role="status" className="text-xs text-amber-200">{notice}</p>}
       {saved&&<>
@@ -738,7 +754,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             </div>}
             {welcomeMode!=="compare"&&<button type="button" disabled={changing||busy} onClick={()=>requestChange()}
               className="w-full rounded-lg border border-amber-300/60 px-3 py-3 text-sm font-semibold text-amber-200">
-              {calendarExists?"Començar de zero amb SAP":"Importar el calendari"} · {year}
+              {calendarExists?"Revisar i confirmar la importació":"Importar el calendari"} · {year}
             </button>}
             <button type="button" onClick={()=>{setWelcomeMode(null);setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
               className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">{calendarExists?"Tancar el contrast":"Cancel·lar proposta"}</button>
