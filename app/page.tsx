@@ -5605,8 +5605,11 @@ export default function Home() {
         const session=readSharedSession(),uid=session?await authenticatedUserId(session):null;
         if(uid&&session)await applyAccountCorrections(uid,session);
       }catch{setMessage("No s’han aplicat les correccions privades: es conserva la planificació anterior.");}
-      const resume=Number(sessionStorage.getItem("computo-sap-resume-year"));
-      sessionStorage.removeItem("computo-sap-resume-year");
+      let resume=0;
+      try{
+        resume=Number(sessionStorage.getItem("computo-sap-resume-year"));
+        sessionStorage.removeItem("computo-sap-resume-year");
+      }catch{resume=0;}
       loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
       try {
         const stored = localStorage.getItem("metro-profile-v2"),

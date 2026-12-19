@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect,useEffectEvent,useState} from "react";
+import {sameJson} from "./computo-sync";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
@@ -230,7 +231,7 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
     {label:"Tots els dies",days:rows}
   ];
   return <section className="space-y-2 rounded-lg border border-[#71d7cc]/40 p-3 text-xs">
-    <h4 className="font-semibold text-[#71d7cc]">Comparació amb el calendari actual</h4>
+    <h4 className="font-semibold text-[#71d7cc]">{attention.length? "Hi ha diferències per revisar":rows.some(r=>r.result==="Coincideix")?"Els dies comparats coincideixen":"Sense dies comparables"}</h4>
     <p>Es comparen estats i modificacions de jornada. No es canvia cap dia.</p>
     <p>{["Coincideix","Diferència","Revisar","Només teòric","Sense calendari"].map(label=>
       <span className="mr-3 inline-block" key={label}>{label} · {rows.filter(r=>r.result===label).length}</span>)}</p>
@@ -494,7 +495,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       const pending=()=>["computo-sync-pending-v1","computo-sync-pending-delete-v1"].some(k=>
         JSON.parse(localStorage.getItem(k)||"[]").some((x:string)=>keys.includes(x)));
       if(pending()||JSON.stringify({plan:currentPlan,periods:currentPeriods})!==confirm.before||
-         JSON.stringify({plan:JSON.parse(prior[0]||"{}"),periods:JSON.parse(prior[1]||"[]")})!==confirm.before)
+         !sameJson({plan:JSON.parse(prior[0]||"{}"),periods:JSON.parse(prior[1]||"[]")},expected))
         throw Error();
       if(!confirm.key&&(!calendarProposal||calendarProposal.year!==year||!saved||saved.doc.ano!==year||
         !calendarProposalSource||confirm.stamp!==saved.doc.extraido||calendarProposalSource.extraido!==saved.doc.extraido||
@@ -580,7 +581,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             </div>}
           </div>}
       </div>
-      <details><summary className="cursor-pointer text-xs text-white/60">Importació manual existent</summary>
+      <details className="space-y-2"><summary className="cursor-pointer text-sm text-white/70">Sincronització i importació manual</summary>
+      <details><summary className="cursor-pointer text-xs text-white/60">Importar un fitxer JSON</summary>
       <p className="text-sm font-semibold text-[#f7ca6e]">2 · Importar i contrastar les dades</p>
       <p className="text-xs text-white/60">Torna aquí i selecciona el JSON de Descàrregues. Només sincronitzem dates, conceptes i unitats SAP al teu compte privat de Supabase; no hi enviem l&apos;arxiu original ni les credencials corporatives.</p>
       <label className="flex items-start gap-2 text-xs text-white/80">
@@ -598,6 +600,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         {sapSyncError&&<p className="mt-1 text-amber-200">{sapSyncError} La còpia d&apos;aquest dispositiu es conserva.</p>}
         {sapSyncState!=="synced"&&sapSyncState!=="empty"&&<button type="button" className="mt-2 rounded border border-white/30 px-3 py-1.5" onClick={()=>setSapSyncRetry(v=>v+1)}>Tornar a sincronitzar</button>}
       </div>
+      </details>
       {historyError&&<p role="alert">No s’han pogut consultar les còpies. Recarrega la pàgina.</p>}
       {copies.length>0&&<details className="rounded-lg border border-white/20 p-3 text-sm">
         <summary className="cursor-pointer">Restaurar una còpia de {year} ({copies.length})</summary>
@@ -617,8 +620,10 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       {saved&&<>
         <div className="rounded-lg border border-white/10 bg-[#0b2029] p-3 text-xs">
           <p>Última extracció: <b>{dayFmt(saved.doc.extraido)}</b></p>
+          <details><summary className="cursor-pointer py-1">Detalls de l’extracció</summary>
           <p className="mt-1">Còpia activa: {year} · {Object.values(saved.doc.valoraciones).reduce((sum,rows)=>sum+rows.length,0)} registres SAP.</p>
           <p className="mt-1 text-white/60">Cada importació vàlida més recent actualitza la còpia activa del mateix any. Pots tornar a importar dades quan vulguis.</p>
+          </details>
         </div>
         {annualMessage&&<p role="status" className="text-sm text-amber-200">{annualMessage}</p>}
         {saved.remoteAnnual&&<p className="text-xs">Calendari recuperat del compte privat per preparar la proposta. Les activitats desconegudes queden pendents de revisió.</p>}
@@ -632,6 +637,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-2.5 text-sm font-semibold text-[#71d7cc]">Preparar proposta d’importació</button>}
           {calendarProposalError&&<p role="alert" className="text-xs text-amber-200">{calendarProposalError}</p>}
           {calendarProposal&&calendarProposal.year===year&&<div className="space-y-3">
+            {calendarExists&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/>}
+            <details open={!calendarExists} className="space-y-2"><summary className="cursor-pointer text-sm">Detalls del calendari SAP</summary>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.calendarRows}</b>Dies del calendari SAP</div>
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityRows}</b>Trams d’activitat</div>
@@ -646,7 +653,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
                 {Object.entries(calendarProposal.metrics.proposalStatusCounts).map(([status,count])=><span key={status}>{status==="HUELGA_LEGAL"?"Vaga legal":status}: {count}</span>)}
               </div>
             </div>
-            {calendarExists&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/> }
+            </details>
             {calendarProposal.reviewBeforeAcceptance.length>0&&<div className="rounded border border-amber-400/25 bg-amber-400/5 p-2">
               <p className="text-xs font-semibold text-amber-200">{calendarExists?"Observacions del contrast":"Revisions abans d’acceptar"}</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-white/75">
@@ -663,6 +670,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </div>}
         {saved&&!saved.doc.anuales&&<p className="rounded border border-amber-400/25 p-2 text-xs text-amber-200">Només hi ha valoracions en aquest dispositiu. Al dispositiu d’origen, prem «Sincronitzar el calendari amb altres dispositius» i després torna aquí. Si l’extracció original tampoc té calendari, actualitza el pont i extreu les dades de nou.
           <button type="button" className="block rounded border p-2 mt-2" onClick={()=>setSapSyncRetry(v=>v+1)}>Tornar a sincronitzar</button></p>}
+        <details className="space-y-3"><summary className="cursor-pointer text-sm text-[#71d7cc]">Valoracions laborals · {reviewDays.total} diferències per revisar</summary>
         {!comparison?.ready?<p className="text-sm text-amber-200">{comparison?.reason||"No hi ha dades de Còmput per comparar."}</p>:<>
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">
             <p className="font-semibold text-emerald-200">Contrast de les valoracions disponibles</p>
@@ -753,6 +761,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             <p className="mt-2">{comparison.unmapped.map((r:{category:string})=>r.category).join(", ")}.</p>
           </details>}
         </>}
+        </details>
       </>}
         </div>
       </details>
