@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildSapCalendarProposal} from "../lib/sap-calendar-import.js";
+import {buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
 
 const DAY=86400000;
 const odataDate=(date)=>"/Date("+Date.parse(date+"T00:00:00Z")+")/";
@@ -77,7 +77,8 @@ test("associates a cross-midnight compensation with the preceding service only w
   ];
   doc.anuales.actividades=segments.map(([Campo1,Campo2,Campo3,Campo4])=>({Campo1,Campo2,Campo3,Campo4}));
   const proposal=buildSapCalendarProposal(doc);
-  assert.equal(day(proposal,"2026-07-19").paidExtensionMinutes,60);
+  assert.equal(day(proposal,"2026-07-19").paidExtensionMinutes,undefined); // Elapsed time alone is not proof of payment.
+  assert.equal(proposal.provenance.find(row=>row.date==="2026-07-19").extension.minutes,60);
   assert.equal(day(proposal,"2026-07-19").extraHours,1);
   assert.equal(day(proposal,"2026-07-19").special,"MODIFICACION");
   assert.equal(day(proposal,"2026-07-20").status,"AGCG");
@@ -149,4 +150,49 @@ test("keeps raw SAP activity descriptions in local provenance, not synchronized 
   assert.equal(imported.status,"RJ");
   assert.equal(imported.note.includes("R.J."),false);
   assert.equal(proposal.provenance.find(item=>item.date==="2026-01-02").activityDescriptions.includes("R.J."),true);
+});
+
+
+function segment(Campo1,Campo2,Campo3,Campo4="Trabajo"){return {Campo1,Campo2,Campo3,Campo4};}
+test("consecutive late finishes across months stay on the service date without duplicate minutes",()=>{
+ const doc=makeDocument(),comp="Comp. Neg. Periodo Act";
+ doc.anuales.actividades=[
+  segment("30.04.2026","18:46","24:54"),segment("01.05.2026","18:46","24:54"),
+  segment("01.05.2026","00:50","00:54",comp),segment("02.05.2026","00:50","00:54",comp),
+  segment("02.05.2026","00:50","00:54",comp)];
+ const p=buildSapCalendarProposal(doc);
+ for(const date of ["2026-04-30","2026-05-01"]){
+   assert.equal(day(p,date).extraHours*60,4);
+   assert.equal(day(p,date).paidExtensionMinutes,undefined);
+   assert.equal(day(p,date).status,"AGCG");
+ }
+ assert.equal(day(p,"2026-05-02").extraHours,0);
+ const plan=structuredClone(p.yearPlan);
+ day({yearPlan:plan},"2026-04-30").extraHours=0;
+ const before=JSON.stringify(plan),rows=compareCalendarDays(p,plan);
+ assert.equal(rows.length,365);
+ assert.deepEqual(rows.filter(r=>r.result==="Diferència").map(r=>r.date),["2026-04-30"]);
+ assert.equal(JSON.stringify(plan),before);
+});
+test("same-day exact interval works, gaps and missing adjacent years require review",()=>{
+ const doc=makeDocument(),comp="Comp. Neg. Periodo Act";
+ doc.anuales.actividades=[segment("01.01.2026","00:50","00:54",comp),
+ segment("03.02.2026","18:46","24:54"),segment("03.02.2026","24:50","24:54",comp),
+ segment("05.02.2026","18:46","20:00"),segment("05.02.2026","24:50","24:54"),
+ segment("06.02.2026","00:50","00:54",comp),segment("31.12.2026","18:46","24:54")];
+ const p=buildSapCalendarProposal(doc);
+ assert.equal(day(p,"2026-02-03").extraHours*60,4);
+ for(const date of ["2026-01-01","2026-02-05","2026-12-31"]){
+  assert.equal(day(p,date).status,"REVISAR");assert.equal(day(p,date).extraHours,0);
+ }
+});
+test("strike requires an unambiguous full service without conflicting work",()=>{
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("03.03.2026","","","Huelga Legal"),
+ segment("04.03.2026","18:46","24:50","Huelga Legal"),
+ segment("05.03.2026","18:46","19:00","Huelga Legal"),
+ segment("06.03.2026","","","Huelga Legal"),segment("06.03.2026","18:46","19:00")];
+ const p=buildSapCalendarProposal(doc);
+ for(const d of ["03","04"])assert.equal(day(p,"2026-03-"+d).status,"HUELGA_LEGAL");
+ for(const d of ["05","06"])assert.equal(day(p,"2026-03-"+d).status,"REVISAR");
 });

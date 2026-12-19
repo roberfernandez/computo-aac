@@ -6808,7 +6808,7 @@ export default function Home() {
             </div>
           </section>
           <RoundingImpactPanel key={year+":"+profileTurn(profile)+":"+profile.contract+":"+(profile.subturn||"")} input={roundingFactsFor(plan,year,profile)} />
-          <SapReviewPanel year={year} facts={payrollFactsFor(plan,year,profile)}
+          <SapReviewPanel year={year} currentPlan={plan} facts={payrollFactsFor(plan,year,profile)}
             calendarExists={Object.keys(plan).length>0||periods.length>0}
             onAcceptCalendar={acceptSapCalendarProposal} />
           <section className="panel p-5">
