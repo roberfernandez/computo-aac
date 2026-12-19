@@ -268,3 +268,17 @@ test('restore only fully detached linked days from matching backup without overw
  plan[1].days[work[1].day-1].manualEdited=true;
  assert.deepEqual(restore(),plan);
 });
+
+test('workday forecasts carry forward the most recent defined year only',()=>{
+  assert.equal(c.workdaysForYear(2019),undefined);
+  assert.equal(c.workdaysForYear(2025),210);
+  assert.equal(c.workdaysForYear(2026),209);
+  assert.equal(c.workdaysForYear(2027),207);
+  assert.equal(c.workdaysForYear(2028),207);
+  assert.equal(c.workdaysForYear(2035),207);
+  vm.runInContext('ANNUAL_WORKDAYS[2030]=205',c);
+  try{
+    assert.equal(c.workdaysForYear(2029),207);
+    assert.equal(c.workdaysForYear(2031),205);
+  }finally{vm.runInContext('delete ANNUAL_WORKDAYS[2030]',c);}
+});
