@@ -435,6 +435,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     });
     return()=>{active=false;};
   },[uid,year,annualReady,saved?.doc.extraido,calendarExists]);
+  const [welcomeMode,setWelcomeMode]=useState<"create"|"compare"|null>(null);
   const welcomeDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     if(auth!=="owner"||!uid||androidGuide||bridgePlatform==="checking")return;
@@ -448,6 +449,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     }catch{ /* The manual welcome link stays available if storage is blocked. */ }
   },[auth,uid,androidGuide,bridgePlatform]);
   function welcomeAction(compare:boolean){
+    setWelcomeMode(annualReady?(compare?"compare":"create"):null);
     welcomeDialog.current?.close();
     const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
     if(panel)panel.open=true;
@@ -631,11 +633,11 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </button>
         <p className="text-xs text-white/75">{canExtract?"Consulta el portal oficial de TMB.":"Recupera la còpia privada del teu compte. Per actualitzar-la, extreu i sincronitza el calendari des d’Android."} {calendarExists?"El calendari actual es conserva.":"Es prepararà automàticament el calendari perquè el revisis abans de desar-lo."}</p>
         {calendarExists&&<button type="button" disabled={busy||!calendarExists||!annualReady}
-          onClick={()=>{prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));}}
+          onClick={()=>{setWelcomeMode(null);prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));}}
           className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-3 font-semibold text-[#71d7cc] disabled:opacity-50">
           Contrastar calendari amb SAP
         </button>}
-        {calendarExists&&annualReady&&!calendarProposal&&<button type="button" className="w-full rounded-lg border border-white/25 p-2 text-sm" onClick={()=>{prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView());}}>Començar de zero amb SAP · Revisar proposta</button>}
+        {calendarExists&&annualReady&&!calendarProposal&&<button type="button" className="w-full rounded-lg border border-white/25 p-2 text-sm" onClick={()=>{setWelcomeMode(null);prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView());}}>Començar de zero amb SAP · Revisar proposta</button>}
         {(!calendarExists||!annualReady)&&<p className="text-xs text-white/65">{!calendarExists?"El contrast estarà disponible quan hi hagi un calendari desat.":"Per comparar, cal obtenir el calendari anual de SAP."}</p>}
         {bridgePlatform==="android"&&
           <div className="space-y-2">
@@ -706,13 +708,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           <button type="button" disabled={sendingAnnual} onClick={sendAnnual} className="w-full rounded border border-white/30 p-3">{sendingAnnual?"Desant…":"Sincronitzar el calendari amb altres dispositius"}</button>
         </div>}
         {saved.doc.anuales&&<div id="sap-annual-result" className="scroll-mt-20 space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
-          <p className="font-semibold text-[#71d7cc]">{calendarExists?"Contrast del calendari amb SAP TMB":"Proposta de calendari anual de SAP TMB"}</p>
+          <p className="font-semibold text-[#71d7cc]">{calendarExists&&welcomeMode!=="create"?"Contrast del calendari amb SAP TMB":"Proposta de calendari anual de SAP TMB"}</p>
           {!calendarExists&&!calendarProposal&&<button type="button" disabled={busy} onClick={prepareCalendarProposal}
             className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-2.5 text-sm font-semibold text-[#71d7cc]">Preparar proposta d’importació</button>}
           {calendarProposalError&&<p role="alert" className="text-xs text-amber-200">{calendarProposalError}</p>}
           {calendarProposal&&calendarProposal.year===year&&<div className="space-y-3">
-            {calendarExists&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/>}
-            <details open={!calendarExists} className="space-y-2"><summary className="cursor-pointer text-sm">Detalls del calendari SAP</summary>
+            {calendarExists&&welcomeMode!=="create"&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/>}
+            <details open={!calendarExists||welcomeMode==="create"} className="space-y-2"><summary className="cursor-pointer text-sm">Detalls del calendari SAP</summary>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.calendarRows}</b>Dies del calendari SAP</div>
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.activityRows}</b>Trams d’activitat</div>
@@ -734,11 +736,11 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
                 {calendarProposal.reviewBeforeAcceptance.map((item,index)=><li key={index}>{item}</li>)}
               </ul>
             </div>}
-            <button type="button" disabled={changing||busy} onClick={()=>requestChange()}
+            {welcomeMode!=="compare"&&<button type="button" disabled={changing||busy} onClick={()=>requestChange()}
               className="w-full rounded-lg border border-amber-300/60 px-3 py-3 text-sm font-semibold text-amber-200">
               {calendarExists?"Començar de zero amb SAP":"Importar el calendari"} · {year}
-            </button>
-            <button type="button" onClick={()=>{setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
+            </button>}
+            <button type="button" onClick={()=>{setWelcomeMode(null);setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
               className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">{calendarExists?"Tancar el contrast":"Cancel·lar proposta"}</button>
           </div>}
         </div>}
