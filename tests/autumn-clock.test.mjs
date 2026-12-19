@@ -53,11 +53,16 @@ test('Sunday evening no longer stays pending for a clock change that happened be
  const c=calc(p,d);assert.equal(c.shift,'18:46–00:50');assert.equal(c.nightHours,2.83);
  assert.ok(Number.isFinite(nightHoursFor([day(),d],2026,10,p)));
 });
-test('ordinary Saturdays, spring and unsupported years keep their rules',()=>{
+test('ordinary Saturdays and spring stay unchanged, autumn follows the service calendar',()=>{
  const p={...base,subturn:'T8.1'};
  assert.equal(calc(p,day({day:31})).shift,'20:30–03:00');
  assert.equal(calc(p,day({day:28}),3).shift,'20:30–03:00');
- assert.equal(calc(p,day({day:25}),10,2025).shift,'21:10–04:00');
+ assert.equal(calc(p,day({day:25}),10,2025).workedMinutes,390);
+ for(const [year,date] of [[2024,26],[2025,25],[2026,24],[2027,30]]){
+   const service=calc({...base,contract:'85.81'},day({day:date}),10,year);
+   assert.equal(service.shift,'21:10–05:00');
+   assert.equal(service.workedMinutes,530);
+ }
 });
 test('rest, reduced-day absence and explicit personal overrides are preserved',()=>{
  for(const status of ['DCOM','VACACIONES','RJ','ENFERMEDAD']){
@@ -85,7 +90,7 @@ test('all other official dates and profiles preserve existing journey, balance a
  const profiles=[...['85.81','85','78.91','78.14'].map(contract=>({...base,contract})),...['T8.1','T8.2','T8.3','T8.4','T8.5'].map(subturn=>({...base,subturn})),...['T1','T2','T4','T5'].map(turn=>({...base,turn}))];
  for(const row of fixtures){
   const [y,m,n]=row.fecha.split('-').map(Number);
-  if(row.fecha==='2026-10-24')continue;
+  if(m===10&&row.categoria_codigo==='DISSABTE_CANVI_HORA')continue;
   for(const p of profiles){
    const d=day({day:n}),before=old.api.calcDay(d,[d],y,m,p),after=calcDay(d,[d],y,m,p);
    for(const key of Object.keys(before)){
