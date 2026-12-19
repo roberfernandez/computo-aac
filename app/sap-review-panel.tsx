@@ -251,8 +251,8 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
     </details>)}
   </section>;
 }
-type SapReviewPanelProps={year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
-export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot}:SapReviewPanelProps){
+type SapReviewPanelProps={onImported?:(target:{plan:unknown;periods:unknown})=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
+export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot,onImported}:SapReviewPanelProps){
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
@@ -581,8 +581,20 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         if(prior[0]===null)localStorage.removeItem(keys[0]);else localStorage.setItem(keys[0],prior[0]);
         throw Error();
       }
-      sessionStorage.setItem("computo-sap-resume-year",String(year));
-      window.location.reload();
+      if(onImported){
+        onImported(target);
+        setConfirm(null);
+        setChanging(false);
+        setCalendarProposal(null);
+        setCalendarProposalSource(null);
+        setNotice("Calendari importat correctament.");
+        const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
+        if(panel)panel.open=false;
+        requestAnimationFrame(()=>document.getElementById("computo-calendar-view")?.scrollIntoView({block:"start"}));
+      }else{
+        sessionStorage.setItem("computo-sap-resume-year",String(year));
+        window.location.reload();
+      }
     }catch{
       setSwapError(committed?"Canvi desat al compte. Recarrega abans de continuar per recuperar la còpia sincronitzada.":"No s’ha pogut confirmar el canvi. Recarrega i comprova la sincronització i les còpies abans de repetir-lo.");
       setChanging(false);setConfirm(null);
