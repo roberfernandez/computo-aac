@@ -230,3 +230,24 @@ test("MINI and RJ only match within the same confirmed laudo period",()=>{
  second.extraHours=1;
  assert.equal(check(),"Diferència");
 });
+
+test("calendar comparison ignores payment metadata but preserves time and placement differences",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[segment("02.04.2026","18:46","25:20"),
+    segment("03.04.2026","00:50","01:20","Comp. Neg. Periodo Act")];
+  const proposal=buildSapCalendarProposal(doc);
+  const plan=structuredClone(proposal.yearPlan);
+  const current=plan[4].days[1];
+  current.paidExtensionMinutes=30;
+  const compare=()=>compareCalendarDays(proposal,plan).find(row=>row.date==="2026-04-02");
+  const before=JSON.stringify(plan);
+  assert.equal(compare().result,"Coincideix");
+  assert.equal(compare().explanation,"");
+  assert.equal(JSON.stringify(plan),before);
+  assert.equal(day(proposal,"2026-04-02").paidExtensionMinutes,undefined);
+  current.extraHours=29/60;
+  assert.equal(compare().result,"Diferència");
+  current.extraHours=0.5;
+  current.modificationPlacement="INICIO";
+  assert.equal(compare().result,"Diferència");
+});
