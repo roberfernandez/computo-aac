@@ -293,6 +293,10 @@ const ANNUAL_WORKDAYS: Record<number, number> = {
   2026: 209,
   2027: 207,
 };
+function workdaysForYear(year: number): number | undefined {
+  const basis = Object.keys(ANNUAL_WORKDAYS).map(Number).filter(y => y <= year);
+  return basis.length ? ANNUAL_WORKDAYS[Math.max(...basis)] : undefined;
+}
 const CONFIRMED_SPECIAL_RETRIBUTIVE_DAYS = [
   { from: 2023, month: 12, day: 25 },
   { from: 2024, month: 1, day: 1 },
@@ -1347,7 +1351,8 @@ function retributiveSummaryFor(plan: YearPlan, year: number, profile: UserProfil
 function roundingFactsFor(plan: YearPlan, year: number, profile: UserProfile): RoundingInput | null {
   const turn = profileTurn(profile), summer = isSummer(profile);
   const percent = summer ? Number(summerContractFor(profile,year).percentage) : Number(profile.contract);
-  if (!FULL_TIME_HOURS[year] || !ANNUAL_WORKDAYS[year] ||
+  const workdays = workdaysForYear(year);
+  if (!FULL_TIME_HOURS[year] || !workdays ||
       !(turn === "T8" && [75,78.14,78.91,85,85.81].includes(percent) || summer && percent === 75)) return null;
   if (turn === "T8" && percent === 75 && profile.subturn && !SUBTURNS.includes(profile.subturn)) return null;
   const contexts = summer
@@ -1388,7 +1393,7 @@ function roundingFactsFor(plan: YearPlan, year: number, profile: UserProfile): R
   });
   const bases = [...new Set(examples.map(row=>Number((decimalHoursFromMinutes(row.workedMinutes)-row.balanceHours).toFixed(2))))];
   return {year,profile:{turn,percent,subturn:turn==="T8"&&percent===75?profile.subturn||"T8.1":null},balanceMode:summer?"recognized-hours":"daily-balance",
-    companyBasisHours:!summer&&bases.length===1?bases[0]:undefined,fullTimeHours:FULL_TIME_HOURS[year],workdays:ANNUAL_WORKDAYS[year],examples,days};
+    companyBasisHours:!summer&&bases.length===1?bases[0]:undefined,fullTimeHours:FULL_TIME_HOURS[year],workdays,examples,days};
 }
 
 function copyRecognizedDays(input: DayData[]) {
@@ -6553,7 +6558,7 @@ export default function Home() {
       (a: number, b: any) => a + Number(b),
       0,
     ),
-    annualWorkdays = ANNUAL_WORKDAYS[year],
+    annualWorkdays = workdaysForYear(year),
     annualTheoreticalHours = theoreticalHours(year, profile),
     priorUsed = allCurrentDays.filter(
       (d) => d.status === "VAC_ANTERIOR",
@@ -6649,7 +6654,7 @@ export default function Home() {
                   ? `${summerSpan.label} · ${summerSpan.naturalDays} dies · ${year}`
                   : `Període segons el calendari · ${year}`
                 : annualWorkdays
-                  ? `${annualWorkdays} dies · ${year}`
+                  ? `${annualWorkdays} dies · ${year}${ANNUAL_WORKDAYS[year] == null ? " (previsió)" : ""}`
                   : `Dies per definir · ${year}`}
             </Badge>
             <div className="annual-hours" aria-label={`Hores de ${year}`}>
