@@ -82,7 +82,7 @@ test('credit allocation retains source journey without doubling AT82 compensatio
 });
 test('all other official dates and profiles preserve existing journey, balance and payroll results',async()=>{
  const {execFileSync}=await import('node:child_process');
- const original=execFileSync('git',['show','a2908543a9d841374a903a43f8b206cbc26ddd85:app/page.tsx'],{cwd:new URL('../',import.meta.url),encoding:'utf8'});
+ const original=execFileSync('git',['show','cf961dc60630268afdc2e3d09012c0993c2a7269:app/page.tsx'],{cwd:new URL('../',import.meta.url),encoding:'utf8'});
  const ast=ts.createSourceFile('page.tsx',original.slice(0,original.indexOf('export default function Home')),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
  const old=await calendarContext();
  vm.runInContext(ts.transpileModule(ast.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'\nglobalThis.api={calcDay};',old);
@@ -94,7 +94,6 @@ test('all other official dates and profiles preserve existing journey, balance a
   for(const p of profiles){
    const d=day({day:n}),before=old.api.calcDay(d,[d],y,m,p),after=calcDay(d,[d],y,m,p);
    for(const key of Object.keys(before)){
-    if(m===10&&row.categoria_codigo==='DIUMENGE_CANVI_HORA'&&key.startsWith('night'))continue;
     assert.equal(after[key],before[key],`${row.fecha}/${p.turn}/${p.contract}/${p.subturn}/${key}`);
    }
   }
