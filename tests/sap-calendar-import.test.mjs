@@ -216,17 +216,17 @@ test("service clock requires a matching autumn schedule and keeps SAP evidence",
  doc.anuales.actividades[0].Campo3="30:04";
  assert.equal(day(build(schedule),date).customEnd,"06:00");
 });
-test("MINI and RJ only match within the same confirmed laudo period",()=>{
+test("MINI is reconstructed from SAP laudo independently of old period identifiers",()=>{
  const doc=makeDocument();
  doc.anuales.actividades=[segment("02.03.2026","","","Laudo"),segment("03.03.2026","","","R.J.")];
  const p=buildSapCalendarProposal(doc), plan=structuredClone(p.yearPlan);
  const [first,second]=plan[3].days.slice(1,3);
  first.periodId="period-a";second.status="MINI";second.periodId="period-b";
  const check=()=>compareCalendarDays(p,plan).find(x=>x.date==="2026-03-03").result;
- assert.equal(check(),"Diferència");
+ assert.equal(check(),"Coincideix");
  second.periodId=first.periodId;
  assert.equal(check(),"Coincideix");
- assert.equal(p.yearPlan[3].days[2].status,"RJ");
+ assert.equal(p.yearPlan[3].days[2].status,"MINI");
  second.extraHours=1;
  assert.equal(check(),"Diferència");
 });
@@ -250,4 +250,78 @@ test("calendar comparison ignores payment metadata but preserves time and placem
   current.extraHours=0.5;
   current.modificationPlacement="INICIO";
   assert.equal(compare().result,"Diferència");
+});
+
+
+
+test("laudo links MINI across confirmed rests and months, stopping at work",()=>{
+ const doc=makeDocument();
+ for(const [date,status,activity] of [
+ ["2026-03-30","AGCG","Laudo"],["2026-03-31","AGCG","R.J."],
+ ["2026-04-01","DCOM","Descanso Semanal"],["2026-04-02","FEST","Descanso Semanal"],
+ ["2026-04-03","AGCG","R.J."],["2026-04-04","AGCG","Trabajo"],
+ ["2026-04-05","AGCG","R.J."]]){
+  doc.anuales.calendario.find(x=>x.Date===odataDate(date)).Phtd=status;
+  doc.anuales.actividades.push(segment(activityDate(date),"","",activity));
+ }
+ const before=JSON.stringify(doc),p=buildSapCalendarProposal(doc);
+ assert.equal(JSON.stringify(doc),before);
+ assert.equal(day(p,"2026-04-03").status,"MINI");
+ assert.equal(day(p,"2026-04-01").status,"DCOM");
+ assert.equal(day(p,"2026-04-02").status,"FEST");
+ assert.equal(day(p,"2026-04-05").status,"RJ");
+ const mini=p.periods.find(x=>x.kind==="MINI");
+ assert.deepEqual([mini.start,mini.end],["2026-03-30","2026-04-03"]);
+ assert.equal(day(p,"2026-03-30").periodId,mini.id);
+ assert.equal(day(p,"2026-04-01").periodId,mini.id);
+});
+test("uncovered days interrupt MINI without fabricating activity",()=>{
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.03.2026","","","Laudo"),segment("04.03.2026","","","R.J.")];
+ const p=buildSapCalendarProposal(doc);
+ assert.equal(day(p,"2026-03-04").status,"RJ");
+ assert.equal(p.periods.some(x=>x.kind==="MINI"),false);
+});
+
+test("positive compensation uses complete intervals and retains the account and direction",()=>{
+ for(const prior of [false,true])for(const start of [false,true]){
+  const doc=makeDocument(),label=prior?"Comp. Pos. Per. Anteri":"Comp. Pos. Periodo Act";
+  doc.anuales.actividades=[segment("02.04.2026",start?"18:46":"23:50",start?"19:46":"24:50",label)];
+  const p=buildSapCalendarProposal(doc),d=day(p,"2026-04-02");
+  assert.equal(d.status,"AGCG");
+  assert.equal(d.extraHours,-1);
+  assert.equal(d.modificationPlacement,start?"INICIO":"FINAL");
+  assert.equal(d.modificationAccount,prior?"ANTERIOR":"ACTUAL");
+ }
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","Comp. Pos. Periodo Act")];
+ assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"COMPUTO_POSITIVO_ACTUAL");
+ doc.anuales.actividades.push(segment("02.04.2026","18:46","24:50","Trabajo"));
+ assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"REVISAR");
+});
+
+test("positive compensation with missing or overlapping evidence remains specifically reviewable",()=>{
+ for(const [a,b] of [["",""],["20:00","21:00"],["18:00","19:00"]]){
+  const doc=makeDocument();
+  doc.anuales.actividades=[segment("02.04.2026",a,b,"Comp. Pos. Periodo Act")];
+  const p=buildSapCalendarProposal(doc);
+  assert.equal(day(p,"2026-04-02").status,"REVISAR");
+  assert.equal(p.provenance.find(x=>x.date==="2026-04-02").reviewFlags.some(x=>x.includes("no reconocida")),false);
+ }
+});
+
+test("prior RJ retains origin and mixed RJ with work is not silently discarded",()=>{
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","","","R.J. ANY ANTERIOR")];
+ let d=day(buildSapCalendarProposal(doc),"2026-04-02");
+ assert.equal(d.status,"VAC_ANTERIOR");assert.equal(d.priorOrigin,"RJ");
+ doc.anuales.actividades=[segment("02.04.2026","","","R.J."),segment("02.04.2026","18:46","24:50","Trabajo")];
+ assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"REVISAR");
+});
+test("the literal positive compensation legend label is accepted without fuzzy matching",()=>{
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","COMP. POS. PERIODO ACTUAL")];
+ assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"COMPUTO_POSITIVO_ACTUAL");
+ doc.anuales.actividades[0].Campo4="COMP. POS. PERIODO DESCONOCIDO";
+ assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"REVISAR");
 });
