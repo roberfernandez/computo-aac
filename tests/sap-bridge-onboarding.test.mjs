@@ -49,7 +49,7 @@ test("Chrome Web Store upload has manifest at the archive root, not a public use
 
 test("pilot opens above photo upload and keeps the alternative available",()=>{
  assert.match(panel,/<section className="panel !p-0 overflow-hidden"/);
- assert.match(panel,/<details className="group" open>\s*<summary className="flex min-h-11/);
+ assert.match(panel,/<details id="sap-pilot" className="group scroll-mt-24" open>\s*<summary className="flex min-h-11/);
  assert.match(panel,/<span className="text-sm font-semibold text-\[#f7ca6e\]">Calendari automàtic · SAP TMB<\/span>/);
  assert.match(panel,/<div className="space-y-3 border-t border-white\/15 p-3 sm:p-4">/);
  const page=readFileSync("app/page.tsx","utf8");
@@ -73,3 +73,11 @@ test("Android v0.3.4 build reuses the installed signing key and refuses silent k
  assert.match(build,/Do not generate a new key for an in-place update/);
 });
 
+
+test("pilot shortcut follows verified access and late session changes",()=>{
+ const page=readFileSync("app/page.tsx","utf8");
+ assert.match(page,/sapPilot&&<button[^]*?NOU · SAP/);
+ assert.match(panel,/window.addEventListener\("storage",changed\)/);
+ assert.match(panel,/if\(!active\|\|request!==seq\)return/);
+ assert.match(panel,/setAuth\("hidden"\);setUid\(""\);onPilot\(false\)/);
+});
