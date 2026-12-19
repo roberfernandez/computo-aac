@@ -8,12 +8,12 @@ test("desktop retrieves the private snapshot without offering an installer",()=>
  assert.match(panel,/if\(bridgePlatform!=="android"&&!desktopBridge\)\{\s*setSapSyncRetry/);
 });
 test("empty years prepare a draft and existing calendars compare without overwriting",()=>{
- assert.match(panel,/Obtenir dades de SAP TMB/);
+ assert.match(panel,/Actualitzar dades de SAP TMB/);
  assert.match(panel,/Contrastar el calendari amb SAP TMB/);
  assert.match(panel,/annualReady&&!calendarExists\)prepareEmptyYear/);
  assert.match(panel,/busy\|\|!calendarExists\|\|!annualReady/);
- assert.match(panel,/if\(calendarExists\)\{setNotice/);
- assert.match(panel,/onClick=\{acceptCalendarProposal\}/);
+ assert.match(panel,/if\(auth!=="owner"\)return null/);
+ assert.match(panel,/onClick=\{commitChange\}/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
  assert.match(panel,/Descarregar pont TMB · Android 0\.3\.5/);
@@ -47,12 +47,17 @@ test("Chrome Web Store upload has manifest at the archive root, not a public use
  assert.match(pages,/vars\.SAP_BRIDGE_CHROME_WEBSTORE_ID/);
 });
 
-test("SAP panel occupies only one compact expandable row by default",()=>{
+test("pilot opens above photo upload and keeps the alternative available",()=>{
  assert.match(panel,/<section className="panel !p-0 overflow-hidden"/);
- assert.match(panel,/<details className="group" ref=\{revealGuide\}>\s*<summary className="flex min-h-11/);
- assert.match(panel,/<span className="text-sm font-semibold text-\[#f7ca6e\]">Calendari i contrast amb SAP TMB<\/span>/);
+ assert.match(panel,/<details className="group" open>\s*<summary className="flex min-h-11/);
+ assert.match(panel,/<span className="text-sm font-semibold text-\[#f7ca6e\]">Calendari automàtic · SAP TMB<\/span>/);
  assert.match(panel,/<div className="space-y-3 border-t border-white\/15 p-3 sm:p-4">/);
- assert.doesNotMatch(panel,/<details className="group" open/);
+ const page=readFileSync("app/page.tsx","utf8");
+ assert.ok(page.indexOf("<SapReviewPanel")<page.indexOf("Altres mètodes"));
+ assert.match(panel,/Començar de zero amb SAP/);
+ assert.match(panel,/Crear còpia i restaurar/);
+ assert.match(panel,/computo_calendar_swap/);
+ assert.match(panel,/if\(!response.ok\)throw Error\(\);\s*committed=true/);
  assert.match(panel,/synchronizePrivateSap\(uid,year\)/);
  assert.match(panel,/Veure detall de les diferències/);
 });
