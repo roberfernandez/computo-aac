@@ -103,7 +103,7 @@ test('read-only adapter isolates recoveries, paid extensions, exceptional dates 
 test('rounding information is independent of SAP authorization, without new storage or networking',()=>{
  const panel=readFileSync(new URL('../app/sap-review-panel.tsx',import.meta.url),'utf8');
  assert.match(panel,/if\(auth!=="owner"\)return null;/);
- assert.match(panel,/void verifiedOwner\(\)/);
+ assert.match(panel,/const id=await verifiedOwner\(\)/);
  assert.doesNotMatch(panel,/RoundingImpactPanel|RoundingInput/);
  assert.match(source,/<RoundingImpactPanel/);
  const view=readFileSync(new URL('../app/rounding-impact-panel.tsx',import.meta.url),'utf8');
@@ -231,4 +231,5 @@ test('years with defined bases use each annual proportion without intermediate r
   assert.equal(report.ready,true);near(report.meanHours,full*Number(contract)/100/days);
  }
 });
+
 
