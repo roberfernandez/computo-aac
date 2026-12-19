@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useEffectEvent,useState} from "react";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
@@ -22,12 +22,6 @@ type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
 const SAP_BRIDGE_ANDROID_APK="/computo-aac/downloads/computo-pont-tmb-v0.3.5.apk";
-// Chrome only allows normal Windows users to install an extension through Chrome Web Store.
-// The ID is set only after Google approves the private pilot; never link a manual ZIP as the default.
-const SAP_BRIDGE_WINDOWS_EXE="https://github.com/roberfernandez/computo-aac/releases/download/sap-windows-installer-v0.2.0/PontSAP-Windows-Instalador-Prueba-v0.2.0.exe";
-const SAP_BRIDGE_CHROME_WEBSTORE_ID=process.env.NEXT_PUBLIC_SAP_BRIDGE_CHROME_WEBSTORE_ID||"";
-const SAP_BRIDGE_CHROME_WEBSTORE_URL=/^[a-p]{32}$/.test(SAP_BRIDGE_CHROME_WEBSTORE_ID)
-  ?"https://chromewebstore.google.com/detail/"+SAP_BRIDGE_CHROME_WEBSTORE_ID:null;
 const dayFmt=(date:string)=>new Date(date).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"});
 function openPrivateDb():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
@@ -260,7 +254,6 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
-  const [isWindows,setIsWindows]=useState(false);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
   const [androidGuide,setAndroidGuide]=useState(false);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
@@ -295,7 +288,6 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     const ua=navigator.userAgent;
     queueMicrotask(()=>{
       if(!active)return;
-      setIsWindows(/Windows NT/i.test(ua));
       setBridgePlatform(/Android/i.test(ua)?"android":/Windows|Macintosh|Linux/i.test(ua)?"desktop":"unsupported");
       if(new URLSearchParams(window.location.search).get("pont")==="instala-android"){
         setAndroidGuide(true);
@@ -369,6 +361,22 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   },[auth,uid,year]);
   // Les valoracions mínimes SAP i les revisions es desen a l'espai privat amb RLS.
   // Les credencials TMB, el calendari complet i els tiquets segueixen fora del núvol.
+  const prepareEmptyYear=useEffectEvent(()=>{
+    if(!calendarExists&&saved?.doc.ano===year&&saved.doc.anuales)prepareCalendarProposal();
+  });
+  const annualReady=!!saved?.doc.anuales&&saved.doc.ano===year;
+  useEffect(()=>{
+    let active=true;
+    queueMicrotask(()=>{
+      if(!active)return;
+      setCalendarProposal(null);
+      setCalendarProposalSource(null);
+      setCalendarProposalError("");
+      if(annualReady&&!calendarExists)prepareEmptyYear();
+    });
+    return()=>{active=false;};
+  },[uid,year,annualReady,saved?.doc.extraido,calendarExists]);
+  const canExtract=bridgePlatform==="android"||desktopBridge;
   if(auth!=="owner")return null;
   const comparison=saved?compareSapToComputo(saved.doc,facts??localFacts(year)):null;
   const differences:Difference[]=comparison?.ready?comparison.rows.filter((r:Difference)=>r.status==="diff"||r.status==="temporal"):[];
@@ -377,13 +385,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const completed=(comparison?.summary?.match||0)+(comparison?.summary?.diff||0)+(comparison?.summary?.temporal||0);
   const reviewDays=differenceDaySummary(toReview),acceptedDays=differenceDaySummary(accepted);
   async function launchSap(){
-    // En ordinador cal el pont de Chrome; no generem tiquets inútils.
-    if(bridgePlatform==="desktop"&&!desktopBridge){
-      setNotice("Per fer el contrast des d'aquest ordinador, segueix la guia d'instal·lació del pont de Chrome que tens just a sota.");
-      return;
-    }
     if(bridgePlatform!=="android"&&!desktopBridge){
-      setNotice("El pont actual funciona amb Chrome d'ordinador o amb l'auxiliar Android.");
+      setSapSyncRetry(v=>v+1);
       return;
     }
     setBusy(true);setNotice("");
@@ -487,60 +490,26 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     <section className="panel !p-0 overflow-hidden" aria-label="Contrast experimental amb TMB">
       <details className="group">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
-          <span className="text-sm font-semibold text-[#f7ca6e]">Contrastar dades amb TMB</span>
+          <span className="text-sm font-semibold text-[#f7ca6e]">Calendari i contrast amb SAP TMB</span>
           <span className="flex shrink-0 items-center gap-2">
             {saved&&<span className="text-[11px] text-emerald-200">SAP {year}</span>}
             <span aria-hidden="true" className="text-sm text-white/60 transition-transform group-open:rotate-180">⌄</span>
           </span>
         </summary>
         <div className="space-y-3 border-t border-white/15 p-3 sm:p-4">
-          <p className="text-xs text-white/60">Contrasta les dades de Còmput amb les valoracions laborals que TMB ha registrat. Cap diferència implica per si sola un error de TMB ni de Còmput. <span className="text-amber-200">Prova privada.</span></p>
       <div className="space-y-3 rounded-lg border border-white/15 bg-[#0b2029] p-3">
-        <button type="button" disabled={busy||bridgePlatform==="checking"||(bridgePlatform==="desktop"&&!desktopBridge)||bridgePlatform==="unsupported"}
+        <button type="button" disabled={busy||bridgePlatform==="checking"||(!canExtract&&sapSyncState==="checking")}
           onClick={()=>void launchSap()}
-          className="w-full rounded-lg border border-[#f7ca6e]/60 bg-[#f7ca6e]/10 px-3 py-3 font-semibold text-[#f7ca6e] disabled:cursor-not-allowed disabled:opacity-50">
-          {busy?"Verificant accés…":"Contrastar dades amb TMB · "+year}
+          className="w-full rounded-lg border border-[#f7ca6e]/60 bg-[#f7ca6e]/10 px-3 py-3 font-semibold text-[#f7ca6e] disabled:opacity-50">
+          {busy?"Verificant accés…":"Obtenir dades de SAP TMB · "+year}
         </button>
-        {bridgePlatform==="desktop"&&desktopBridge&&
-          <p className="text-xs text-emerald-200">Pont de Chrome detectat. Ja pots contrastar les dades amb TMB des d&apos;aquest ordinador.</p>}
-        {isWindows&&bridgePlatform==="desktop"&&<div className="space-y-2">
-              <a href={SAP_BRIDGE_WINDOWS_EXE} target="_blank" rel="noopener noreferrer"
-                className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
-                Descarregar instal·lador Pont SAP · Windows 0.2.0 (EXE)
-              </a>
-          <p className="text-xs text-amber-200">Versió de prova sense signatura digital per a Chrome. Cal activar l’extensió manualment. Si el pont ja funciona, no cal reinstal·lar-lo.</p>
-        </div>}
-        {bridgePlatform==="desktop"&&!desktopBridge&&
-          <div className="space-y-3 rounded-lg border border-amber-400/35 bg-[#091b23] p-3">
-            <p className="text-sm font-semibold text-amber-200">{saved?"Pots consultar el contrast SAP en aquest ordinador":"Encara no hi ha dades SAP per consultar"}</p>
-            <p className="text-xs text-white/70">{saved?"Les valoracions s&apos;han recuperat del teu compte privat. No necessites instal·lar cap extensió per consultar-les.":"Pots importar els registres des de l&apos;Android i es recuperaran automàticament aquí amb el mateix compte de Còmput."}</p>
-            {isWindows&&<details className="rounded border border-white/20 p-2">
-              <summary className="cursor-pointer text-xs text-white/70">Com instal·lar el pont de Windows</summary>
-              <div className="mt-3 space-y-3">
-                <p className="text-xs text-white/70">La instal·lació provisional del pont de Chrome requereix passos manuals. No és necessària per consultar les dades sincronitzades.</p>
-            {SAP_BRIDGE_CHROME_WEBSTORE_URL?<>
-              <a href={SAP_BRIDGE_CHROME_WEBSTORE_URL} target="_blank" rel="noopener noreferrer"
-                className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
-                Instal·lar Pont SAP a Chrome
-              </a>
-              <p className="text-xs text-white/80">Chrome obrirà la fitxa de l&apos;extensió a Chrome Web Store. Prem «Afegeix a Chrome», confirma els permisos i torna aquí. No cal descarregar cap ZIP ni buscar carpetes.</p>
-            </>:<>
-
-              <p className="text-xs text-white/80">Descàrrega directa de l&apos;instal·lador provisional (EXE) de la versió 0.2.0. No cal descarregar ni descomprimir cap ZIP.</p>
-              <ol className="list-decimal space-y-1.5 pl-5 text-xs text-white/80">
-                <li>Obre el fitxer EXE que acaba de descarregar Chrome. És una versió de prova sense signatura digital.</li>
-                <li>L&apos;instal·lador prepararà els fitxers, copiarà la ruta de la carpeta i obrirà Chrome a extensions.</li>
-                <li>A Chrome, activa <b>Mode de desenvolupador</b>, prem <b>Carrega sense empaquetar</b> i enganxa la carpeta copiada.</li>
-                <li>Torna a Còmput i recarrega aquesta pàgina per detectar el pont.</li>
-              </ol>
-              <p className="text-[11px] text-amber-200">Instal·lació de prova només per a comptes autoritzats. Google encara ha de revisar la instal·lació directa des de Chrome Web Store. No desactivis la protecció de Windows ni modificis polítiques de Chrome.</p>
-            </>}
-            <button type="button" className="w-full rounded border border-white/30 px-3 py-2 text-xs font-medium"
-              onClick={()=>window.location.reload()}>Comprovar instal·lació · Recarregar Còmput</button>
-            <p className="text-[11px] text-white/55">Pilot limitat a comptes autoritzats. Utilitza només el teu perfil de Chrome i la teva sessió corporativa.</p>
-              </div>
-            </details>}
-          </div>}
+        <p className="text-xs text-white/75">{canExtract?"Consulta el portal oficial de TMB.":"Recupera la còpia privada del teu compte. Per actualitzar-la, extreu i sincronitza el calendari des d’Android."} {calendarExists?"El calendari actual es conserva.":"Es prepararà automàticament el calendari perquè el revisis abans de desar-lo."}</p>
+        <button type="button" disabled={busy||!calendarExists||!annualReady}
+          onClick={()=>{prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));}}
+          className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-3 font-semibold text-[#71d7cc] disabled:opacity-50">
+          Contrastar el calendari amb SAP TMB · {year}
+        </button>
+        {(!calendarExists||!annualReady)&&<p className="text-xs text-white/65">{!calendarExists?"El contrast estarà disponible quan hi hagi un calendari desat.":"Per comparar, cal obtenir el calendari anual de SAP."}</p>}
         {bridgePlatform==="android"&&
           <div className="space-y-2">
             <p className="text-xs text-white/70">Android · El pont TMB s&apos;obrirà en la seva aplicació. Inicia sessió al portal oficial quan ho demani.</p>
@@ -561,10 +530,6 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               <p className="text-[11px] text-white/55">El navegador no pot confirmar sempre si l&apos;APK ja està instal·lada. Si el pont s&apos;obre bé, no cal tornar-la a instal·lar.</p>
             </div>}
           </div>}
-        {bridgePlatform==="unsupported"&&
-          <p className="text-xs text-amber-200">Actualment el contrast automàtic requereix Chrome d&apos;ordinador amb extensió o l&apos;auxiliar Android.</p>}
-        {bridgePlatform==="desktop"&&desktopBridge&&
-          <p className="text-xs text-white/60">Les dades SAP es guarden localment al teu Chrome, sense compartir-les amb altres usuaris.</p>}
       </div>
       <details><summary className="cursor-pointer text-xs text-white/60">Importació manual existent</summary>
       <p className="text-sm font-semibold text-[#f7ca6e]">2 · Importar i contrastar les dades</p>
@@ -597,15 +562,10 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           <p>Opcional. Desa al compte privat de Supabase una còpia per a aquest any amb torns, horaris, tipus d’activitat (poden revelar dades de salut) i saldo de vacances. Substitueix la còpia de transferència anterior. S’exclouen identificadors de personal, notes i credencials.</p>
           <button type="button" disabled={sendingAnnual} onClick={sendAnnual} className="w-full rounded border border-white/30 p-3">{sendingAnnual?"Desant…":"Sincronitzar el calendari amb altres dispositius"}</button>
         </div>}
-        {saved.doc.anuales&&<div className="space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
-          <div>
-            <p className="font-semibold text-[#71d7cc]">Importar calendari anual des de SAP</p>
-            <p className="mt-1 text-xs text-white/65">Reconstrueix el calendari a partir de CalendarioSet i ActividadCalSet. Primer es genera una proposta; no es modifica res fins que la revisis i l’acceptis.</p>
-          </div>
-          {!calendarProposal&&<button type="button" disabled={busy} onClick={prepareCalendarProposal}
-            className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-2.5 text-sm font-semibold text-[#71d7cc] disabled:opacity-50">
-            Preparar proposta d’importació
-          </button>}
+        {saved.doc.anuales&&<div id="sap-annual-result" className="scroll-mt-20 space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
+          <p className="font-semibold text-[#71d7cc]">{calendarExists?"Contrast del calendari amb SAP TMB":"Proposta de calendari anual de SAP TMB"}</p>
+          {!calendarExists&&!calendarProposal&&<button type="button" disabled={busy} onClick={prepareCalendarProposal}
+            className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-2.5 text-sm font-semibold text-[#71d7cc]">Preparar proposta d’importació</button>}
           {calendarProposalError&&<p role="alert" className="text-xs text-amber-200">{calendarProposalError}</p>}
           {calendarProposal&&calendarProposal.year===year&&<div className="space-y-3">
             <div className="grid grid-cols-2 gap-2 text-xs">
@@ -624,13 +584,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             </div>
             {calendarExists&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/> }
             {calendarProposal.reviewBeforeAcceptance.length>0&&<div className="rounded border border-amber-400/25 bg-amber-400/5 p-2">
-              <p className="text-xs font-semibold text-amber-200">Revisions abans d’acceptar</p>
+              <p className="text-xs font-semibold text-amber-200">{calendarExists?"Observacions del contrast":"Revisions abans d’acceptar"}</p>
               <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-white/75">
                 {calendarProposal.reviewBeforeAcceptance.map((item,index)=><li key={index}>{item}</li>)}
               </ul>
             </div>}
             {calendarExists ? (
-              <p className="text-xs text-amber-200">Ja existeix un calendari per a {year}. Aquesta importació no el sobreescriu.</p>
+              <p className="text-xs text-amber-200">El contrast no modifica el calendari de {year}.</p>
             ) : (
               <>
                 <p className="text-[11px] text-white/60">En acceptar, el calendari i els períodes es desaran amb la sincronització habitual de Còmput. Les seccions SAP completes es conservaran només en aquest dispositiu.</p>
@@ -641,7 +601,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               </>
             )}
             <button type="button" onClick={()=>{setCalendarProposal(null);setCalendarProposalSource(null);setCalendarProposalError("");}}
-              className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">Cancel·lar proposta</button>
+              className="w-full rounded border border-white/20 px-3 py-2 text-xs text-white/75">{calendarExists?"Tancar el contrast":"Cancel·lar proposta"}</button>
           </div>}
         </div>}
         {saved&&!saved.doc.anuales&&<p className="rounded border border-amber-400/25 p-2 text-xs text-amber-200">Només hi ha valoracions en aquest dispositiu. Al dispositiu d’origen, prem «Sincronitzar el calendari amb altres dispositius» i després torna aquí. Si l’extracció original tampoc té calendari, actualitza el pont i extreu les dades de nou.
