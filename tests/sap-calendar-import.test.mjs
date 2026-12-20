@@ -325,3 +325,36 @@ test("the literal positive compensation legend label is accepted without fuzzy m
  doc.anuales.actividades[0].Campo4="COMP. POS. PERIODO DESCONOCIDO";
  assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"REVISAR");
 });
+
+test("daily SAP holiday units distinguish proportional and E modes without changing the shift",()=>{
+ for(const [label,mode] of [["Plus Festivo Oficial","PROPORTIONAL"],["P.Festivo Oficial E","E"]]){
+  const doc=makeDocument();
+  doc.anuales.actividades=[segment("02.02.2026","18:46","24:50","Trabajo")];
+  doc.valoraciones={"2026-02":[{Date:odataDate("2026-02-02"),LongText:label,Number:"1.00",Tmtype:"Días"}]};
+  const p=buildSapCalendarProposal(doc),d=day(p,"2026-02-02");
+  assert.equal(d.officialHolidayMode,mode);assert.equal(d.status,"AGCG");
+  assert.equal(d.extraHours,0);
+  const previous=structuredClone(p.yearPlan);delete previous[2].days[1].officialHolidayMode;
+  assert.equal(compareCalendarDays(p,previous).find(r=>r.date==="2026-02-02").result,"Diferència");
+ }
+});
+
+test("worked holiday E, zero units, duration and missing valuations never imply official holiday E",()=>{
+ for(const entries of [[],[{LongText:"P.Festivo Trabajado E",Number:"1"}],
+  [{LongText:"P.Festivo Oficial E",Number:"0"}]]){
+  const doc=makeDocument();
+  doc.anuales.actividades=[segment("02.02.2026","18:46","30:00","Trabajo")];
+  doc.valoraciones={"2026-02":entries.map(x=>({Date:odataDate("2026-02-02"),...x}))};
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-02-02").officialHolidayMode,undefined);
+ }
+});
+
+test("conflicting holiday modalities preserve the day and request review of that detail",()=>{
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.02.2026","18:46","24:50","Trabajo")];
+ doc.valoraciones={"2026-02":["Plus Festivo Oficial","P.Festivo Oficial E"].map(LongText=>({
+  Date:odataDate("2026-02-02"),LongText,Number:"1"}))};
+ const p=buildSapCalendarProposal(doc),d=day(p,"2026-02-02");
+ assert.equal(d.officialHolidayMode,undefined);assert.equal(d.status,"AGCG");
+ assert.ok(p.reviewBeforeAcceptance.some(x=>x.includes("modalitats de festiu")));
+});
