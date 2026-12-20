@@ -1,6 +1,7 @@
 # Editor de ajustes de jornada · 20-12-2026
 
-Estado: candidata preparada; pendiente de publicación y de validación expresa de Róber.
+Estado: candidata publicada mediante PR #107 (merge `5b48bb6`, despliegue Pages
+50622728341 en verde); pendiente de validación expresa de Róber.
 Seguimiento: PR #107, `fix/simple-hour-adjustments`.
 Referencia de partida: `07ac560` (main, importación de modalidades de festivo).
 
@@ -42,3 +43,14 @@ La categoría, los pluses, los importes y la procedencia SAP siguen conservados.
 La validación de uso en el dispositivo corresponde a Róber; no se marca validada
 esta candidata hasta que la confirme. Comprobar 5 min, 24:55/00:55 y 27:00/03:00
 al partir de una salida prevista 00:50, y reapertura de la fecha guardada.
+
+## Texto de la opción · 20-12-2026
+
+La opción pasa a mostrarse como «Ajustar la jornada (retard) / còmput per hores».
+Es un cambio de presentación compartido por los selectores individual y múltiple.
+No modifica los ajustes ni los datos existentes.
+
+Consulta sobre «Festiu especial operatiu»: el código FESTIVO_ESPECIAL aplica
+FRIDAY_EVE igual que VISPERA_MANUAL. Para T8 85,81 % es 18:46–02:50. No se ha
+cambiado ni retirado esta opción; su nombre confuso queda identificado para una
+posible revisión posterior, sin atribuirle un plus automático por el nombre.
