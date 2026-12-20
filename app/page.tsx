@@ -109,6 +109,8 @@ type DayData = {
   extraHours: number;
   modificationPlacement?: ModificationPlacement;
   modificationAccount?: "ACTUAL" | "ANTERIOR";
+  // Transient validation from the editor; cleared before saving.
+  modificationInputErrors?: Partial<Record<"start" | "end", string>>;
   startExtraMinutes?: number;
   endExtraMinutes?: number;
   customStart?: string;
@@ -509,6 +511,28 @@ function clockMinutes(value: string) {
 function clockLabel(total: number) {
   const normalized = ((Math.round(total) % 1440) + 1440) % 1440;
   return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
+}
+// A civil clock is placed nearest the planned endpoint. Extended hours (24–47)
+// explicitly identify the next service day and are never silently wrapped.
+function adjustmentClockMinutes(value: string, reference: number): number | null {
+  const match = /^(\d{1,2}):([0-5]\d)$/.exec(value.trim());
+  if (!match || Number(match[1]) > 47 || !Number.isFinite(reference)) return null;
+  const total = Number(match[1]) * 60 + Number(match[2]);
+  return total >= 1440 ? total : total + Math.round((reference - total) / 1440) * 1440;
+}
+function adjustmentClockDelta(value: string, reference: number, entry: boolean): number | null {
+  const actual = adjustmentClockMinutes(value, reference);
+  return actual === null ? null : entry ? reference - actual : actual - reference;
+}
+function adjustmentDurationLabel(minutes: number) {
+  const absolute = Math.abs(Math.round(minutes));
+  return `${minutes < 0 ? "−" : "+"}${Math.floor(absolute / 60) ? `${Math.floor(absolute / 60)} h ` : ""}${absolute % 60} min`;
+}
+function personalDayNote(note: string) {
+  return note.startsWith("SAP CalendarioSet ·") ? note.split("\n\n").slice(1).join("\n\n") : note;
+}
+function withPersonalDayNote(note: string, personal: string) {
+  return note.startsWith("SAP CalendarioSet ·") ? note.split("\n\n")[0] + (personal ? `\n\n${personal}` : "") : personal;
 }
 function elapsedMinutes(start: string, end: string) {
   const a = clockMinutes(start),
@@ -5333,11 +5357,14 @@ function modificationFields(d: DayData): Partial<DayData> {
     endExtraMinutes: d.endExtraMinutes || 0,
     customStart: d.customStart,
     customEnd: d.customEnd,
+    modificationInputErrors: d.modificationInputErrors,
   };
 }
 function modificationError(d: DayData, days: DayData[], year: number, month: number, profile: UserProfile): string {
   if (d.special !== "MODIFICACION") return "";
   const fail = (message: string) => `Día ${d.day}: ${message}`;
+  const inputError = Object.values(d.modificationInputErrors || {}).find(Boolean);
+  if (inputError) return fail(inputError);
   if (d.modificationPlacement === "PERSONALIZADO") {
     if (![d.customStart, d.customEnd].every(time => typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)))
       return fail("indica entrada y salida válidas.");
@@ -6141,7 +6168,7 @@ export default function Home() {
       label = bulkSituationLabel(bulkSituation);
     const invalid = nextDays.filter(d => selectedDays.has(d.day)).map(d => modificationError(d, days, year, month, profile)).find(Boolean);
     if (invalid) { setMessage(invalid); return; }
-    commitMonth(nextDays);
+    commitMonth(nextDays.map(day => ({ ...day, modificationInputErrors: undefined })));
     cancelMultiSelection();
     setMessage(
       `${label} aplicat a ${count} ${count === 1 ? "dia" : "dies"} de ${MONTHS[month - 1]}.`,
@@ -6306,7 +6333,7 @@ export default function Home() {
     commitMonth(
       days.map((d) =>
         d.day === selected.day
-          ? { ...selected, periodId: undefined, manualEdited: true }
+          ? { ...selected, modificationInputErrors: undefined, periodId: undefined, manualEdited: true }
           : d,
       ),
     );
@@ -7642,25 +7669,7 @@ export default function Home() {
                     ))}
                   </SelectContent>
                 </Select>
-                {selected.special !== "NINGUNA" && (
-                  <div className="mt-2 rounded-lg border border-[#eeb64b]/20 bg-[#eeb64b]/7 px-3 py-2 text-xs">
-                    <span className="text-white/45">
-                      Combinació aplicada:{" "}
-                    </span>
-                    <b className="text-[#ffd173]">
-                      {computoText(statusLabel[selected.status])} ·{" "}
-                      {computoText(specialLabel[selected.special])}
-                    </b>
-                  </div>
-                )}
-                {(() => {
-                  const category = calendarCategory(year, month, selected.day);
-                  return <p className="mt-2 rounded-xl border border-[#eeb64b]/25 p-3 text-sm">
-                    {category.source === "corrected" ? "Categoria corregida a Còmput" : category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {calendarServiceLabel(category.code?.replaceAll("_", " ") || "No disponible · còmput pendent")}.
-                    {category.source === "estimated" ? " S’actualitzarà quan es carregui el calendari oficial." : " Es consulta per data i no es modifica des del calendari personal."}
-                    {calendarServiceClockChange(year, month, selected.day) && " Aquest servei de dissabte travessa el canvi d’hora."}
-                  </p>;
-                })()}
+
               </div>
               {selected.status === "COMPUTO_ANTERIOR" && (
                 <div className="rounded-xl border border-[#eeb64b]/25 bg-[#eeb64b]/8 p-3 text-xs leading-5 text-white/65">
@@ -7690,21 +7699,36 @@ export default function Home() {
                 </div>}
                 {selected.status === "PERMISO" && <label className="flex gap-2 text-sm"><input type="checkbox" checked={selected.permissionKind==="FAMILY_MEDICAL_FULL_DAY"} onChange={e=>setSelected({...selected,permissionKind:e.target.checked?"FAMILY_MEDICAL_FULL_DAY":undefined})}/>Acompanyament mèdic familiar de jornada completa · sense Plus Conveni</label>}
                 {!!selected.paidExtensionMinutes&&<p className="rounded border border-emerald-400/25 p-2 text-xs text-emerald-200">Prolongació física de {selected.paidExtensionMinutes} min abonada a part. Dues compensacions econòmiques confirmades; no s’afegeix una segona hora física ni cap reclamació pendent.</p>}
-                {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
+
 
               {selected.special === "MODIFICACION" && (
                 <>
-                  <ModificationFields day={selected} year={year} onChange={setSelected} />
+                  <ModificationFields key={`${year}-${month}-${selected.day}`} day={selected} year={year} baseShift={calcDay({ ...selected, special: "NINGUNA", modificationAccount: undefined }, days, year, month, profile).shift} onChange={setSelected} />
                   <p className="text-sm text-[#8ee9df]">Horari resultant: {calcDay(selected, days, year, month, profile).shift}</p>
                   {modificationError(selected, days, year, month, profile) && <p role="alert" className="text-sm text-red-300">{modificationError(selected, days, year, month, profile)}</p>}
                 </>
               )}
+              <details className="rounded-xl border border-white/10 p-3 text-sm">
+                <summary className="cursor-pointer text-white/65">Detalls avançats</summary>
+                <div className="mt-3 space-y-3">
+                {(() => {
+                  const category = calendarCategory(year, month, selected.day);
+                  return <p className="mt-2 rounded-xl border border-[#eeb64b]/25 p-3 text-sm">
+                    {category.source === "corrected" ? "Categoria corregida a Còmput" : category.source === "official" ? "Categoria oficial TMB" : category.source === "estimated" ? "Categoria estimada" : "Categoria oficial TMB"}: {calendarServiceLabel(category.code?.replaceAll("_", " ") || "No disponible · còmput pendent")}.
+                    {category.source === "estimated" ? " S’actualitzarà quan es carregui el calendari oficial." : " Es consulta per data i no es modifica des del calendari personal."}
+                    {calendarServiceClockChange(year, month, selected.day) && " Aquest servei de dissabte travessa el canvi d’hora."}
+                  </p>;
+                })()}
+                {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
+                  {selected.note.startsWith("SAP CalendarioSet ·") && <p className="text-xs text-white/45">Origen: {selected.note.split("\n\n")[0]}</p>}
+                </div>
+              </details>
               <div>
-                <Label>Nota</Label>
+                <Label>Nota personal (opcional)</Label>
                 <Input
-                  value={selected.note}
+                  value={personalDayNote(selected.note)}
                   onChange={(e) =>
-                    setSelected({ ...selected, note: e.target.value })
+                    setSelected({ ...selected, note: withPersonalDayNote(selected.note, e.target.value) })
                   }
                   placeholder="Permís, incidència, motiu…"
                 />
@@ -7716,6 +7740,7 @@ export default function Home() {
                 </Button>
                 <Button
                   className="bg-[#eeb64b] font-bold text-[#112128] hover:bg-[#ffd173]"
+                  disabled={!!modificationError(selected, days, year, month, profile)}
                   onClick={updateSelected}
                 >
                   Aplica el canvi
@@ -7729,36 +7754,85 @@ export default function Home() {
   );
 }
 
-function ModificationFields({ day, year, onChange }: { day: DayData; year: number; onChange: (day: DayData) => void }) {
+type AdjustmentInputMode = "MINUTES" | "DURATION" | "CLOCK";
+function EndpointAdjustment({ label, entry, minutes, reference, mode, onChange }: {
+  label: string; entry: boolean; minutes: number; reference?: number; mode: AdjustmentInputMode;
+  onChange: (minutes: number | null, error?: string) => void;
+}) {
+  const [clockDraft, setClockDraft] = useState<string | null>(null);
+  const [negative, setNegative] = useState(minutes < 0);
+  const actual = reference === undefined ? undefined : reference + (entry ? -minutes : minutes);
+  const magnitude = Math.abs(Math.round(minutes));
+  const durationChange = (hours: number, remainder: number, minus = negative) => {
+    const valid = Number.isInteger(hours) && hours >= 0 && Number.isInteger(remainder) && remainder >= 0 && remainder < 60;
+    onChange(valid ? (minus ? -1 : 1) * (hours * 60 + remainder) : null, valid ? undefined : "Indica hores enteres i minuts entre 0 i 59.");
+  };
+  return <div className="space-y-2">
+    <Label>{label}</Label>
+    {mode === "CLOCK" ? <>
+      <Input aria-label={label} type="text" inputMode="text" placeholder="00:55 o 24:55"
+        value={clockDraft ?? (actual === undefined ? "" : clockLabel(actual))}
+        onChange={e => {
+          const text = e.target.value;
+          setClockDraft(text);
+          const delta = reference === undefined ? null : adjustmentClockDelta(text, reference, entry);
+          onChange(delta, delta === null ? "Indica una hora vàlida, com 00:55 o 24:55." : undefined);
+        }} />
+      {actual !== undefined && <p className="text-xs text-white/60">{clockLabel(actual)}{actual >= 1440 ? " de l’endemà" : actual < 0 ? " del dia anterior" : ""} · {adjustmentDurationLabel(minutes)}</p>}
+    </> : mode === "DURATION" ? <div className="grid grid-cols-3 gap-2">
+      <div><Label>Signe</Label><select aria-label={`Signe · ${label}`} className="w-full rounded bg-[#102b35] p-2" value={negative ? "-" : "+"} onChange={e => { const minus = e.target.value === "-"; setNegative(minus); durationChange(Math.floor(magnitude / 60), magnitude % 60, minus); }}><option value="+">+ Més temps</option><option value="-">− Menys temps</option></select></div>
+      <div><Label>Hores</Label><Input aria-label={`Hores · ${label}`} type="number" min="0" step="1" value={Math.floor(magnitude / 60)} onChange={e => durationChange(Number(e.target.value), magnitude % 60)} /></div>
+      <div><Label>Minuts</Label><Input aria-label={`Minuts · ${label}`} type="number" min="0" max="59" step="1" value={magnitude % 60} onChange={e => durationChange(Math.floor(magnitude / 60), Number(e.target.value))} /></div>
+    </div> : <Input aria-label={label} className="compute-edit" type="number" step="1" value={Math.round(minutes)} onChange={e => onChange(Number(e.target.value))} />}
+  </div>;
+}
+function ModificationFields({ day, year, baseShift, onChange }: { day: DayData; year: number; baseShift?: string; onChange: (day: DayData) => void }) {
+  const [mode, setMode] = useState<AdjustmentInputMode>("MINUTES");
   const patch = (change: Partial<DayData>) => onChange({ ...day, ...change });
+  const placement = day.modificationPlacement || "FINAL";
+  const parts = baseShift?.split("–");
+  const start = parts?.length === 2 ? clockMinutes(parts[0]) : NaN;
+  const endClock = parts?.length === 2 ? clockMinutes(parts[1]) : NaN;
+  const end = endClock < start ? endClock + 1440 : endClock;
+  const hasReference = Number.isFinite(start) && Number.isFinite(end);
+  const endpoint = (entry: boolean) => {
+    const key = entry ? "start" : "end";
+    const minutes = placement === "AMBOS" ? (entry ? day.startExtraMinutes : day.endExtraMinutes) || 0 : Math.round(day.extraHours * 60);
+    const label = mode === "CLOCK" ? entry ? "Hora real d’entrada" : "Hora real de sortida" : placement === "AMBOS" ? entry ? "Variació a l’entrada" : "Variació a la sortida" : "Variació de minuts";
+    return <EndpointAdjustment key={`${placement}-${mode}-${key}`} label={label} entry={entry} minutes={minutes} reference={hasReference ? entry ? start : end : undefined} mode={mode}
+      onChange={(value, error) => patch({
+        modificationInputErrors: { ...day.modificationInputErrors, [key]: error },
+        ...(value === null ? {} : placement === "AMBOS" ? entry ? { startExtraMinutes: value } : { endExtraMinutes: value } : { extraHours: value / 60 }),
+      })} />;
+  };
   return <div className="space-y-3 rounded-xl border border-white/10 bg-white/3 p-3">
-    <p className="text-sm text-white/70">Conserva la jornada normal i aplica només la diferència d’hores al saldo escollit.</p>
-    <div><Label>Saldo al qual s’aplica l’ajust</Label>
-      <Select value={day.modificationAccount || "ACTUAL"} onValueChange={value => patch({ modificationAccount: value as "ACTUAL" | "ANTERIOR" })}>
-        <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
-          <SelectItem value="ACTUAL">Any actual · {year}</SelectItem>
-          <SelectItem value="ANTERIOR">Any anterior · {year - 1}</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
     <div><Label>Com es modifica</Label>
-      <Select value={day.modificationPlacement || "FINAL"} onValueChange={value => patch({ modificationPlacement: value as ModificationPlacement })}>
+      <Select value={placement} onValueChange={value => patch({ modificationPlacement: value as ModificationPlacement, modificationInputErrors: undefined })}>
         <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
-          <SelectItem value="INICIO">Canvia l’hora d’entrada</SelectItem>
           <SelectItem value="FINAL">Canvia l’hora de sortida</SelectItem>
+          <SelectItem value="INICIO">Canvia l’hora d’entrada</SelectItem>
           <SelectItem value="AMBOS">Entrada i sortida</SelectItem>
           <SelectItem value="PERSONALIZADO">Horari personalitzat</SelectItem>
         </SelectContent>
       </Select>
     </div>
-    {day.modificationPlacement === "PERSONALIZADO" ? <div className="grid grid-cols-2 gap-2">
+    {placement === "PERSONALIZADO" ? <div className="grid grid-cols-2 gap-2">
       <div><Label>Entrada</Label><Input aria-label="Entrada personalitzada" type="time" value={day.customStart || ""} onChange={e => patch({ customStart: e.target.value })} /></div>
       <div><Label>Sortida</Label><Input aria-label="Sortida personalitzada" type="time" value={day.customEnd || ""} onChange={e => patch({ customEnd: e.target.value })} /></div>
-    </div> : day.modificationPlacement === "AMBOS" ? <div className="grid grid-cols-2 gap-2">
-      <div><Label>Minuts a l’entrada</Label><Input aria-label="Minuts a l’entrada" type="number" step="1" value={day.startExtraMinutes || 0} onChange={e => patch({ startExtraMinutes: Number(e.target.value) })} /></div>
-      <div><Label>Minuts a la sortida</Label><Input aria-label="Minuts a la sortida" type="number" step="1" value={day.endExtraMinutes || 0} onChange={e => patch({ endExtraMinutes: Number(e.target.value) })} /></div>
-    </div> : <div><Label>Variació de minuts</Label><Input aria-label="Variació de minuts" className="compute-edit" type="number" step="1" value={Math.round(day.extraHours * 60)} onChange={e => patch({ extraHours: Number(e.target.value) / 60 })} /></div>}
-    <p className="text-xs text-white/60">60 = 1 hora. Positiu: entrar abans o sortir després per recuperar hores. Negatiu: entrar després o sortir abans per gaudir d’hores a favor. Pots combinar tots dos extrems.</p>
+    </div> : <>
+      <div><Label>Introdueix l’ajust</Label><select aria-label="Introdueix l’ajust" className="w-full rounded bg-[#102b35] p-2" value={mode} onChange={e => { setMode(e.target.value as AdjustmentInputMode); patch({ modificationInputErrors: undefined }); }}>
+        <option value="MINUTES">Minuts</option><option value="DURATION">Hores i minuts</option>{hasReference && <option value="CLOCK">Hora real</option>}
+      </select></div>
+      {placement === "AMBOS" ? <div className="grid gap-3 sm:grid-cols-2">{endpoint(true)}{endpoint(false)}</div> : endpoint(placement === "INICIO")}
+      {mode === "CLOCK" ? <p className="text-xs text-white/60">Pots escriure 00:55 o 24:55. L’hora s’interpreta respecte de l’horari previst.</p> : <p className="text-xs text-white/60">Positiu: entrar abans o sortir més tard. Negatiu: entrar més tard o sortir abans.</p>}
+    </>}
+    <div><Label>Saldo al qual s’aplica l’ajust</Label>
+      <Select value={day.modificationAccount || "ACTUAL"} onValueChange={value => patch({ modificationAccount: value as "ACTUAL" | "ANTERIOR" })}>
+        <SelectTrigger><SelectValue /></SelectTrigger><SelectContent>
+          <SelectItem value="ACTUAL">Any actual · {year}</SelectItem><SelectItem value="ANTERIOR">Any anterior · {year - 1}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   </div>;
 }
 
@@ -8381,7 +8455,7 @@ function MonthView({
                 </Select>
                 <Button
                   className="bg-[#28a99c] hover:bg-[#39beb0]"
-                  disabled={!multiSelectedDays.length || !bulkSituation}
+                  disabled={!multiSelectedDays.length || !bulkSituation || (bulkSituation === "special:MODIFICACION" && Object.values(bulkModification.modificationInputErrors || {}).some(Boolean))}
                   onClick={onApplyBulk}
                 >
                   Aplica
@@ -8389,6 +8463,7 @@ function MonthView({
               </div>
               {bulkSituation === "special:MODIFICACION" && <div className="mt-3">
                 <ModificationFields day={bulkModification} year={year} onChange={onBulkModificationChange} />
+                {Object.values(bulkModification.modificationInputErrors || {}).filter(Boolean).map((error, index) => <p role="alert" key={index} className="text-sm text-red-300">{error}</p>)}
                 <p className="mt-2 text-xs text-white/60">S’aplicarà el mateix ajust a l’horari propi de cada dia seleccionat. Comprova que tots corresponguin a dies treballats.</p>
               </div>}
             </div>

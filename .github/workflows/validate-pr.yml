@@ -19,6 +19,7 @@ jobs:
       - run: npx eslint app/computo-sync.ts app/tmb-session.ts app/page.tsx app/sap-review-panel.tsx app/rounding-impact-panel.tsx lib/rounding-impact.js
       - run: node --test tests/payroll-sync.test.mjs
       - run: node --test tests/computo-compensaciones.test.mjs
+      - run: node --test tests/hourly-adjustments.test.mjs tests/adjustment-clock.test.mjs
       - run: node --test tests/sap-comparison.test.mjs tests/hora-nona.test.mjs
       - run: node --test tests/sap-calendar-import.test.mjs tests/autumn-clock.test.mjs
       - run: node --test tests/rounding-impact.test.mjs
