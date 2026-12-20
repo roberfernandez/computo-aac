@@ -1,7 +1,8 @@
 "use client";
 
 import {useEffect,useEffectEvent,useRef,useState} from "react";
-import {sameJson} from "./computo-sync";
+import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent} from "../lib/sap-import-intent.js";
+import {sameJson,syncComputoStorage} from "./computo-sync";
 import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
@@ -295,6 +296,9 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [sapSyncRetry,setSapSyncRetry]=useState(0);
   const [checked,setChecked]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [directImport,setDirectImport]=useState(false);
+  const [importTick,setImportTick]=useState(0);
+  const importInFlight=useRef(false);
   const [notice,setNotice]=useState("");
   const [calendarProposal,setCalendarProposal]=useState<SapCalendarProposal|null>(null);
   const [calendarProposalSource,setCalendarProposalSource]=useState<{year:number;extraido:string;sha256:string}|null>(null);
@@ -436,6 +440,56 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     });
     return()=>{active=false;};
   },[uid,year,annualReady,saved?.doc.extraido,calendarExists]);
+  const resumeDirectImport=useEffectEvent(async()=>{
+    if(auth!=="owner"||!uid||importInFlight.current)return;
+    const intent=readSapImportIntent(localStorage,uid,year);
+    if(!intent)return;
+    if(calendarExists){
+      clearSapImportIntent(localStorage,uid,year);
+      setDirectImport(false);
+      setSwapError("Ja hi ha un calendari. Tria «Començar de zero amb SAP» si el vols substituir.");
+      return;
+    }
+    setDirectImport(true);
+    if(sapSyncState!=="synced"||!saved?.doc.anuales||saved.doc.ano!==year||saved.doc.extraido===intent.after)return;
+    importInFlight.current=true;
+    clearSapImportIntent(localStorage,uid,year);
+    setDirectImport(true);
+    try{
+      const proposal=buildSapCalendarProposal({...saved.doc,origen:"Consultes Bàsiques TMB · SAP"},{autumnShift}) as SapCalendarProposal;
+      await commitChange({proposal,source:{year,extraido:saved.doc.extraido,sha256:saved.sha256||""},
+        before:JSON.stringify({plan:currentPlan,periods:currentPeriods})});
+    }catch{
+      setSwapError("No s’ha pogut preparar el calendari SAP. Torna a prémer «Importar calendari de SAP TMB».");
+    }finally{
+      importInFlight.current=false;
+      setDirectImport(false);
+    }
+  });
+  useEffect(()=>{
+    void resumeDirectImport();
+  },[auth,uid,year,annualReady,saved?.doc.extraido,sapSyncState,calendarExists,importTick]);
+  function cancelDirectImport(){
+    clearSapImportIntent(localStorage,uid,year);
+    setDirectImport(false);
+  }
+  async function importCalendar(){
+    if(calendarExists){await launchSap();return;}
+    setSwapError("");
+    setDirectImport(true);
+    try{
+      beginSapImportIntent(localStorage,uid,year,annualReady||!canExtract?"":saved?.doc.extraido||"");
+      if(sapSyncState==="error"||sapSyncState==="offline")setSapSyncRetry(v=>v+1);
+      if(annualReady){setImportTick(v=>v+1);return;}
+      if(!await launchSap()){
+        clearSapImportIntent(localStorage,uid,year);
+        setDirectImport(false);
+      }
+    }catch{
+      setDirectImport(false);
+      setSwapError("No s’ha pogut iniciar la importació. Torna-ho a provar.");
+    }
+  }
   const [welcomeMode,setWelcomeMode]=useState<"create"|"compare"|null>(null);
   const welcomeDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
@@ -450,6 +504,12 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     }catch{ /* The manual welcome link stays available if storage is blocked. */ }
   },[auth,uid,androidGuide,bridgePlatform]);
   function welcomeAction(compare:boolean){
+    if(!compare&&!calendarExists){
+      welcomeDialog.current?.close();
+      void importCalendar();
+      return;
+    }
+    cancelDirectImport();
     setWelcomeMode(annualReady?(compare?"compare":"create"):null);
     welcomeDialog.current?.close();
     const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
@@ -475,7 +535,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   async function launchSap(){
     if(bridgePlatform!=="android"&&!desktopBridge){
       setSapSyncRetry(v=>v+1);
-      return;
+      return true;
     }
     setBusy(true);setNotice("");
     try{
@@ -496,7 +556,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           "#Intent;scheme=computo-tmb;package=cat.tmbagent.sapwebviewprobe;S.browser_fallback_url="+fallback+";end";
         setNotice("Obrint el pont TMB per Android… Si no s'obre, tens la guia d'instal·lació a Còmput.");
       }
-    }catch(e){setNotice(e instanceof Error?e.message:"No s’ha pogut obrir SAP.");}finally{setBusy(false);}
+    }catch(e){setNotice(e instanceof Error?e.message:"No s’ha pogut obrir SAP.");return false;}finally{setBusy(false);}
+    return true;
   }
   async function importFile(file:File){
     if(!checked){setNotice("Confirma primero que el archivo SAP corresponde a tus propios datos.");return;}
@@ -548,27 +609,33 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     setSwapError("");
     setConfirm({key,before:JSON.stringify({plan:currentPlan,periods:currentPeriods}),stamp});
   }
-  async function commitChange(){
-    if(!confirm||changing)return;
+  async function commitChange(automatic?:{proposal:SapCalendarProposal;source:{year:number;extraido:string;sha256:string};before:string}){
+    const choice=automatic?{key:"",before:automatic.before,stamp:automatic.source.extraido}:confirm;
+    const candidate=automatic?.proposal??calendarProposal;
+    const candidateSource=automatic?.source??calendarProposalSource;
+    if(!choice||changing)return;
+    if(automatic&&(calendarExists||Object.keys(currentPlan??{}).length||
+      !Array.isArray(currentPeriods)||currentPeriods.length))throw Error("calendar exists");
     setChanging(true);
     let committed=false;
     try{
       const session=await reviewSession(uid);
+      if(automatic)await syncComputoStorage();
       const keys=["metro-year-"+year,"metro-periods-"+year];
       const prior=keys.map(k=>localStorage.getItem(k));
-      const expected=JSON.parse(confirm.before);
+      const expected=JSON.parse(choice.before);
       const pending=()=>["computo-sync-pending-v1","computo-sync-pending-delete-v1"].some(k=>
         JSON.parse(localStorage.getItem(k)||"[]").some((x:string)=>keys.includes(x)));
-      if(pending()||JSON.stringify({plan:currentPlan,periods:currentPeriods})!==confirm.before||
+      if(pending()||JSON.stringify({plan:currentPlan,periods:currentPeriods})!==choice.before||
          !sameJson({plan:JSON.parse(prior[0]||"{}"),periods:JSON.parse(prior[1]||"[]")},expected))
         throw Error();
-      if(!confirm.key&&(!calendarProposal||calendarProposal.year!==year||!saved||saved.doc.ano!==year||
-        !calendarProposalSource||confirm.stamp!==saved.doc.extraido||calendarProposalSource.extraido!==saved.doc.extraido||
-        calendarProposalSource.sha256!==(saved.sha256||"")))throw Error();
+      if(!choice.key&&(!candidate||candidate.year!==year||!saved||saved.doc.ano!==year||
+        !candidateSource||choice.stamp!==saved.doc.extraido||candidateSource.extraido!==saved.doc.extraido||
+        candidateSource.sha256!==(saved.sha256||"")))throw Error();
       const response=await fetch(SUPABASE_URL+"/rest/v1/rpc/computo_calendar_swap",{
         method:"POST",headers:reviewHeaders(session.access_token),signal:AbortSignal.timeout(30000),
-        body:JSON.stringify({p_year:year,p_expected:expected,p_restore:confirm.key||null,
-          p_next:confirm.key?null:{plan:calendarProposal?.yearPlan,periods:calendarProposal?.periods}})
+        body:JSON.stringify({p_year:year,p_expected:expected,p_restore:choice.key||null,
+          p_next:choice.key?null:{plan:candidate?.yearPlan,periods:candidate?.periods}})
       });
       if(!response.ok)throw Error();
       committed=true;
@@ -596,7 +663,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         window.location.reload();
       }
     }catch{
-      setSwapError(committed?"Canvi desat al compte. Recarrega abans de continuar per recuperar la còpia sincronitzada.":"No s’ha pogut confirmar el canvi. Recarrega i comprova la sincronització i les còpies abans de repetir-lo.");
+      setSwapError(committed?"Canvi desat al compte. Recarrega abans de continuar per recuperar la còpia sincronitzada.":"No s’ha pogut desar el calendari. Comprova la connexió i que la sincronització hagi acabat abans de tornar-ho a provar.");
       setChanging(false);setConfirm(null);
     }
   }
@@ -625,15 +692,15 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </div>
         <h2 id="sap-welcome-title" className="text-2xl font-bold leading-tight sm:text-3xl">El teu calendari, directament de SAP TMB</h2>
         <p className="mt-2 text-sm text-white/80">{canExtract?"Ja no cal fotografiar el calendari.":"Utilitza les dades que has sincronitzat des d’Android."}</p>
-        <button type="button" disabled={busy} onClick={()=>welcomeAction(false)} className="mt-5 block w-full rounded-2xl bg-[#f7ca6e] p-4 text-left text-[#09232b]">
+        <button type="button" disabled={busy||changing||directImport} onClick={()=>welcomeAction(false)} className="mt-5 block w-full rounded-2xl bg-[#f7ca6e] p-4 text-left text-[#09232b]">
           <strong className="block text-lg leading-tight">{calendarExists?"Començar de zero amb SAP":"Crear el calendari amb SAP"}</strong>
-          <span className="mt-2 block text-sm">{annualReady?"Utilitza la darrera extracció":canExtract?"Obté les dades de TMB":"Recupera la còpia privada"} i revisa la proposta abans de desar-la.</span>
+          <span className="mt-2 block text-sm">{annualReady?"Utilitza la darrera extracció":canExtract?"Obté les dades de TMB":"Recupera la còpia privada"} {calendarExists?" i revisa la proposta abans de substituir el calendari.":". El calendari es desa i s’obre automàticament."}</span>
         </button>
-        <button type="button" disabled={busy||!calendarExists} onClick={()=>welcomeAction(true)} className="mt-3 block w-full rounded-2xl border-2 border-[#71d7cc] bg-[#103139] p-4 text-left disabled:opacity-65">
+        <button type="button" disabled={busy||changing||directImport||!calendarExists} onClick={()=>welcomeAction(true)} className="mt-3 block w-full rounded-2xl border-2 border-[#71d7cc] bg-[#103139] p-4 text-left disabled:opacity-65">
           <strong className="block text-lg leading-tight text-[#71d7cc]">Contrastar el meu calendari</strong>
           <span className="mt-2 block text-sm">{!calendarExists?"Disponible quan tinguis un calendari desat.":annualReady?"Compara la darrera extracció amb les teves anotacions sense modificar-les.":"Consulta com obtenir les dades necessàries per comparar."}</span>
         </button>
-        <p className="mt-4 text-sm text-white/80">Només se substituirà el calendari si ho confirmes. Abans en desarem una còpia privada.</p>
+        <p className="mt-4 text-sm text-white/80">{calendarExists?"Només se substituirà el calendari si ho confirmes. Abans en desarem una còpia privada.":"En importar, el calendari queda desat al teu compte i disponible als altres dispositius."}</p>
         <button type="button" className="mt-3 w-full rounded-xl py-3 text-sm font-semibold underline underline-offset-4" onClick={()=>welcomeDialog.current?.close()}>Continuar a Còmput</button>
       </dialog>
       <details id="sap-pilot" className="group scroll-mt-24" open>
@@ -646,18 +713,22 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </summary>
         <div className="space-y-3 border-t border-white/15 p-3 sm:p-4">
       <div className="space-y-3 rounded-lg border border-white/15 bg-[#0b2029] p-3">
-        <button type="button" disabled={busy||bridgePlatform==="checking"||(!canExtract&&sapSyncState==="checking")}
-          onClick={()=>void launchSap()}
+        <button type="button" disabled={busy||changing||directImport||bridgePlatform==="checking"||sapSyncState==="checking"}
+          onClick={()=>void importCalendar()}
           className="w-full rounded-lg bg-[#f7ca6e] px-3 py-3 font-bold text-[#09232b] disabled:opacity-50">
-          {busy?"Verificant accés…":(calendarExists?"Actualitzar dades de SAP TMB":"Importar calendari de SAP TMB")}
+          {changing?"Desant el calendari…":directImport?"Important el calendari…":busy?"Verificant accés…":(calendarExists?"Actualitzar dades de SAP TMB":"Importar calendari de SAP TMB")}
         </button>
-        <p className="text-xs text-white/75">{canExtract?"Consulta el portal oficial de TMB.":"Recupera la còpia privada del teu compte. Per actualitzar-la, extreu i sincronitza el calendari des d’Android."} {calendarExists?"El calendari actual es conserva.":"Es prepararà automàticament el calendari perquè el revisis abans de desar-lo."}</p>
+        <p className="text-xs text-white/75">{canExtract?"Consulta el portal oficial de TMB.":"Recupera la còpia privada del teu compte. Per actualitzar-la, extreu i sincronitza el calendari des d’Android."} {calendarExists?"El calendari actual es conserva.":"El calendari es desarà al teu compte i s’obrirà automàticament."}</p>
+        {swapError&&<p role="alert" className="text-sm text-amber-200">{swapError}</p>}
+        {directImport&&!changing&&<div className="space-y-2"><p role="status" className="text-sm">Esperant les dades de SAP. En tornar, el calendari es desarà automàticament.</p>
+          {(sapSyncState==="error"||sapSyncState==="offline")&&<p role="alert" className="text-sm">No s’han pogut recuperar les dades. {sapSyncError}</p>}
+          <button type="button" className="min-h-11 underline" onClick={cancelDirectImport}>Cancel·lar importació</button></div>}
         {calendarExists&&<button type="button" disabled={busy||!calendarExists||!annualReady}
-          onClick={()=>{setWelcomeMode("compare");prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));}}
+          onClick={()=>{cancelDirectImport();setWelcomeMode("compare");prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));}}
           className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-3 font-semibold text-[#71d7cc] disabled:opacity-50">
           Contrastar calendari amb SAP
         </button>}
-        {calendarExists&&annualReady&&!calendarProposal&&<button type="button" className="w-full rounded-lg border border-white/25 p-2 text-sm" onClick={()=>{setWelcomeMode("create");prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView());}}>Començar de zero amb SAP · Revisar proposta</button>}
+        {calendarExists&&annualReady&&!calendarProposal&&<button type="button" className="w-full rounded-lg border border-white/25 p-2 text-sm" onClick={()=>{cancelDirectImport();setWelcomeMode("create");prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView());}}>Començar de zero amb SAP · Revisar proposta</button>}
         {(!calendarExists||!annualReady)&&<p className="text-xs text-white/65">{!calendarExists?"El contrast estarà disponible quan hi hagi un calendari desat.":"Per comparar, cal obtenir el calendari anual de SAP."}</p>}
         {bridgePlatform==="android"&&
           <div className="space-y-2">
@@ -696,13 +767,17 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         {sapSyncError&&<p className="mt-1 text-amber-200">{sapSyncError} La còpia d&apos;aquest dispositiu es conserva.</p>}
         {sapSyncState!=="synced"&&sapSyncState!=="empty"&&<button type="button" className="mt-2 rounded border border-white/30 px-3 py-1.5" onClick={()=>setSapSyncRetry(v=>v+1)}>Tornar a sincronitzar</button>}
       </div>
+        {saved?.doc.anuales&&!saved.remoteAnnual&&sapSyncState==="synced"&&<div className="space-y-2 rounded border border-white/20 p-3 text-xs">
+          <p>Opcional. Desa al compte privat de Supabase una còpia per a aquest any amb torns, horaris, tipus d’activitat (poden revelar dades de salut) i saldo de vacances. Substitueix la còpia de transferència anterior. S’exclouen identificadors de personal, notes i credencials.</p>
+          <button type="button" disabled={sendingAnnual} onClick={sendAnnual} className="w-full rounded border border-white/30 p-3">{sendingAnnual?"Desant…":"Transferir l’extracció SAP per contrastar en altres dispositius"}</button>
+        </div>}
       </details>
       {historyError&&<p role="alert">No s’han pogut consultar les còpies. Recarrega la pàgina.</p>}
       {copies.length>0&&<details className="rounded-lg border border-white/20 p-3 text-sm">
         <summary className="cursor-pointer">Restaurar una còpia de {year} ({copies.length})</summary>
         {copies.map(c=><button type="button" key={c.storage_key} className="mt-2 block w-full rounded border p-2" onClick={()=>requestChange(c.storage_key)}>Restaurar · {dayFmt(c.updated_at)}</button>)}
       </details>}
-      {swapError&&<p ref={el=>{el?.scrollIntoView({block:"center"});}} role="alert" className="text-sm text-amber-200">{swapError}</p>}
+
       {confirm&&<dialog ref={el=>{if(el&&!el.open)el.showModal();}} onCancel={e=>{e.preventDefault();if(!changing)setConfirm(null);}}
         aria-labelledby="sap-confirm-title" className="m-auto max-h-[90dvh] overflow-y-auto w-[min(90vw,26rem)] space-y-4 rounded-xl border border-amber-300/50 bg-[#09232b] p-5 text-white backdrop:bg-black/70">
         <h3 id="sap-confirm-title" className="text-lg font-bold">{confirm.key?"Restaurar la còpia":calendarExists?"Començar de zero amb SAP":"Importar des de SAP"} · {year}</h3>
@@ -719,7 +794,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         <p className="text-sm text-amber-200">{confirm.key?"Còpia del "+dayFmt(copies.find(c=>c.storage_key===confirm.key)!.updated_at):
           "Els dies només teòrics ("+(calendarProposal?.metrics.daysWithoutActivity??0)+") no acrediten activitat real. Revisa els dotze mesos després d’importar."}</p>
         <button type="button" className="w-full rounded border p-3" disabled={changing} onClick={()=>setConfirm(null)}>Cancel·lar</button>
-        <button type="button" className="w-full rounded bg-[#f7ca6e] p-3 font-semibold text-[#09232b]" disabled={changing||(!confirm.key&&(!calendarProposal||!annualReady||confirm.stamp!==saved?.doc.extraido))} onClick={commitChange}>{changing?"Desant…":confirm.key?"Crear còpia i restaurar":"Crear còpia i importar"}</button>
+        <button type="button" className="w-full rounded bg-[#f7ca6e] p-3 font-semibold text-[#09232b]" disabled={changing||(!confirm.key&&(!calendarProposal||!annualReady||confirm.stamp!==saved?.doc.extraido))} onClick={()=>void commitChange()}>{changing?"Desant…":confirm.key?"Crear còpia i restaurar":"Crear còpia i importar"}</button>
       </dialog>}
       {notice&&<p role="status" className="text-xs text-amber-200">{notice}</p>}
       {saved&&<>
@@ -732,11 +807,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </div>
         {annualMessage&&<p role="status" className="text-sm text-amber-200">{annualMessage}</p>}
         {saved.remoteAnnual&&<p className="text-xs">Calendari recuperat del compte privat per preparar la proposta. Les activitats desconegudes queden pendents de revisió.</p>}
-        {saved.doc.anuales&&!saved.remoteAnnual&&sapSyncState==="synced"&&<div className="space-y-2 rounded border border-white/20 p-3 text-xs">
-          <p>Opcional. Desa al compte privat de Supabase una còpia per a aquest any amb torns, horaris, tipus d’activitat (poden revelar dades de salut) i saldo de vacances. Substitueix la còpia de transferència anterior. S’exclouen identificadors de personal, notes i credencials.</p>
-          <button type="button" disabled={sendingAnnual} onClick={sendAnnual} className="w-full rounded border border-white/30 p-3">{sendingAnnual?"Desant…":"Sincronitzar el calendari amb altres dispositius"}</button>
-        </div>}
-        {saved.doc.anuales&&<div id="sap-annual-result" className="scroll-mt-20 space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
+        {saved.doc.anuales&&!directImport&&(calendarExists||welcomeMode==="create")&&<div id="sap-annual-result" className="scroll-mt-20 space-y-3 rounded-lg border border-[#71d7cc]/25 bg-[#0b2029] p-3">
           <p className="font-semibold text-[#71d7cc]">{calendarExists&&welcomeMode!=="create"?"Contrast del calendari amb SAP TMB":"Proposta de calendari anual de SAP TMB"}</p>
           {!calendarExists&&!calendarProposal&&<button type="button" disabled={busy} onClick={prepareCalendarProposal}
             className="w-full rounded-lg border border-[#71d7cc]/50 px-3 py-2.5 text-sm font-semibold text-[#71d7cc]">Preparar proposta d’importació</button>}

@@ -13,7 +13,7 @@ test("empty years prepare a draft and existing calendars compare without overwri
  assert.match(panel,/annualReady&&!calendarExists\)prepareEmptyYear/);
  assert.match(panel,/busy\|\|!calendarExists\|\|!annualReady/);
  assert.match(panel,/if\(auth!=="owner"\)return null/);
- assert.match(panel,/onClick=\{commitChange\}/);
+ assert.match(panel,/onClick=\{\(\)=>void commitChange\(\)\}/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
  assert.match(panel,/Descarregar pont TMB · Android 0\.3\.5/);
@@ -91,10 +91,11 @@ test("pilot welcome follows verified access and late session changes",()=>{
 test("welcome previews the fresh extraction without writing or confirming a comparison",()=>{
  const action=panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")).replace("compare:boolean","compare").replace(" as HTMLDetailsElement|null","");
  const request=panel.slice(panel.indexOf("function requestChange"),panel.indexOf("async function commitChange"));
- const run=new Function("compare","ready","annualReady",`
+ const run=new Function("compare","ready","annualReady","calendarExists=true",`
    let result=null;
    const welcomeDialog={},document={getElementById:()=>null},requestAnimationFrame=()=>{},
      currentPlan={},currentPeriods=[],saved={doc:{extraido:"fresh"}},calendarProposalSource={extraido:"old"},
+     cancelDirectImport=()=>{},importCalendar=()=>result="direct",
      setWelcomeMode=()=>{},setSwapError=()=>{},setConfirm=v=>result=v,
      prepareCalendarProposal=()=>ready,launchSap=()=>result="launch";
    ${request}
@@ -106,6 +107,8 @@ test("welcome previews the fresh extraction without writing or confirming a comp
  assert.equal(run(true,true,true),null);
  assert.equal(run(false,false,true),null);
  assert.equal(run(false,false,false),"launch");
+ assert.equal(run(false,true,true,false),"direct");
+ assert.equal(run(false,false,false,false),"direct");
  assert.match(panel,/setCalendarProposalError\(""\);\s*return true;/);
  assert.match(panel,/Veure la proposta completa/);
 });
