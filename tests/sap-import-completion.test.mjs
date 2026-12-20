@@ -5,21 +5,23 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok){
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
- let applied=null,error="",draft=true,closed=false,scrolled=false;
+ let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0;
+ if(pending)storage.set("computo-sync-pending-delete-v1",JSON.stringify(["metro-year-2026"]));
  const c=vm.createContext({
-  confirm:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
+  confirm:automatic?null:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
+  calendarExists:existing,
   changing:false,uid:"synthetic",year:2026,currentPlan:{},currentPeriods:[],
-  calendarProposal:{year:2026,yearPlan:target.plan,periods:[]},
+  calendarProposal:automatic?null:{year:2026,yearPlan:target.plan,periods:[]},
   saved:{doc:{ano:2026,extraido:"fresh"},sha256:"hash"},
-  calendarProposalSource:{extraido:"fresh",sha256:"hash"},
+  calendarProposalSource:automatic?null:{extraido:"fresh",sha256:"hash"},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-  reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),
+  reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
   sameJson:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   SUPABASE_URL:"https://example.invalid",AbortSignal,
-  fetch:async()=>({ok,json:async()=>target}),
+  fetch:async()=>{calls++;return {ok,json:async()=>target};},
   setChanging:()=>{},setConfirm:()=>{},setSwapError:v=>error=v,
   setCalendarProposal:()=>draft=false,setCalendarProposalSource:()=>{},setNotice:()=>{},
   onImported:v=>applied=v,requestAnimationFrame:fn=>fn(),
@@ -28,8 +30,9 @@ async function execute(ok){
   window:{location:{reload:()=>assert.fail("should update the live calendar")}}
  });
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
- await c.commitChange();
- return {applied,error,draft,closed,scrolled,storage,target};
+ await c.commitChange(automatic?{proposal:{year:2026,yearPlan:target.plan,periods:[]},
+ source:{year:2026,extraido:"fresh",sha256:"hash"},before:JSON.stringify({plan:{},periods:[]})}:undefined);
+ return {applied,error,draft,closed,scrolled,storage,target,calls};
 }
 test("a confirmed import applies the server result and opens the live calendar",async()=>{
  const r=await execute(true);
@@ -42,4 +45,26 @@ test("a failed server import preserves the draft and never reports completion",a
  const r=await execute(false);
  assert.equal(r.applied,null);assert.equal(r.draft,true);assert.equal(r.storage.size,0);
  assert.notEqual(r.error,"");assert.equal(r.scrolled,false);
+});
+
+test("an explicit empty-year import saves without a confirmation dialog or stale proposal state",async()=>{
+ const r=await execute(true,{automatic:true});
+ assert.deepEqual(r.applied,r.target);assert.equal(r.calls,1);assert.equal(r.scrolled,true);
+});
+test("automatic import refuses an existing calendar",async()=>{
+ await assert.rejects(execute(true,{automatic:true,existing:true}),/calendar exists/);
+});
+test("automatic import waits for the previous empty-year deletion to finish syncing",async()=>{
+ const r=await execute(true,{automatic:true,pending:true});
+ assert.equal(r.calls,0);assert.equal(r.applied,null);assert.notEqual(r.error,"");
+});
+
+test("automatic import flushes a completed year deletion before saving",async()=>{
+ const r=await execute(true,{automatic:true,pending:true,flushDelete:true});
+ assert.equal(r.calls,1);assert.deepEqual(r.applied,r.target);
+});
+test("a calendar changed during synchronization prevents automatic replacement",async()=>{
+ const r=await execute(true,{automatic:true,concurrent:true});
+ assert.equal(r.calls,0);assert.equal(r.applied,null);
+ assert.equal(JSON.parse(r.storage.get("metro-year-2026")).changed,true);
 });
