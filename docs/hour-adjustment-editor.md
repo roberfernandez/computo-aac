@@ -51,6 +51,10 @@ Es un cambio de presentación compartido por los selectores individual y múltip
 No modifica los ajustes ni los datos existentes.
 
 Consulta sobre «Festiu especial operatiu»: el código FESTIVO_ESPECIAL aplica
-FRIDAY_EVE igual que VISPERA_MANUAL. Para T8 85,81 % es 18:46–02:50. No se ha
-cambiado ni retirado esta opción; su nombre confuso queda identificado para una
-posible revisión posterior, sin atribuirle un plus automático por el nombre.
+FRIDAY_EVE igual que VISPERA_MANUAL. Para T8 85,81 % es 18:46–02:50. Por indicación de Róber se retira de ambos selectores de Situació actual.
+Se mantiene el código histórico y su cálculo. Al abrir una fecha que ya lo tenga,
+el selector muestra la opción equivalente Vigília de festiu, sin reescribir los
+datos guardados ni recalcular con una regla diferente.
+
+Verificación del cambio de presentación: pruebas de idioma, ajustes por horas y
+Hora Nona superadas. Pendiente de confirmación de Róber en el dispositivo.

@@ -341,6 +341,8 @@ const specialLabel: Record<Special, string> = {
   NON_STOP_EXTRA: "Non stop extraordinario",
   MODIFICACION: "Ajustar jornada / cómputo por horas",
 };
+// Keep the legacy calculation for saved days, but offer only the equivalent víspera option.
+const selectableSpecials = Object.entries(specialLabel).filter(([value]) => value !== "FESTIVO_ESPECIAL");
 // Presentation only: preserve the colour families recognized by the detector.
 // Ambiguous/manual states have no proven original colour and stay neutral.
 function dayColourClass(d: DayData) {
@@ -7574,7 +7576,7 @@ export default function Home() {
                 <Select
                   value={
                     selected.special !== "NINGUNA"
-                      ? `special:${selected.special}`
+                      ? `special:${selected.special === "FESTIVO_ESPECIAL" ? "VISPERA_MANUAL" : selected.special}`
                       : selected.status === "VISPERA_FESTIVO"
                         ? "special:VISPERA_MANUAL"
                         : selected.status === "VAC_ANTERIOR"
@@ -7662,7 +7664,7 @@ export default function Home() {
                           </SelectItem>
                         ) : null,
                     )}
-                    {Object.entries(specialLabel).map(([value, label]) => (
+                    {selectableSpecials.map(([value, label]) => (
                       <SelectItem value={`special:${value}`} key={value}>
                         {computoText(label)}
                       </SelectItem>
@@ -8445,7 +8447,7 @@ function MonthView({
                           </SelectItem>
                         ) : null,
                     )}
-                    {Object.entries(specialLabel)
+                    {selectableSpecials
                       .map(([value, label]) => (
                         <SelectItem value={`special:${value}`} key={value}>
                           {computoText(label)}
