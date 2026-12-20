@@ -52,3 +52,63 @@ test('personal notes remain separate from the original SAP provenance across edi
   assert.equal(c.personalDayNote('Comentari propi'), 'Comentari propi');
   assert.equal(c.withPersonalDayNote('Comentari propi','Nou comentari'), 'Nou comentari');
 });
+
+// Exercise the real component handlers with persistent hook state, without a DOM.
+const fullAst = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+const components = fullAst.statements.filter(n => ts.isFunctionDeclaration(n) && ['EndpointAdjustment','ModificationFields'].includes(n.name?.text));
+Object.assign(c, {React:{createElement:(type, props, ...children)=>({type,props:{...props,children}})}, Input:'input',Label:'label',Select:'select',SelectTrigger:'trigger',SelectValue:'value',SelectContent:'content',SelectItem:'option'});
+vm.runInContext(ts.transpileModule(components.map(n=>n.getText(fullAst)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText,c);
+function hookHarness(render) {
+  const states=[];let cursor=0;
+  c.useState=initial=>{const index=cursor++;if(!(index in states))states[index]=initial;return [states[index],value=>states[index]=value];};
+  return ()=>{cursor=0;return render();};
+}
+function nodes(node, predicate) {
+  if(!node || typeof node!=='object')return [];
+  if(Array.isArray(node))return node.flatMap(item=>nodes(item,predicate));
+  return [...(predicate(node)?[node]:[]),...nodes(node.props?.children,predicate)];
+}
+test('real clock input handlers update minutes, retain incomplete drafts, and reject saving them', () => {
+  let minutes=0,error;
+  const render=hookHarness(()=>c.EndpointAdjustment({label:'Hora real de sortida',entry:false,minutes,reference:1490,mode:'CLOCK',onChange:(value,invalid)=>{if(value!==null)minutes=value;error=invalid;}}));
+  const input=()=>nodes(render(),n=>n.type==='input')[0];
+  for(const [text,expected] of [['24:55',5],['00:55',5],['27:00',130],['03:00',130]]) {
+    input().props.onChange({target:{value:text}});
+    assert.equal(minutes,expected);assert.equal(error,undefined);
+    assert.equal(input().props.value,text);
+  }
+  input().props.onChange({target:{value:'27:'}});
+  assert.equal(minutes,130);assert.ok(error);assert.equal(input().props.value,'27:');
+  input().props.onChange({target:{value:'24:45'}});
+  assert.equal(minutes,-5);assert.equal(error,undefined);
+});
+test('real duration handlers accept 2 hours 10 minutes and switch sign without manual conversion', () => {
+  let minutes=0,error;
+  const render=hookHarness(()=>c.EndpointAdjustment({label:'Variació',entry:false,minutes,mode:'DURATION',onChange:(value,invalid)=>{if(value!==null)minutes=value;error=invalid;}}));
+  const field=label=>nodes(render(),n=>n.props?.['aria-label']===label)[0];
+  field('Hores · Variació').props.onChange({target:{value:'2'}});
+  field('Minuts · Variació').props.onChange({target:{value:'10'}});
+  assert.equal(minutes,130);assert.equal(error,undefined);
+  field('Signe · Variació').props.onChange({target:{value:'-'}});
+  assert.equal(minutes,-130);
+  field('Minuts · Variació').props.onChange({target:{value:'60'}});
+  assert.ok(error);assert.equal(minutes,-130);
+});
+test('editor mode changes preserve the canonical adjustment and wire both endpoints to the existing model', () => {
+  let day={...base,special:'MODIFICACION',modificationPlacement:'FINAL',extraHours:5/60};
+  const render=hookHarness(()=>c.ModificationFields({day,year:2026,baseShift:'18:46–00:50',onChange:next=>day=next}));
+  const mode=()=>nodes(render(),n=>n.props?.['aria-label']==='Introdueix l’ajust')[0];
+  mode().props.onChange({target:{value:'CLOCK'}});
+  let endpoint=nodes(render(),n=>n.type===c.EndpointAdjustment)[0];
+  assert.equal(endpoint.props.minutes,5);assert.equal(endpoint.props.reference,1490);
+  endpoint.props.onChange(130);
+  assert.equal(day.extraHours,130/60);
+  mode().props.onChange({target:{value:'MINUTES'}});
+  assert.equal(nodes(render(),n=>n.type===c.EndpointAdjustment)[0].props.minutes,130);
+  day={...day,modificationPlacement:'AMBOS',startExtraMinutes:5,endExtraMinutes:10};
+  const endpoints=nodes(render(),n=>n.type===c.EndpointAdjustment);
+  endpoints[0].props.onChange(15);
+  assert.equal(day.startExtraMinutes,15);assert.equal(day.endExtraMinutes,10);
+  nodes(render(),n=>n.type===c.EndpointAdjustment)[1].props.onChange(20);
+  assert.equal(day.startExtraMinutes,15);assert.equal(day.endExtraMinutes,20);
+});

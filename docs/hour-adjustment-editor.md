@@ -1,6 +1,7 @@
 # Editor de ajustes de jornada · 20-12-2026
 
-Estado: candidata en desarrollo; pendiente de validación expresa de Róber.
+Estado: candidata preparada; pendiente de publicación y de validación expresa de Róber.
+Seguimiento: PR #107, `fix/simple-hour-adjustments`.
 Referencia de partida: `07ac560` (main, importación de modalidades de festivo).
 
 El editor conserva minutos como entrada inicial y añade horas/minutos con signo
@@ -22,6 +23,22 @@ La nota personal aparece vacía cuando solo existe procedencia SAP; al escribirl
 se conserva la procedencia en el mismo registro, separada del comentario.
 No se cambia la importación SAP ni la política de cálculo de nómina/pluses.
 
-Pruebas iniciales: 12 pruebas de relojes/ajustes superadas; compilación Next OK.
-Verificación completa y pruebas de interacción en curso. No se considera validada
-por el usuario ni publicada mientras no se registre aquí el resultado.
+Validación local:
+- 15 pruebas de relojes, ajustes y manejadores reales de componentes superadas.
+- 244 pruebas obligatorias del flujo de PR superadas; una omitida por su condición.
+- Compilación Next y ESLint sin errores (el repositorio conserva advertencias).
+- La suite histórica completa arroja los mismos 11 fallos que main 07ac560,
+  reproducidos en un worktree limpio: dos extractores antiguos de componentes,
+  cuatro casos de nocturnidad, tres de calendario oficial, metadatos de preview
+  y CSS que busca dist en un proyecto con exportación Next a out. Sin fallos nuevos.
+- El chequeo TypeScript completo conserva errores previos fuera del editor;
+  el build mantiene la política existente de ignorarlos. No se afirma que la
+  compilación valide todos los tipos del repositorio.
+- No se ha completado una prueba visual de navegador: Chromium instalado apunta
+  a un ejecutable ausente. Se han probado los manejadores reales de entrada,
+  conversión, cambio de modo y ambos extremos, además del cálculo y guardado.
+
+La categoría, los pluses, los importes y la procedencia SAP siguen conservados.
+La validación de uso en el dispositivo corresponde a Róber; no se marca validada
+esta candidata hasta que la confirme. Comprobar 5 min, 24:55/00:55 y 27:00/03:00
+al partir de una salida prevista 00:50, y reapertura de la fecha guardada.
