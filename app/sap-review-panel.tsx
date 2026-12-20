@@ -467,7 +467,9 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     }
   });
   useEffect(()=>{
-    void resumeDirectImport();
+    let active=true;
+    queueMicrotask(()=>{if(active)void resumeDirectImport();});
+    return()=>{active=false;};
   },[auth,uid,year,annualReady,saved?.doc.extraido,sapSyncState,calendarExists,importTick]);
   function cancelDirectImport(){
     clearSapImportIntent(localStorage,uid,year);

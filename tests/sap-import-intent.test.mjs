@@ -9,7 +9,7 @@ const store=()=>{
  return {getItem:k=>items.get(k)??null,setItem:(k,v)=>items.set(k,v),removeItem:k=>items.delete(k)};
 };
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
-const resume=panel.slice(panel.indexOf("  const resumeDirectImport="),panel.indexOf("  useEffect(()=>{\n    void resumeDirectImport"));
+const resume=panel.slice(panel.indexOf("  const resumeDirectImport="),panel.indexOf("  useEffect(",panel.indexOf("  const resumeDirectImport=")));
 const start=panel.slice(panel.indexOf("  function cancelDirectImport"),panel.indexOf('  const [welcomeMode,'));
 function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true}={}){
  const result={commits:[],launches:0,ticks:0,waiting:false,error:""};
