@@ -61,3 +61,17 @@ test("monthly pay tiles render after the calendar and omit zero or unknown conce
   assert.match(page,/Unitats estimades segons les condicions/);
 });
 
+
+
+test('2027 projected festive rates preserve units and historical 2026 rates',async()=>{
+ const {officialHolidayRate,calculateEntitlement}=await import('../lib/payroll-entitlements.js');
+ assert.equal(officialHolidayRate(2026,100,'E'),90);
+ assert.equal(officialHolidayRate(2027,100,'E'),94.05);
+ assert.equal(officialHolidayRate(2027,85.81),80.70);
+ assert.equal(officialHolidayRate(2028,100),null);
+ const facts=month(2027,9),day=facts.days[10];
+ day.activity={...day.activity,working:true,ordinary:true,weeklyRest:false,scheduleResolved:true,officialHolidayMode:'E'};
+ day.schedule='10:00–16:00';
+ const r=calculateEntitlement('official-holiday-e',{facts,profile:{percent:85.81},period:facts.period});
+ assert.equal(r.labour.value,1);assert.equal(r.expected,94.05);assert.match(r.message,/4,5 %/);
+});
