@@ -2,7 +2,7 @@ export const WEB='https://roberfernandez.github.io';
 const enc=new TextEncoder();
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const un64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-export function ticketHandler({secret,authenticate,now=Date.now}){
+export function ticketHandler({secret,authenticate,authorize=async user=>user.app_metadata?.computo_sap_admin===true,now=Date.now}){
   const signing=crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
   return async req=>{
     const origin=req.headers.get('Origin');
@@ -23,7 +23,7 @@ export function ticketHandler({secret,authenticate,now=Date.now}){
         if(!/^Bearer [^\s]+$/.test(auth))return reply(401,{error:'authentication-required'});
         const user=await authenticate(auth);
         if(!user)return reply(401,{error:'invalid-session'});
-        if(user.app_metadata?.computo_sap_admin!==true)return reply(403,{error:'admin-only'});
+        if(!await authorize(user,auth))return reply(403,{error:'approved-account-required'});
         if(!Number.isInteger(body.year)||body.year<2024||body.year>new Date(now()).getUTCFullYear()||!['year','october-test'].includes(body.scope)||body.scope==='october-test'&&body.year!==2026)return reply(400,{error:'invalid-period'});
         const grant={v:1,uid:user.id,year:body.year,scope:body.scope,nonce:crypto.randomUUID().replace(/-/g,''),exp:now()+15*60*1000,callback:WEB+'/computo-aac/sap-return/'};
         const payload=b64(enc.encode(JSON.stringify(grant)));
