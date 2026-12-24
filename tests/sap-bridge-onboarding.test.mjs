@@ -62,11 +62,11 @@ test("pilot opens above photo upload and keeps the alternative available",()=>{
  assert.match(panel,/Veure detall de les diferències/);
 });
 
-test("Android v0.3.4 build reuses the installed signing key and refuses silent key replacement",()=>{
+test("Android v0.3.5 build reuses the installed signing key and refuses silent key replacement",()=>{
  const build=readFileSync("experiments/sap-admin/android/build-return.mjs","utf8");
  const manifest=readFileSync("experiments/sap-admin/android/AndroidManifest.xml","utf8");
- assert.match(manifest,/android:versionCode="9" android:versionName="0\.3\.4"/);
- assert.match(build,/computo-pont-tmb-v0\.3\.4\.apk/);
+ assert.match(manifest,/android:versionCode="10" android:versionName="0\.3\.5"/);
+ assert.match(build,/computo-pont-tmb-v0\.3\.5\.apk/);
  assert.match(build,/TMB_SAP_KEYSTORE/);
  assert.match(build,/TMB_SAP_STORE_PASSWORD/);
  assert.match(build,/TMB_SAP_CREATE_DEBUG_KEYSTORE!=="1"/);
