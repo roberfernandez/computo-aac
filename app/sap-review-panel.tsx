@@ -1,5 +1,6 @@
 "use client";
 
+import SapWindowsGuide from "./sap-windows-guide";
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent} from "../lib/sap-import-intent.js";
 import {sameJson,syncComputoStorage} from "./computo-sync";
@@ -257,6 +258,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
+  const [windowsBrowser,setWindowsBrowser]=useState<null|{chrome:boolean}>(null);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
   const [androidGuide,setAndroidGuide]=useState(false);
   const [confirm,setConfirm]=useState<null|{key:string;before:string;stamp?:string}>(null);
@@ -314,7 +316,9 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     const ua=navigator.userAgent;
     queueMicrotask(()=>{
       if(!active)return;
-      setBridgePlatform(/Android/i.test(ua)?"android":/Windows|Macintosh|Linux/i.test(ua)?"desktop":"unsupported");
+      const ios=/iPhone|iPad|iPod/i.test(ua)||/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1;
+      setWindowsBrowser(/Windows NT/i.test(ua)?{chrome:/Chrome\//.test(ua)&&!/Edg\/|OPR\//.test(ua)}:null);
+      setBridgePlatform(ios?"unsupported":/Android/i.test(ua)?"android":/Windows|Macintosh|Linux/i.test(ua)?"desktop":"unsupported");
       const url=new URL(window.location.href);
       if(/Android/i.test(ua)&&url.searchParams.get("pont")==="instala-android"){
         url.searchParams.delete("pont");
@@ -732,6 +736,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         </button>}
         {calendarExists&&annualReady&&!calendarProposal&&<button type="button" className="w-full rounded-lg border border-white/25 p-2 text-sm" onClick={()=>{cancelDirectImport();setWelcomeMode("create");prepareCalendarProposal();requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView());}}>Començar de zero amb SAP · Revisar proposta</button>}
         {(!calendarExists||!annualReady)&&<p className="text-xs text-white/65">{!calendarExists?"El contrast estarà disponible quan hi hagi un calendari desat.":"Per comparar, cal obtenir el calendari anual de SAP."}</p>}
+        {windowsBrowser&&<SapWindowsGuide detected={desktopBridge} chrome={windowsBrowser.chrome}/> }
+        {bridgePlatform==="unsupported"&&<p className="text-xs text-amber-200">iPhone/iPad no disposen de pont SAP. Pots consultar les dades sincronitzades o importar un JSON; l’extracció amb Safari és una investigació pendent.</p>}
         {bridgePlatform==="android"&&
           <div className="space-y-2">
             <p className="text-xs text-white/70">Android · El pont TMB s&apos;obrirà en la seva aplicació. Inicia sessió al portal oficial quan ho demani.</p>

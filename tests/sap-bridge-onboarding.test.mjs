@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
-test("desktop retrieves the private snapshot without offering an installer",()=>{
- assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS|chromewebstore|\.exe|Descarregar instal·lador/i);
+test("desktop preserves private snapshot retrieval alongside the Windows pilot guide",()=>{
+ assert.match(panel,/<SapWindowsGuide detected=\{desktopBridge\} chrome=\{windowsBrowser.chrome\}/);
  assert.match(panel,/if\(bridgePlatform!=="android"&&!desktopBridge\)\{\s*setSapSyncRetry/);
 });
 test("empty years prepare a draft and existing calendars compare without overwriting",()=>{
