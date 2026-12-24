@@ -26,7 +26,7 @@ L'informe d'iPad/Ull/Miralín no acredita cap funcionalitat SAP.
 - APK 0.3.2 recuperada de `5cd483f:releases/sap-bridge-0.3.2/`: mateix paquet i certificat; versionCode 7. És tècnicament actualitzable sense desinstal·lar. No s'ha llegit el certificat de la instal·lació real ni una APK 0.3.3 en aquesta sessió.
 - A main el manifest/build deien 0.3.4. Codi 0.3.5 a PR #86 (`63bce080`), encara oberta: manifest, build i botons recuperats exactament a aquesta candidata. Workflows HEAD i proves alineats a 0.3.5.
 - `pont-tmb-controlled.yml` compila expressament un commit fix de 0.3.3: no s'ha actualitzat perquè és una ruta històrica fixada, no un build de HEAD.
-- Primera compilació CI candidata #109 completada correctament: run `51617495805`, job `159544788563`. Afegida comprovació CI de coincidència de totes les entrades de la nova compilació amb l'APK distribuïda, excloent només metadades de signatura; resultat final a registrar després del run.
+- Primera compilació CI candidata #109 completada correctament: run `51617495805`, job `159544788563`. Afegida comprovació CI de coincidència de totes les entrades de la nova compilació amb l'APK distribuïda, excloent només metadades de signatura; comprovació completada correctament al run `51618197240`, job `159547148647`: «All APK payload entries match the rebuilt candidate source». La còpia baixada de la web publicada també coincideix byte a byte amb la del repositori.
 - No s'ha generat, signat ni substituït cap APK distribuïda.
 
 ## Prova guiada Android: començar petit
@@ -72,7 +72,7 @@ Una instal·lació externa ordinària a Windows requereix Web Store i consentime
 ## Comprovacions i següents passos
 
 - 133/133 proves SAP + extractor locals, incloses 7 noves (guia Windows/iPad, repetició/aïllament de còpies, anotació manual).
-- `npm run build` passa; ESLint dels dos components modificats passa. El build manté la política existent d'ignorar errors globals TypeScript: no equival a tsc complet net.
+- `npm run build` passa; ESLint dels dos components modificats passa. El build manté la política existent d'ignorar errors globals TypeScript: no equival a tsc complet net. `tsc --noEmit` s’ha executat: 15 errors a candidata i els mateixos 15 a main, comparats ignorant només números de línia. Cap error nou.
 - Bateria global: candidata 319 proves (307 passen, 11 fallen, 1 omesa); main original 312 (300 passen, les mateixes 11 fallen, 1 omesa). Les 7 afegides passen. Les fallades inclouen geometria/fonaments de nòmina i proves antigues que esperen dist/server de Vinext; no són introduïdes per aquesta candidata, però la bateria global no és verda. No s’han corregit dins d’aquesta tasca SAP.
 - Totes són comprovacions automàtiques o inspecció tècnica. Cap equival a prova al mòbil, Windows o confirmació de Róber.
 - Continuar amb resposta de Róber a la fase Android 1–4; preparar després una entrada pilot mensual segura, validar Windows real i aïllament real amb dos comptes. iOS pendent d'investigació.
