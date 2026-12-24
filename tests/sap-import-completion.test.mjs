@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false}={}){
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,manual=false}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
  let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0;
@@ -13,7 +13,7 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
  const c=vm.createContext({
   confirm:automatic?null:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
   calendarExists:existing,
-  changing:false,uid:"synthetic",year:2026,currentPlan:{},currentPeriods:[],
+  changing:false,uid:"synthetic",year:2026,currentPlan:manual?{"1":{notes:"manual annotation"}}:{},currentPeriods:[],
   calendarProposal:automatic?null:{year:2026,yearPlan:target.plan,periods:[]},
   saved:{doc:{ano:2026,extraido:"fresh"},sha256:"hash"},
   calendarProposalSource:automatic?null:{extraido:"fresh",sha256:"hash"},
@@ -67,4 +67,8 @@ test("a calendar changed during synchronization prevents automatic replacement",
  const r=await execute(true,{automatic:true,concurrent:true});
  assert.equal(r.calls,0);assert.equal(r.applied,null);
  assert.equal(JSON.parse(r.storage.get("metro-year-2026")).changed,true);
+});
+
+test("automatic import preserves manual annotations even when calendarExists is stale",async()=>{
+ await assert.rejects(execute(true,{automatic:true,manual:true}),/calendar exists/);
 });

@@ -29,7 +29,7 @@ jobs:
       - run: node --test tests/sap-cloud-sync.test.mjs
       - run: node --check experiments/sap-windows-extension/background.mjs && node --check experiments/sap-windows-extension/computo-bridge.js && node --check experiments/sap-windows-extension/portal-monitor.js && node --check experiments/sap-admin/android/build-return.mjs && node --check public/sap-return/receiver.mjs && node --check public/sap-return/protocol.mjs && node --check lib/sap-calendar-import.js
       - run: node --test tests/sap-windows-bridge.test.mjs
-      - run: node --test tests/sap-bridge-onboarding.test.mjs
+      - run: node --test tests/sap-bridge-onboarding.test.mjs tests/sap-platform-guide.test.mjs tests/sap-repeat-storage.test.mjs tests/sap-import-completion.test.mjs
       - run: node --test tests/sap-difference-reviews.test.mjs tests/worked-holiday-month-boundary.test.mjs
       - run: node --test tests/private-corrections.test.mjs tests/confirmed-corrections.test.mjs tests/sap-admin-ticket.test.mjs tests/sap-bridge-return.test.mjs experiments/sap-admin/android/tests/probe.test.mjs
       - run: npm run build
@@ -57,7 +57,7 @@ jobs:
 
 
   compile:
-    if: github.event.pull_request.number == 83
+    if: startsWith(github.head_ref, 'candidate/sap-') || github.event.pull_request.number == 83
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -91,11 +91,25 @@ jobs:
           "$bt/zipalign" -c 4 _build/aligned.apk
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
-          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 9
-          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.4
+          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 10
+          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.5
+      - name: Compare rebuilt payload with the distributed signed APK
+        working-directory: experiments/sap-admin/android
+        run: |
+          python3 - <<'PYAPK'
+          import hashlib, zipfile
+          def payload(path):
+              with zipfile.ZipFile(path) as apk:
+                  return {n: hashlib.sha256(apk.read(n)).hexdigest() for n in apk.namelist()
+                          if not n.startswith('META-INF/') and not n.endswith('/')}
+          actual = payload('_build/aligned.apk')
+          published = payload('../../../public/downloads/computo-pont-tmb-v0.3.5.apk')
+          assert actual == published, 'Distributed APK payload differs from the rebuilt source'
+          print('All APK payload entries match the rebuilt candidate source')
+          PYAPK
       - uses: actions/upload-artifact@v4
         with:
-          name: pont-034-unsigned
+          name: pont-035-unsigned
           path: experiments/sap-admin/android/_build/aligned.apk
           if-no-files-found: error
           retention-days: 1
