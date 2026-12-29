@@ -57,7 +57,7 @@ const acceptChannel=event=>{
     if(!handshaken){if(message.type!=='hello'||message.id!==id)throw Error('invalid-handshake');handshaken=true;port.postMessage(JSON.stringify({type:'ready',id}));return;}
     if(message.type==='begin'&&message.period!==(grant.scope==='year'?String(grant.year):grant.year+'-10'))throw Error('wrong-period');
     const reply=await receiver.accept(message);port.postMessage(JSON.stringify(reply));
-    if(reply.type==='complete'){$('state').textContent='Dades desades a Còmput';$('detail').textContent=reply.count+' registres · Integritat '+reply.sha256.slice(0,12);$('back').hidden=false;setTimeout(()=>location.replace('/computo-aac/'),1200);}
+    if(reply.type==='complete'){$('state').textContent='Dades desades a Còmput';$('detail').textContent=reply.count+' registres · Integritat '+reply.sha256.slice(0,12);$('back').hidden=false;const returnUrl='/computo-aac/?sap-return-year='+encodeURIComponent(String(grant.year));$('back').href=returnUrl;setTimeout(()=>location.replace(returnUrl),1200);}
   }).catch(e=>{fail(e.message);try{port.postMessage(JSON.stringify({type:'error',id,code:e.message}));}catch{}});};port.start();
 };
 try{

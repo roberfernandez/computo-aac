@@ -5641,6 +5641,13 @@ export default function Home() {
       try{
         resume=Number(sessionStorage.getItem("computo-sap-resume-year"));
         sessionStorage.removeItem("computo-sap-resume-year");
+        const returnUrl = new URL(window.location.href);
+        const returnedYear = returnUrl.searchParams.get("sap-return-year");
+        if (returnedYear !== null) {
+          returnUrl.searchParams.delete("sap-return-year");
+          window.history.replaceState(window.history.state, "", returnUrl.href);
+          if (/^20\d{2}$/.test(returnedYear) && Number(returnedYear) >= 2020 && Number(returnedYear) <= new Date().getFullYear()) resume = Number(returnedYear);
+        }
       }catch{resume=0;}
       loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
       try {
