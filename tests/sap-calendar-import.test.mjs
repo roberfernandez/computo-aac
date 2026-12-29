@@ -358,3 +358,14 @@ test("conflicting holiday modalities preserve the day and request review of that
  assert.equal(d.officialHolidayMode,undefined);assert.equal(d.status,"AGCG");
  assert.ok(p.reviewBeforeAcceptance.some(x=>x.includes("modalitats de festiu")));
 });
+
+test("preserves ordinary SAP theoretical hours separately from manual modifications",()=>{
+ for(const year of [2022,2023,2026]){
+  const doc=makeDocument(year),date=year+"-01-01";
+  assert.equal(day(buildSapCalendarProposal(doc),date).sapSchedule,undefined);
+  const p=buildSapCalendarProposal(doc,{sapSchedulePilot:true}),d=day(p,date);
+  assert.deepEqual(d.sapSchedule,{start:"18:46",end:"00:50",minutes:364});
+  assert.deepEqual(p.yearPlan[1].original[0].sapSchedule,d.sapSchedule);
+  assert.equal(d.special,"NINGUNA");
+ }
+});

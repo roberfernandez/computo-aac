@@ -3,7 +3,7 @@
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent} from "../lib/sap-import-intent.js";
 import {sameJson,syncComputoStorage} from "./computo-sync";
-import {storePending,verifiedOwner} from "../public/sap-return/storage.mjs";
+import {storePending,verifiedOwner,verifiedSapIdentity} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
@@ -255,6 +255,7 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
 type SapReviewPanelProps={onImported?:(target:{plan:unknown;periods:unknown})=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
 export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot,onImported}:SapReviewPanelProps){
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
+  const [adminPilot,setAdminPilot]=useState(false);
   const [uid,setUid]=useState("");
   const [desktopBridge,setDesktopBridge]=useState(false);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
@@ -338,7 +339,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     let active=true,seq=0,previous="",owner="";
     let retry:number|undefined;
     function hide(){
-      setAuth("hidden");setUid("");onPilot(false);
+      setAuth("hidden");setUid("");setAdminPilot(false);onPilot(false);
       setSaved(null);setCopies([]);setReviews({});setConfirm(null);
       setCalendarProposal(null);setNotice("");setReviewDrafts({});
     }
@@ -351,12 +352,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       previous=session?.access_token||"";
       if(session){
         try{
-          const id=await verifiedOwner();
+          const identity=await verifiedSapIdentity();
+          const id=identity.id;
           if(!active||request!==seq)return;
           if(readSharedSession()?.access_token!==session.access_token){hide();retry=window.setTimeout(refresh,200);return;}
           if(id){
             if(owner&&id!==owner){hide();window.location.reload();return;}
-            owner=id;setUid(id);setAuth("owner");return;
+            owner=id;setUid(id);setAdminPilot(identity.admin);setAuth("owner");return;
           }
         }catch{if(!active||request!==seq)return;}
       }
@@ -456,7 +458,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     clearSapImportIntent(localStorage,uid,year);
     setDirectImport(true);
     try{
-      const proposal=buildSapCalendarProposal({...saved.doc,origen:"Consultes Bàsiques TMB · SAP"},{autumnShift}) as SapCalendarProposal;
+      const proposal=buildSapCalendarProposal({...saved.doc,origen:"Consultes Bàsiques TMB · SAP"},{autumnShift,sapSchedulePilot:adminPilot}) as SapCalendarProposal;
       await commitChange({proposal,source:{year,extraido:saved.doc.extraido,sha256:saved.sha256||""},
         before:JSON.stringify({plan:currentPlan,periods:currentPeriods})});
     }catch{
@@ -596,7 +598,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         origen:"Consultes Bàsiques TMB · SAP",
         anuales:saved.doc.anuales,
         valoraciones:saved.doc.valoraciones
-      },{autumnShift});
+      },{autumnShift,sapSchedulePilot:adminPilot});
       setCalendarProposal(proposal as SapCalendarProposal);
       setCalendarProposalSource({year:saved.doc.ano,extraido:saved.doc.extraido,sha256:saved.sha256||""});
       setCalendarProposalError("");

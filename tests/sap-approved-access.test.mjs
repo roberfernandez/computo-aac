@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sapAccountApproved} from '../public/sap-return/access.mjs';
-import {verifiedOwner} from '../public/sap-return/storage.mjs';
+import {verifiedOwner,verifiedSapIdentity} from '../public/sap-return/storage.mjs';
 import {ticketHandler,WEB} from '../supabase/functions/sap-admin-ticket/core.mjs';
 import {webcrypto} from 'node:crypto';
 globalThis.crypto??=webcrypto;
@@ -38,4 +38,15 @@ test('approved non-admin tickets are bound to their own user; pending colleagues
   assert.equal(r.status,approved?200:403);
   if(approved)assert.equal((await r.json()).grant.uid,'colleague');
  }
+});
+
+test('private candidate is enabled only by verified administrator app metadata, not approval or user metadata',async()=>{
+ const oldFetch=globalThis.fetch,oldStorage=globalThis.localStorage;
+ try{
+ globalThis.localStorage={getItem:()=>JSON.stringify({access_token:'caller'})};
+ for(const user of [{id:'admin',app_metadata:{computo_sap_admin:true}},{id:'colleague',user_metadata:{computo_sap_admin:true}},{id:'colleague'}]){
+ globalThis.fetch=async input=>input.includes('/auth/v1/user')?Response.json(user):Response.json([{user_id:user.id,estado:'aprobado'}]);
+ assert.equal((await verifiedSapIdentity()).admin,user.id==='admin');
+ }
+ }finally{globalThis.fetch=oldFetch;globalThis.localStorage=oldStorage;}
 });

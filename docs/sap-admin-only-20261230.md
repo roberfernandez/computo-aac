@@ -1,0 +1,7 @@
+# Candidata conjunta · pilot privat administrador
+
+Combina les candidatures 110 i 111 ja comprovades; a petició expressa del 30/12, només s'activa per a la identitat verificada amb app_metadata.computo_sap_admin. Els comptes aprovats sense aquest rol continuen amb la importació i el retorn anteriors. No s'atorguen permisos, no s'utilitza una identitat aportada pel client, no es modifiquen dades del servidor. Róber ha indicat que és l'únic administrador; la llista real de titulars del rol no s'ha pogut verificar. El calendari amb sapSchedule es guarda al compte del pilot quan accepta la proposta. Reimportar 2022 i 2023 per incorporar el camp. Mantenir el calendari normal de 2026 i comprovar nòmina de maig 2022. Els conceptes sense informació suficient continuen pendents. Validació automàtica i prova real de Róber pendents; no considerar versió validada fins que ho confirmi. Es conserven les dues candidatures originals per a traçabilitat.
+
+Incidència CI 52635730709: la prova estàtica de redondeig esperava el nom antic verifiedOwner. Es conserva la verificació d'identitat i aprovació en verifiedSapIdentity i es comprova addicionalment que el rol prové d'app_metadata. No es modifica el motor de redondeig. Nova execució CI pendent.
+
+Incidència CI 52636120416: redondeig superat; la prova de benvinguda requeria la seqüència antiga de tancament de sessió. Ara comprova també que es desactiva el pilot privat en ocultar el panell i que es deriva de la identitat verificada. No es modifiquen els càlculs ni els permisos. Nova execució pendent.

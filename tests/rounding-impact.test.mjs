@@ -103,7 +103,10 @@ test('read-only adapter isolates recoveries, paid extensions, exceptional dates 
 test('rounding information is independent of SAP authorization, without new storage or networking',()=>{
  const panel=readFileSync(new URL('../app/sap-review-panel.tsx',import.meta.url),'utf8');
  assert.match(panel,/if\(auth!=="owner"\)return null;/);
- assert.match(panel,/const id=await verifiedOwner\(\)/);
+ assert.match(panel,/const identity=await verifiedSapIdentity\(\);\s*const id=identity\.id;/);
+ const storage=readFileSync(new URL('../public/sap-return/storage.mjs',import.meta.url),'utf8');
+ assert.match(storage,/await sapAccountApproved\(user,/);
+ assert.match(storage,/admin:user\.app_metadata\?\.computo_sap_admin===true/);
  assert.doesNotMatch(panel,/RoundingImpactPanel|RoundingInput/);
  assert.match(source,/<RoundingImpactPanel/);
  const view=readFileSync(new URL('../app/rounding-impact-panel.tsx',import.meta.url),'utf8');
