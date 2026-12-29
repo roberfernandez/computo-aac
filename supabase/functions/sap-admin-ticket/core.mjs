@@ -24,7 +24,7 @@ export function ticketHandler({secret,authenticate,authorize=async user=>user.ap
         const user=await authenticate(auth);
         if(!user)return reply(401,{error:'invalid-session'});
         if(!await authorize(user,auth))return reply(403,{error:'approved-account-required'});
-        if(!Number.isInteger(body.year)||body.year<2024||body.year>new Date(now()).getUTCFullYear()||!['year','october-test'].includes(body.scope)||body.scope==='october-test'&&body.year!==2026)return reply(400,{error:'invalid-period'});
+        if(!Number.isInteger(body.year)||body.year<2020||body.year>new Date(now()).getUTCFullYear()||!['year','october-test'].includes(body.scope)||body.scope==='october-test'&&body.year!==2026)return reply(400,{error:'invalid-period'});
         const grant={v:1,uid:user.id,year:body.year,scope:body.scope,nonce:crypto.randomUUID().replace(/-/g,''),exp:now()+15*60*1000,callback:WEB+'/computo-aac/sap-return/'};
         const payload=b64(enc.encode(JSON.stringify(grant)));
         const sig=b64(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode('computo-sap-ticket-v1.'+payload))));
