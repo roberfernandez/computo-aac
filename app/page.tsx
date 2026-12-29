@@ -115,6 +115,7 @@ type DayData = {
   endExtraMinutes?: number;
   customStart?: string;
   customEnd?: string;
+  sapSchedule?: { start: string; end: string; minutes: number };
   paidExtensionMinutes?: number;
   medicalStart?: string;
   medicalEnd?: string;
@@ -944,6 +945,24 @@ function horaNonaForMinutes(minutes: number, year: number, month: number, day: n
   return eligible ? Math.min(1, Math.max(0, Math.ceil((minutes - 480) / 15) * 0.25)) : 0;
 }
 
+// Imported SAP hours are evidence of the planned personal service, not a manual override.
+function importedSapShift(d: DayData): DayData["sapSchedule"] {
+  const s = d.sapSchedule;
+  const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  if (!s || !clock.test(s.start) || !clock.test(s.end) ||
+      !Number.isInteger(s.minutes) || s.minutes <= 0 || s.minutes >= 1440 ||
+      elapsedMinutes(s.start,s.end) !== s.minutes) return undefined;
+  return s;
+}
+function sapReferenceValue(s: NonNullable<DayData["sapSchedule"]>, profile: UserProfile, year: number, month: number, day: number) {
+  if (isFullTime(profile) || isSummer(profile)) return 0;
+  const weekday = (new Date(Date.UTC(year,month-1,day)).getUTCDay()+6)%7;
+  const kinds: ShiftKind[] = ["NORMAL","FRIDAY_EVE","SATURDAY","NON_STOP"];
+  const values = kinds.map(kind=>shiftFor(profile,kind,weekday,year,month))
+    .filter(r=>r.start===s.start && r.end===s.end && r.minutes===s.minutes)
+    .map(r=>r.value);
+  return values.length && values.every(v=>v===values[0]) ? values[0] : NaN;
+}
 function calcDay(
   d: DayData,
   all: DayData[],
@@ -1034,6 +1053,23 @@ function calcDay(
         else end = clockLabel(clockMinutes(end) + Math.round(d.extraHours * 60));
       }
     }
+    const sap = importedSapShift(d);
+    const useSap = sap && (d.special === "NINGUNA" || (d.special === "MODIFICACION" && !custom));
+    let sapValue = NaN;
+    if (useSap) {
+      start = sap.start; end = sap.end; minutes = sap.minutes;
+      sapValue = sapReferenceValue(sap,profile,year,month,d.day);
+      if (d.special === "MODIFICACION") {
+        const delta = d.modificationPlacement === "AMBOS" ? (d.startExtraMinutes || 0) + (d.endExtraMinutes || 0) : Math.round(d.extraHours * 60);
+        minutes = Math.max(0,minutes+delta);
+        if (d.modificationPlacement === "AMBOS") {
+          start = clockLabel(clockMinutes(start)-(d.startExtraMinutes||0));
+          end = clockLabel(clockMinutes(end)+(d.endExtraMinutes||0));
+        } else if (d.modificationPlacement === "INICIO") start = clockLabel(clockMinutes(start)-delta);
+        else end = clockLabel(clockMinutes(end)+delta);
+        sapValue = minutes/60 - (decimalHoursFromMinutes(sap.minutes)-sapValue);
+      }
+    }
     if (custom) {
       start = d.customStart!; end = d.customEnd!;
       minutes = elapsedMinutes(start, end);
@@ -1042,7 +1078,7 @@ function calcDay(
     const night = fullTime ? 0 : nightResult.payable;
     return {
       scheduleReview: !Number.isFinite(minutes), compensationPending: fullTime,
-      value: fullTime || toPreviousYear ? 0 : toCurrentYear ? decimalHoursFromMinutes(minutes) : NaN,
+      value: fullTime || toPreviousYear ? 0 : toCurrentYear ? decimalHoursFromMinutes(minutes) : useSap && isSummer(profile) ? decimalHoursFromMinutes(ordinaryBreakdown(d,start,minutes).minutes) : Number(sapValue.toFixed(2)),
       shift: Number.isFinite(minutes) ? `${start}–${end}` : "Pendiente",
       hours: Number.isFinite(minutes) ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` : "Pendiente",
       night: iso(decimalHoursFromMinutes(night)),
@@ -1053,9 +1089,9 @@ function calcDay(
       nightPayableMinutes: nightResult.payable,
       nightReason: nightResult.reason,
       ordinaryHours: decimalHoursFromMinutes(ordinaryBreakdown(d,start,minutes).minutes),
-      horaNona: horaNonaForMinutes(minutes, year, month, d.day, profile),
+      horaNona: useSap && !fullTime && minutes > 480 && ![0,5,6].includes(new Date(Date.UTC(year,month-1,d.day)).getUTCDay()) && !officialHolidayFor(year,month,d.day) ? NaN : horaNonaForMinutes(minutes, year, month, d.day, profile),
       creditedMinutes: fullTime || (!toPreviousYear && !toCurrentYear) ? 0 : minutes,
-      reason: "Categoría oficial no disponible · solo los cálculos dependientes quedan pendientes",
+      reason: useSap ? "Horari SAP · saldo segons perfil si coincideix; festiu per confirmar si cal" : "Categoría oficial no disponible · solo los cálculos dependientes quedan pendientes",
     };
   }
   const rule = CATEGORY_RULES[code], wd = rule.weekday;
@@ -1095,6 +1131,15 @@ function calcDay(
     workedMinutes = normal.minutes;
     value = normal.value;
     reason = "Nochebuena · jornada normal abonada";
+  }
+  const sap = importedSapShift(d);
+  // Confirmed Christmas and repeated-hour rules have distinct payable durations.
+  if (sap && !autumn && !code.endsWith("_FINS_23H") &&
+      (d.special === "NINGUNA" || d.special === "MODIFICACION") &&
+      (sap.start !== start || sap.end !== end || sap.minutes !== workedMinutes)) {
+    start = sap.start; end = sap.end; workedMinutes = sap.minutes;
+    value = sapReferenceValue(sap,profile,year,month,d.day);
+    reason = "Horari teòric SAP";
   }
   if (d.special === "MODIFICACION") {
     const scheduledMinutes = workedMinutes;
@@ -5641,6 +5686,13 @@ export default function Home() {
       try{
         resume=Number(sessionStorage.getItem("computo-sap-resume-year"));
         sessionStorage.removeItem("computo-sap-resume-year");
+        const returnUrl = new URL(window.location.href);
+        const returnedYear = returnUrl.searchParams.get("sap-return-year");
+        if (returnedYear !== null) {
+          returnUrl.searchParams.delete("sap-return-year");
+          window.history.replaceState(window.history.state, "", returnUrl.href);
+          if (/^20\d{2}$/.test(returnedYear) && Number(returnedYear) >= 2020 && Number(returnedYear) <= new Date().getFullYear()) resume = Number(returnedYear);
+        }
       }catch{resume=0;}
       loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
       try {
