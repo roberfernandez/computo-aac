@@ -409,3 +409,21 @@ test("does not recover time across a work gap or conflicting accounts",()=>{
     assert.equal(day(proposal,date).sapRecoveryMinutes,undefined);
   }
 });
+
+test("counts A disposició as continuous service while preserving the original SAP segment",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","22:50"),segment("02.05.2026","22:50","24:50","A disposició"),
+    segment("03.05.2026","18:36","22:50"),segment("03.05.2026","22:50","24:50","A disposició"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Periodo Act"),
+    segment("04.05.2026","18:46","22:50"),segment("04.05.2026","23:00","24:50","A disposició"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-05-02").status,"AGCG");
+  const source=proposal.provenance.find(x=>x.date==="2026-05-02");
+  assert.equal(source.workSpan.minutes,364);
+  assert.equal(source.activitySegments[1].description,"A disposició");
+  assert.equal(day(proposal,"2026-05-03").sapRecoveryMinutes,10);
+  assert.equal(day(proposal,"2026-05-03").modificationAccount,"ACTUAL");
+  assert.equal(day(proposal,"2026-05-04").status,"REVISAR");
+});
