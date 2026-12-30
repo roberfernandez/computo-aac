@@ -41,7 +41,7 @@ test('local SAP export refuses missing, wrong-year or malformed records', () => 
 });
 
 test('local SAP export uses the selected historical year and leap-year calendar length', () => {
-  for (const [year,days] of [[2020,366],[2021,365],[2022,365]]) {
+  for (const [year,days] of [[2020,366],[2021,365],[2022,365],[2023,365],[2024,366],[2025,365],[2026,365]]) {
     const doc = {
       ano: year,
       extraido: '2026-12-30T09:00:00.000Z',
