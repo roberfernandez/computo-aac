@@ -41,6 +41,22 @@ persona o lletra. La resposta confirma el criteri, no un impagament de SAP.
 - No canvien horaris, nocturnitat, còmput, crèdits, calendaris ni dades
   personals. Es mantenen les reserves de temps complet i horaris pendents.
 
+## Cobertura històrica de Barcelona — 2021
+
+S'afegeix la llista oficial de festius de Barcelona per a 2021, combinant
+l'Ordre TSF/81/2020 (festes generals de Catalunya) i l'Ordre TSF/204/2020
+(festes locals de Barcelona: 24/05 i 24/09). Per tant, el 07/12/2021 és
+laborable i el 08/12/2021 és festiu. Amb un horari SAP importat de més de
+vuit hores, Hora Nona queda a 0 el dia 7 i es calcula normalment el dia 8.
+
+La via SAP només manté «Pendiente» per a dies laborables de més de vuit hores
+quan no hi ha una llista de festius verificada per a aquell any. Això evita
+convertir en zero una possible festa oficial d'un any encara no documentat.
+
+Fonts oficials:
+- https://seuelectronica.diba.cat/documents/d/seu-electronica/calendari_festius_2021-pdf
+- https://seuelectronica.diba.cat/documents/d/seu-electronica/festes_locals_2021_barcelona_ciutat-pdf
+
 Nòmina (`roberfernandez/nomina`) actualitza el Diccionari, la descripció
 mensual i el període d’aquesta prima al mateix mes. Continua consumint les
 unitats de Còmput, sense recalcular la jornada, duplicar el percentatge ni
