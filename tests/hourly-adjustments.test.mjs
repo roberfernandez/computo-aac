@@ -127,3 +127,23 @@ test('SAP recovery preserves ordinary hours and assigns only the adjustment to i
     assert.equal(calc({...imported,manualEdited:true}).ordinaryHours,Number(((base.workedMinutes+10)/60).toFixed(2)));
   }
 });
+
+test('SAP summons is service time outside ordinary pay and partial training retains its ordinary hours', () => {
+  const normal=day();
+  const base=calc(normal);
+  const summons={...normal,special:'MODIFICACION',modificationAccount:'ANTERIOR',modificationPlacement:'FINAL',
+    extraHours:11/60,sapRecoveryMinutes:11,sapMixedService:[{description:'Citación Empresa',start:'18:46',end:'20:30'}]};
+  const result=calc(summons);
+  const valued=c.sapOrdinaryHoursFor(summons,result);
+  assert.equal(result.workedMinutes,base.workedMinutes+11);
+  assert.equal(result.creditedMinutes,11);
+  assert.equal(result.value,base.value);
+  assert.equal(result.nightHours,3.02);
+  assert.equal(valued.dayHours,1.50);
+  assert.equal(valued.nightHours,2.83);
+  const training={...normal,special:'MODIFICACION',modificationAccount:'ANTERIOR',modificationPlacement:'INICIO',
+    extraHours:10/60,sapRecoveryMinutes:10,sapMixedService:[{description:'Formación Profesional',start:'19:15',end:'23:30'}]};
+  assert.equal(calc(training).workedMinutes,base.workedMinutes+10);
+  assert.equal(calc(training).ordinaryHours,base.ordinaryHours);
+  assert.equal(calc(training).creditedMinutes,10);
+});
