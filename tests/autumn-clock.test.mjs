@@ -7,7 +7,7 @@ import {calendarContext,calendarModule} from './helpers/calendar-context.mjs';
 const source=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
 const ast=ts.createSourceFile('page.tsx',source.slice(0,source.indexOf('export default function Home')),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const context=await calendarContext();
-vm.runInContext(ts.transpileModule(ast.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'\nglobalThis.api={calcDay,nightHoursFor,totalFor,ordinaryHoursFor};',context);
+vm.runInContext(ts.transpileModule(ast.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'\nglobalThis.api={calcDay,nightHoursFor,totalFor,ordinaryHoursFor,payrollFactsFor};',context);
 const {calcDay,nightHoursFor,totalFor}=context.api;
 const base={turn:'T8',contract:'75',fiestaLetter:'M'};
 const day=(extra={})=>({day:24,status:'AGCG',baseStatus:'AGCG',special:'NINGUNA',extraHours:0,...extra});
@@ -137,4 +137,32 @@ test('verified Barcelona holiday markers cover 2020-2027 without estimating unve
  }
  assert.equal(mod.officialHolidayFor(2028,9,24),false);
  assert.equal(mod.officialHolidayFor(2019,9,24),false);
+});
+
+test('SAP AGCE custom interval on 30 October 2021 receives 8.83 h night variable when it exactly matches the autumn service',()=>{
+ const p={...base,contract:'85.81'};
+ const imported=day({day:30,special:'MODIFICACION',modificationPlacement:'PERSONALIZADO',customStart:'21:10',customEnd:'06:00'});
+ const c=calc(p,imported,10,2021);
+ assert.equal(c.shift,'21:10–06:00');
+ assert.equal(c.workedMinutes,530);
+ assert.equal(c.ordinaryHours,8.83);
+ assert.equal(c.nightOverlapMinutes,480);
+ assert.equal(c.nightPayableMinutes,530);
+ assert.equal(c.nightHours,8.83);
+ assert.equal(c.nightReason,'');
+ const facts=context.api.payrollFactsFor({10:{days:[imported]}},2021,p);
+ const fact=facts.months[10].days.find(x=>x.date==='2021-10-30');
+ assert.equal(fact.metrics.nightPayableHours.state,'known');
+ assert.equal(fact.metrics.nightPayableHours.value,8.83);
+});
+
+test('a non-matching custom interval on the autumn clock-change date remains pending',()=>{
+ const p={...base,contract:'85.81'};
+ const imported=day({day:30,special:'MODIFICACION',modificationPlacement:'PERSONALIZADO',customStart:'21:20',customEnd:'06:00'});
+ const c=calc(p,imported,10,2021);
+ assert.ok(Number.isNaN(c.nightHours));
+ assert.match(c.nightReason,/cambio de hora/);
+ const facts=context.api.payrollFactsFor({10:{days:[imported]}},2021,p);
+ const fact=facts.months[10].days.find(x=>x.date==='2021-10-30');
+ assert.equal(fact.metrics.nightPayableHours.state,'pending');
 });
