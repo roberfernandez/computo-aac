@@ -638,7 +638,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       window.setTimeout(()=>URL.revokeObjectURL(url),1000);
       setExport2021Message(prepared.hasAnnualData
         ?"Extracción SAP 2021 descargada. Se ha recuperado del almacenamiento local; no se ha consultado SAP ni enviado datos."
-        :"JSON descargado, pero esta copia solo contiene valoraciones y no incluye las cuatro secciones del calendario anual.");
+        :"JSON descargado, pero la extracción anual no está completa (faltan secciones o días del calendario).");
     }catch(error){
       setExport2021Message(error instanceof Error?error.message:"No se ha podido exportar la extracción SAP 2021.");
     }
