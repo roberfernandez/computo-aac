@@ -427,3 +427,43 @@ test("counts A disposició as continuous service while preserving the original S
   assert.equal(day(proposal,"2026-05-03").modificationAccount,"ACTUAL");
   assert.equal(day(proposal,"2026-05-04").status,"REVISAR");
 });
+
+test("preserves summons and partial training as separate service intervals with prior-period recovery",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Citación Empresa"),
+    segment("02.05.2026","20:30","24:50"),
+    segment("02.05.2026","24:50","25:01","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","19:15"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","19:15","23:30","Formación Profesional"),
+    segment("03.05.2026","23:30","24:50"),
+    segment("04.05.2026","","","Formación Profesional"),
+  ];
+  doc.valoraciones={"2026-05":[{Date:odataDate("2026-05-02"),LongText:"Nocturnidad Variable",Number:"3.02"}]};
+  const proposal=buildSapCalendarProposal(doc);
+  const summons=day(proposal,"2026-05-02");
+  assert.deepEqual(summons.sapMixedService,[{description:"Citación Empresa",start:"18:46",end:"20:30"}]);
+  assert.equal(summons.sapRecoveryMinutes,11);
+  assert.equal(summons.modificationAccount,"ANTERIOR");
+  const source=proposal.provenance.find(x=>x.date==="2026-05-02");
+  assert.equal(source.workSpan.endMinutes,1490);
+  assert.equal(source.recovery.minutes,11);
+  const training=day(proposal,"2026-05-03");
+  assert.equal(training.status,"AGCG");
+  assert.deepEqual(training.sapMixedService,[{description:"Formación Profesional",start:"19:15",end:"23:30"}]);
+  assert.equal(training.sapRecoveryMinutes,10);
+  assert.equal(training.modificationAccount,"ANTERIOR");
+  assert.equal(day(proposal,"2026-05-04").status,"FORMACION");
+  doc.valoraciones={};
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
+});
+
+test("rejects a summons interval that overlaps recorded work",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Citación Empresa"),
+    segment("02.05.2026","20:29","24:50"),
+  ];
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
+});
