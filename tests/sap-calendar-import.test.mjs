@@ -369,3 +369,43 @@ test("preserves ordinary SAP theoretical hours separately from manual modificati
   assert.equal(d.special,"NINGUNA");
  }
 });
+
+test("links early and split late recoveries to the account stated by SAP",()=>{
+  for (const year of [2020,2022,2028]) {
+    const doc=makeDocument(year);
+    const current="Comp. Neg. Periodo Act", previous="Comp. Neg. Per. Anteri";
+    doc.anuales.actividades=[
+      segment("02.05."+year,"18:36","24:50"),segment("02.05."+year,"18:36","18:46",current),
+      segment("03.05."+year,"18:36","24:50"),segment("03.05."+year,"18:36","18:46",previous),
+      segment("04.05."+year,"18:46","25:01"),segment("04.05."+year,"24:50","24:56",current),
+      segment("04.05."+year,"24:56","25:01",current),
+    ];
+    const proposal=buildSapCalendarProposal(doc);
+    for(const [suffix,account,placement,minutes] of [
+      ["02","ACTUAL","INICIO",10],["03","ANTERIOR","INICIO",10],["04","ACTUAL","FINAL",11],
+    ]){
+      const imported=day(proposal,year+"-05-"+suffix);
+      assert.equal(imported.status,"AGCG");
+      assert.equal(imported.modificationAccount,account);
+      assert.equal(imported.modificationPlacement,placement);
+      assert.equal(imported.extraHours*60,minutes);
+      assert.equal(imported.sapRecoveryMinutes,minutes);
+    }
+  }
+});
+
+test("does not recover time across a work gap or conflicting accounts",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:36","20:00"),segment("02.05.2026","20:05","24:50"),
+    segment("02.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","24:50"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Periodo Act"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  for (const date of ["2026-05-02","2026-05-03"]) {
+    assert.equal(day(proposal,date).status,"REVISAR");
+    assert.equal(day(proposal,date).sapRecoveryMinutes,undefined);
+  }
+});
