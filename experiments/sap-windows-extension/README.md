@@ -1,4 +1,4 @@
-# Còmput AAC · Pont SAP per a Chrome (Windows) — prova pilot 0.1
+# Còmput AAC · Pont SAP per a Chrome (Windows) — prova pilot 0.2.1
 
 Extensió Manifest V3 que executa el **mateix extractor SAP de l'auxiliar Android**, directament al portal TMB que l'usuari ha obert i autenticat. No és una app de Windows ni un sistema que comparteixi sessions SAP entre treballadors.
 
@@ -46,3 +46,10 @@ La validació en GitHub pot comprovar sintaxi, congruència del protocol, autori
 - Publicació i revisió a Chrome Web Store (paquet de pujada preparat, encara no publicat).
 - Autorització general per a companys, encara desactivada al servidor.
 - La sincronització privada de valoracions SAP entre dispositius està implementada a la web Còmput AAC. Les **diferències acceptades** també es desen en l'espai privat de cada usuari. L'extracció directa encara depèn d'un pont compatible (Android o Windows Chrome).
+
+
+## Canvi 0.2.1 · exercicis històrics (30/12/2026)
+
+- Alinea la validació del tiquet Windows amb el servidor: permet exercicis anuals des de 2020 (el servidor continua limitant el màxim a l'any actual).
+- No canvia l'extractor SAP, els filtres per número d'empleat, la validació de les dates, ni el protocol de recepció.
+- Cal instal·lar el pont 0.2.1 per substituir el 0.2.0; la validació real de 2021 queda pendent de Róber.

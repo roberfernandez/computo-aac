@@ -61,3 +61,17 @@ test("annual v2 document accepts full calendar sections and strips identity from
   assert.throws(()=>validateDocument({...doc,anuales:{...doc.anuales,actividades:[{...doc.anuales.actividades[0],Pernr:"00000001"}]}},1,"2026"),/unexpected-field/);
   assert.throws(()=>validateDocument({...doc,employeeNumber:""},1,"2026"),/invalid-employee/);
 });
+
+
+test("Windows accepts historical SAP years from 2020, aligned with the signed-ticket server",()=>{
+  const background=read("background.mjs");
+  assert.ok(background.includes('Number.isInteger(g.year)&&g.year>=2020&&g.scope==="year"'));
+  assert.ok(!background.includes("g.year>=2024"));
+  const server=readFileSync("supabase/functions/sap-admin-ticket/core.mjs","utf8");
+  assert.ok(server.includes("body.year<2020"));
+});
+test("Windows extension, installer and workflow use the same release version",()=>{
+  assert.equal(JSON.parse(read("manifest.json")).version,"0.2.1");
+  assert.ok(readFileSync("experiments/sap-windows-installer/main.go","utf8").includes('const version = "0.2.1"'));
+  assert.ok(readFileSync(".github/workflows/publish-sap-windows-pilot.yml","utf8").includes('test "$VERSION" = "0.2.1"'));
+});

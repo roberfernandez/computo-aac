@@ -20,7 +20,7 @@ function portalUrl(value){
 }
 function grantValid(g){
  return !!g&&g.v===1&&typeof g.uid==="string"&&g.uid.length>0&&
-   Number.isInteger(g.year)&&g.year>=2024&&g.scope==="year"&&
+   Number.isInteger(g.year)&&g.year>=2020&&g.scope==="year"&&
    /^[a-f0-9]{32}$/.test(g.nonce||"")&&
    typeof g.exp==="number"&&g.exp>Date.now()&&g.exp<Date.now()+MAX_AGE_MS&&
    g.callback===APP_URL+"sap-return/";
