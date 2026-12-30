@@ -66,6 +66,6 @@ no la clave, el histórico local ni el hash del registro. No vuelve a consultar
 SAP, no escribe en Supabase y no modifica el calendario.
 
 Si la copia local no contiene las cuatro secciones anuales
-(`calendario`, `actividades`, `contingentes`, `leyenda`), la interfaz avisa
-de que el JSON solo incluye valoraciones. El control solo se muestra al
-administrador verificado.
+(`calendario`, `actividades`, `contingentes`, `leyenda`) o el calendario no
+incluye los 365/366 días, la interfaz avisa de que la extracción anual no está
+completa. El control solo se muestra al administrador verificado.
