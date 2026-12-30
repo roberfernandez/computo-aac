@@ -26,8 +26,8 @@ type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
 type LocalExportStatus="checking"|"ready"|"missing"|"incomplete"|"error";
 type LocalExportEntry={record:StoredDoc|null;status:LocalExportStatus;message:string};
-// Keep a permanent entry for each actual SAP exercise from 2020 through the current year.
-const SAP_EXPORT_YEARS=Array.from({length:Math.max(0,new Date().getFullYear()-2019)},(_,index)=>2020+index);
+// Fixed entries for the real SAP exercises currently supported (extend when a new year is available).
+const SAP_EXPORT_YEARS=[2020,2021,2022,2023,2024,2025,2026] as const;
 const SAP_BRIDGE_ANDROID_APK="/computo-aac/downloads/computo-pont-tmb-v0.3.5.apk";
 const dayFmt=(date:string)=>new Date(date).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"});
 function openPrivateDb():Promise<IDBDatabase>{
