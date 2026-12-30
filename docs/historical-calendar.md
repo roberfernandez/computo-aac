@@ -57,6 +57,18 @@ frente a 1,79 del sábado ordinario (+0,33 h). El intervalo SAP 21:10–06:00 se
 contrasta por duración real; la etiqueta del reloj de servicio puede mostrarse
 como 21:10–05:00.
 
+## Nocturnidad variable — 30/10/2021
+
+SAP identifica la jornada como `AGCE`, con `Teorico` `21:10 a 30:00`, y
+registra 8,83 h de `Nocturnidad Variable`. La importación conserva ese
+horario como intervalo personalizado. Para este día, la regla de otoño solo
+debe aplicarse si el inicio y los 530 minutos coinciden exactamente con el
+turno largo confirmado. En ese caso se calcula sobre el reloj continuo de
+servicio y se abonan 530 min (8,83 h), como en 2026.
+
+Un intervalo personalizado que no coincida en inicio y duración sigue
+pendiente; no se generaliza la excepción a otros horarios.
+
 ## Recuperación local de la extracción SAP 2021
 
 El control administrativo `Exportar extracción SAP 2021` lee únicamente el
