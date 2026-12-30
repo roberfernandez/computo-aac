@@ -118,6 +118,7 @@ type DayData = {
   sapSchedule?: { start: string; end: string; minutes: number };
   paidExtensionMinutes?: number;
   sapRecoveryMinutes?: number;
+  sapMixedService?: {description: "Citación Empresa" | "Formación Profesional"; start:string; end:string}[];
   medicalStart?: string;
   medicalEnd?: string;
   permissionKind?: "FAMILY_MEDICAL_FULL_DAY";
@@ -915,9 +916,12 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
     if(absentEnd<=absentStart)absentEnd+=1440;
     if(absentEnd<=begin){absentStart+=1440;absentEnd+=1440;}
   }
+  const summons = !d.manualEdited && d.status==="AGCG"
+    ? (d.sapMixedService ?? []).filter(segment=>segment.description==="Citación Empresa")
+      .map(segment=>[clockMinutes(segment.start),clockMinutes(segment.end)]) : [];
   let day=0,night=0;
   for(let t=begin;t<end;t++){
-    if(t>=absentStart&&t<absentEnd)continue;
+    if((t>=absentStart&&t<absentEnd)||summons.some(([from,to])=>t>=from&&t<to))continue;
     const clock=((t%1440)+1440)%1440;
     if(clock>=360&&clock<1320)day++;else night++;
   }
@@ -7789,6 +7793,9 @@ export default function Home() {
                 })()}
                 {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
                   {selected.note.startsWith("SAP CalendarioSet ·") && <p className="text-xs text-white/45">Origen: {selected.note.split("\n\n")[0]}</p>}
+                  {!selected.manualEdited && selected.sapMixedService?.map(segment=><p key={segment.description+segment.start} className="text-xs text-white/70">
+                    {segment.description} · {segment.start}–{segment.end}
+                  </p>)}
                 </div>
               </details>
               <div>
