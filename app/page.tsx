@@ -1178,8 +1178,12 @@ function calcDay(
   }
   const actualWorkedMinutes = workedMinutes,
     // Map the confirmed duration onto a continuous service-clock interval.
-    // Custom endpoints still need their own repeated-hour disambiguation.
-    nightResult = autumn && !(d.special === "MODIFICACION" && d.modificationPlacement === "PERSONALIZADO")
+    // SAP AGCE can encode the same confirmed autumn shift as a custom interval.
+    // Only that exact start + duration may use the established autumn night rule.
+    nightResult = autumn && (
+      !(d.special === "MODIFICACION" && d.modificationPlacement === "PERSONALIZADO") ||
+      (start === autumn.start && actualWorkedMinutes === autumn.minutes)
+    )
       ? nightForDay(d, profile, "DISSABTE", start,
           clockLabel(clockMinutes(start) + actualWorkedMinutes), actualWorkedMinutes, year, month)
       : nightForDay(d, profile, code, start, end, actualWorkedMinutes, year, month),
