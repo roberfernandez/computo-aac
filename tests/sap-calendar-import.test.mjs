@@ -369,3 +369,101 @@ test("preserves ordinary SAP theoretical hours separately from manual modificati
   assert.equal(d.special,"NINGUNA");
  }
 });
+
+test("links early and split late recoveries to the account stated by SAP",()=>{
+  for (const year of [2020,2022,2028]) {
+    const doc=makeDocument(year);
+    const current="Comp. Neg. Periodo Act", previous="Comp. Neg. Per. Anteri";
+    doc.anuales.actividades=[
+      segment("02.05."+year,"18:36","24:50"),segment("02.05."+year,"18:36","18:46",current),
+      segment("03.05."+year,"18:36","24:50"),segment("03.05."+year,"18:36","18:46",previous),
+      segment("04.05."+year,"18:46","25:01"),segment("04.05."+year,"24:50","24:56",current),
+      segment("04.05."+year,"24:56","25:01",current),
+    ];
+    const proposal=buildSapCalendarProposal(doc);
+    for(const [suffix,account,placement,minutes] of [
+      ["02","ACTUAL","INICIO",10],["03","ANTERIOR","INICIO",10],["04","ACTUAL","FINAL",11],
+    ]){
+      const imported=day(proposal,year+"-05-"+suffix);
+      assert.equal(imported.status,"AGCG");
+      assert.equal(imported.modificationAccount,account);
+      assert.equal(imported.modificationPlacement,placement);
+      assert.equal(imported.extraHours*60,minutes);
+      assert.equal(imported.sapRecoveryMinutes,minutes);
+    }
+  }
+});
+
+test("does not recover time across a work gap or conflicting accounts",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:36","20:00"),segment("02.05.2026","20:05","24:50"),
+    segment("02.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","24:50"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Periodo Act"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  for (const date of ["2026-05-02","2026-05-03"]) {
+    assert.equal(day(proposal,date).status,"REVISAR");
+    assert.equal(day(proposal,date).sapRecoveryMinutes,undefined);
+  }
+});
+
+test("counts A disposició as continuous service while preserving the original SAP segment",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","22:50"),segment("02.05.2026","22:50","24:50","A disposició"),
+    segment("03.05.2026","18:36","22:50"),segment("03.05.2026","22:50","24:50","A disposició"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Periodo Act"),
+    segment("04.05.2026","18:46","22:50"),segment("04.05.2026","23:00","24:50","A disposició"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-05-02").status,"AGCG");
+  const source=proposal.provenance.find(x=>x.date==="2026-05-02");
+  assert.equal(source.workSpan.minutes,364);
+  assert.equal(source.activitySegments[1].description,"A disposició");
+  assert.equal(day(proposal,"2026-05-03").sapRecoveryMinutes,10);
+  assert.equal(day(proposal,"2026-05-03").modificationAccount,"ACTUAL");
+  assert.equal(day(proposal,"2026-05-04").status,"REVISAR");
+});
+
+test("preserves summons and partial training as separate service intervals with prior-period recovery",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Citación Empresa"),
+    segment("02.05.2026","20:30","24:50"),
+    segment("02.05.2026","24:50","25:01","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","19:15"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","19:15","23:30","Formación Profesional"),
+    segment("03.05.2026","23:30","24:50"),
+    segment("04.05.2026","","","Formación Profesional"),
+  ];
+  doc.valoraciones={"2026-05":[{Date:odataDate("2026-05-02"),LongText:"Nocturnidad Variable",Number:"3.02"}]};
+  const proposal=buildSapCalendarProposal(doc);
+  const summons=day(proposal,"2026-05-02");
+  assert.deepEqual(summons.sapMixedService,[{description:"Citación Empresa",start:"18:46",end:"20:30"}]);
+  assert.equal(summons.sapRecoveryMinutes,11);
+  assert.equal(summons.modificationAccount,"ANTERIOR");
+  const source=proposal.provenance.find(x=>x.date==="2026-05-02");
+  assert.equal(source.workSpan.endMinutes,1490);
+  assert.equal(source.recovery.minutes,11);
+  const training=day(proposal,"2026-05-03");
+  assert.equal(training.status,"AGCG");
+  assert.deepEqual(training.sapMixedService,[{description:"Formación Profesional",start:"19:15",end:"23:30"}]);
+  assert.equal(training.sapRecoveryMinutes,10);
+  assert.equal(training.modificationAccount,"ANTERIOR");
+  assert.equal(day(proposal,"2026-05-04").status,"FORMACION");
+  doc.valoraciones={};
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
+});
+
+test("rejects a summons interval that overlaps recorded work",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Citación Empresa"),
+    segment("02.05.2026","20:29","24:50"),
+  ];
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
+});

@@ -110,3 +110,40 @@ test('the real bulk action applies hourly adjustments atomically and restores th
   assert.ok(saved.every(d=>d.special==='NINGUNA'));
 });
 
+
+test('SAP recovery preserves ordinary hours and assigns only the adjustment to its account', () => {
+  const normal = day();
+  const base = calc(normal);
+  for (const account of ['ACTUAL','ANTERIOR']) {
+    const imported = {...normal, special:'MODIFICACION', modificationAccount:account,
+      modificationPlacement:'INICIO', extraHours:10/60, sapRecoveryMinutes:10};
+    const result = calc(imported);
+    assert.equal(result.workedMinutes, base.workedMinutes+10);
+    assert.equal(result.ordinaryHours,base.ordinaryHours);
+    assert.equal(result.nightHours,base.nightHours);
+    assert.equal(c.sapOrdinaryHoursFor(imported,result).sapHours,c.sapOrdinaryHoursFor(normal,base).sapHours);
+    assert.equal(result.value,account==='ACTUAL'?-0.48:base.value);
+    assert.equal(result.creditedMinutes,account==='ANTERIOR'?10:0);
+    assert.equal(calc({...imported,manualEdited:true}).ordinaryHours,Number(((base.workedMinutes+10)/60).toFixed(2)));
+  }
+});
+
+test('SAP summons is service time outside ordinary pay and partial training retains its ordinary hours', () => {
+  const normal=day();
+  const base=calc(normal);
+  const summons={...normal,special:'MODIFICACION',modificationAccount:'ANTERIOR',modificationPlacement:'FINAL',
+    extraHours:11/60,sapRecoveryMinutes:11,sapMixedService:[{description:'Citación Empresa',start:'18:46',end:'20:30'}]};
+  const result=calc(summons);
+  const valued=c.sapOrdinaryHoursFor(summons,result);
+  assert.equal(result.workedMinutes,base.workedMinutes+11);
+  assert.equal(result.creditedMinutes,11);
+  assert.equal(result.value,base.value);
+  assert.equal(result.nightHours,3.02);
+  assert.equal(valued.dayHours,1.50);
+  assert.equal(valued.nightHours,2.83);
+  const training={...normal,special:'MODIFICACION',modificationAccount:'ANTERIOR',modificationPlacement:'INICIO',
+    extraHours:10/60,sapRecoveryMinutes:10,sapMixedService:[{description:'Formación Profesional',start:'19:15',end:'23:30'}]};
+  assert.equal(calc(training).workedMinutes,base.workedMinutes+10);
+  assert.equal(calc(training).ordinaryHours,base.ordinaryHours);
+  assert.equal(calc(training).creditedMinutes,10);
+});

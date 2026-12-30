@@ -117,6 +117,8 @@ type DayData = {
   customEnd?: string;
   sapSchedule?: { start: string; end: string; minutes: number };
   paidExtensionMinutes?: number;
+  sapRecoveryMinutes?: number;
+  sapMixedService?: {description: "Citación Empresa" | "Formación Profesional"; start:string; end:string}[];
   medicalStart?: string;
   medicalEnd?: string;
   permissionKind?: "FAMILY_MEDICAL_FULL_DAY";
@@ -175,6 +177,7 @@ type DayCalculation = {
   nightOverlapMinutes?: number;
   nightPayableMinutes?: number;
   nightReason?: string;
+  sapRecoveryOrdinary?: {sapHours:number;dayHours:number;nightHours:number};
 };
 type ShiftDefinition = {
   start: string;
@@ -913,9 +916,12 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
     if(absentEnd<=absentStart)absentEnd+=1440;
     if(absentEnd<=begin){absentStart+=1440;absentEnd+=1440;}
   }
+  const summons = !d.manualEdited && d.status==="AGCG"
+    ? (d.sapMixedService ?? []).filter(segment=>segment.description==="Citación Empresa")
+      .map(segment=>[clockMinutes(segment.start),clockMinutes(segment.end)]) : [];
   let day=0,night=0;
   for(let t=begin;t<end;t++){
-    if(t>=absentStart&&t<absentEnd)continue;
+    if((t>=absentStart&&t<absentEnd)||summons.some(([from,to])=>t>=from&&t<to))continue;
     const clock=((t%1440)+1440)%1440;
     if(clock>=360&&clock<1320)day++;else night++;
   }
@@ -924,6 +930,7 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
 }
 
 function sapOrdinaryHoursFor(d: DayData,c: DayCalculation){
+  if (c.sapRecoveryOrdinary) return c.sapRecoveryOrdinary;
   if(d.status==="COMPUTO_ANTERIOR"||c.ordinaryHours===0)return {sapHours:0,dayHours:0,nightHours:0};
   const duration=Number(c.hours.split(":")[0])*60+Number(c.hours.split(":")[1]),paid=d.paidExtensionMinutes||0;
   if(!Number.isInteger(paid)||paid<0||paid>duration)return {sapHours:NaN,dayHours:NaN,nightHours:NaN};
@@ -976,8 +983,19 @@ function calcDay(
     const actual = calcDay({ ...d, status: "AGCG", modificationAccount: undefined }, all, year, month, profile);
     const delta = actual.workedMinutes - base.workedMinutes;
     const previous = d.modificationAccount === "ANTERIOR";
+    const sapRecovery = !d.manualEdited && d.sapRecoveryMinutes === delta && delta > 0;
+    const ordinary = sapRecovery
+      ? ordinaryBreakdown(baseDay,base.shift.split("–")[0],base.workedMinutes) : undefined;
+    // SAP values the theoretical ordinary shift separately from recovered time.
+    // The audited early entries change the balance, but not the night's valuation.
+    const night = sapRecovery && d.modificationPlacement === "INICIO" ? base : actual;
     return {
       ...actual,
+      ordinaryHours: ordinary ? base.ordinaryHours : actual.ordinaryHours,
+      ...(ordinary ? {sapRecoveryOrdinary:ordinary} : {}),
+      night:night.night, nightMinutes:night.nightMinutes, nightHours:night.nightHours,
+      nightOverlapMinutes:night.nightOverlapMinutes, nightPayableMinutes:night.nightPayableMinutes,
+      nightReason:night.nightReason,
       value: previous ? base.value : actual.value,
       creditedMinutes: previous && !isFullTime(profile) ? delta : 0,
       reason: `Ajuste por horas · ${Number.isFinite(delta) ? (delta >= 0 ? "+" : "") + delta + " min" : "pendiente"} aplicado a ${previous ? year - 1 : year}`,
@@ -1335,7 +1353,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const sapOrdinary = sapOrdinaryHoursFor(d,c);
       const lateFinish = !schedulePending && ["AGCG","VISPERA_FESTIVO"].includes(d.status) &&
         d.special === "MODIFICACION" && (d.modificationPlacement || "FINAL") === "FINAL" &&
-        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes;
+        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes && !c.sapRecoveryOrdinary;
       const scheduledOrdinary = lateFinish
         ? sapOrdinaryHoursFor(d,calcDay({...d,special:"NINGUNA"},stored.days,year,month,profile))
         : null;
@@ -7775,6 +7793,9 @@ export default function Home() {
                 })()}
                 {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
                   {selected.note.startsWith("SAP CalendarioSet ·") && <p className="text-xs text-white/45">Origen: {selected.note.split("\n\n")[0]}</p>}
+                  {!selected.manualEdited && selected.sapMixedService?.map(segment=><p key={segment.description+segment.start} className="text-xs text-white/70">
+                    {segment.description} · {segment.start}–{segment.end}
+                  </p>)}
                 </div>
               </details>
               <div>
