@@ -8,7 +8,7 @@ import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session"
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
-import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
+import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
 import {prepareLocalSapExport} from "../lib/sap-local-export.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
@@ -282,7 +282,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [desktopBridge,setDesktopBridge]=useState(false);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
   const [androidGuide,setAndroidGuide]=useState(false);
-  const [confirm,setConfirm]=useState<null|{key:string;before:string;stamp?:string}>(null);
+  const [confirm,setConfirm]=useState<null|{key:string;before:string;stamp?:string;resolvedCount?:number}>(null);
   const [copies,setCopies]=useState<{storage_key:string;updated_at:string}[]>([]);
   const [historyError,setHistoryError]=useState(false);
   const [changing,setChanging]=useState(false);
@@ -687,12 +687,20 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       setCalendarProposalError(error instanceof Error?error.message:"No s'ha pogut reconstruir la proposta SAP.");
     }
   }
+  const resolvedCount = adminPilot && calendarExists && calendarProposal?.year === year
+    ? resolveSapReviewDays(calendarProposal,currentPlan,Array.isArray(currentPeriods)?currentPeriods:[]).dates.length : 0;
   function requestChange(key="",stamp=calendarProposalSource?.extraido){
     setSwapError("");
     setConfirm({key,before:JSON.stringify({plan:currentPlan,periods:currentPeriods}),stamp});
   }
+  function requestResolvedChange(){
+    if(!resolvedCount)return;
+    setSwapError("");
+    setConfirm({key:"",before:JSON.stringify({plan:currentPlan,periods:currentPeriods}),
+      stamp:calendarProposalSource?.extraido,resolvedCount});
+  }
   async function commitChange(automatic?:{proposal:SapCalendarProposal;source:{year:number;extraido:string;sha256:string};before:string}){
-    const choice=automatic?{key:"",before:automatic.before,stamp:automatic.source.extraido}:confirm;
+    const choice=automatic?{key:"",before:automatic.before,stamp:automatic.source.extraido,resolvedCount:undefined}:confirm;
     const candidate=automatic?.proposal??calendarProposal;
     const candidateSource=automatic?.source??calendarProposalSource;
     if(!choice||changing)return;
@@ -714,10 +722,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       if(!choice.key&&(!candidate||candidate.year!==year||!saved||saved.doc.ano!==year||
         !candidateSource||choice.stamp!==saved.doc.extraido||candidateSource.extraido!==saved.doc.extraido||
         candidateSource.sha256!==(saved.sha256||"")))throw Error();
+      const resolved = choice.resolvedCount && candidate
+        ? resolveSapReviewDays(candidate,expected.plan,Array.isArray(expected.periods)?expected.periods:[]) : null;
+      if(choice.resolvedCount&&(!adminPilot||resolved?.dates.length!==choice.resolvedCount))throw Error();
       const response=await fetch(SUPABASE_URL+"/rest/v1/rpc/computo_calendar_swap",{
         method:"POST",headers:reviewHeaders(session.access_token),signal:AbortSignal.timeout(30000),
         body:JSON.stringify({p_year:year,p_expected:expected,p_restore:choice.key||null,
-          p_next:choice.key?null:{plan:candidate?.yearPlan,periods:candidate?.periods}})
+          p_next:choice.key?null:resolved?{plan:resolved.plan,periods:resolved.periods}:{plan:candidate?.yearPlan,periods:candidate?.periods}})
       });
       if(!response.ok)throw Error();
       committed=true;
@@ -736,7 +747,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         setChanging(false);
         setCalendarProposal(null);
         setCalendarProposalSource(null);
-        setNotice("Calendari importat correctament.");
+        setNotice(resolved ? `${resolved.dates.length} dies resolts aplicats al calendari de ${year}.` : "Calendari importat correctament.");
         const panel=document.getElementById("sap-pilot") as HTMLDetailsElement|null;
         if(panel)panel.open=false;
         requestAnimationFrame(()=>document.getElementById("computo-calendar-view")?.scrollIntoView({block:"start"}));
@@ -893,21 +904,24 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
 
       {confirm&&<dialog ref={el=>{if(el&&!el.open)el.showModal();}} onCancel={e=>{e.preventDefault();if(!changing)setConfirm(null);}}
         aria-labelledby="sap-confirm-title" className="m-auto max-h-[90dvh] overflow-y-auto w-[min(90vw,26rem)] space-y-4 rounded-xl border border-amber-300/50 bg-[#09232b] p-5 text-white backdrop:bg-black/70">
-        <h3 id="sap-confirm-title" className="text-lg font-bold">{confirm.key?"Restaurar la còpia":calendarExists?"Començar de zero amb SAP":"Importar des de SAP"} · {year}</h3>
+        <h3 id="sap-confirm-title" className="text-lg font-bold">{confirm.key?"Restaurar la còpia":confirm.resolvedCount?"Aplicar els dies resolts":calendarExists?"Començar de zero amb SAP":"Importar des de SAP"} · {year}</h3>
         {!confirm.key&&(calendarProposal&&annualReady&&confirm.stamp===saved?.doc.extraido?
           <div className="rounded-xl bg-white/5 p-3 text-sm">
             <strong className="block text-[#71d7cc]">Proposta preparada · Encara no s’ha desat res</strong>
-            <p>{calendarProposal.metrics.activityDates} dies amb activitat · {calendarProposal.metrics.daysWithoutActivity} dies només teòrics</p>
+            <p>{confirm.resolvedCount ? `${confirm.resolvedCount} dies guardats com a Revisar amb una proposta SAP resolta.`
+              : `${calendarProposal.metrics.activityDates} dies amb activitat · ${calendarProposal.metrics.daysWithoutActivity} dies només teòrics`}</p>
             <button type="button" disabled={changing} className="min-h-11 underline" onClick={()=>{
               setConfirm(null);
               requestAnimationFrame(()=>document.getElementById("sap-annual-result")?.scrollIntoView({block:"start"}));
             }}>Veure la proposta completa</button>
           </div>:<p role="alert">La proposta ha canviat. Cancel·la i torna a preparar-la.</p>)}
-        <p className="text-sm">Desarem una còpia privada abans de substituir el calendari, les anotacions i els períodes de {year}. Es conserven els altres anys, el perfil i les nòmines.</p>
-        <p className="text-sm text-amber-200">{confirm.key?"Còpia del "+dayFmt(copies.find(c=>c.storage_key===confirm.key)!.updated_at):
-          "Els dies només teòrics ("+(calendarProposal?.metrics.daysWithoutActivity??0)+") no acrediten activitat real. Revisa els dotze mesos després d’importar."}</p>
+        <p className="text-sm">{confirm.resolvedCount
+          ? "Desarem una còpia privada i actualitzarem només aquests dies. Es conserven la resta de dates, els períodes i les notes personals."
+          : `Desarem una còpia privada abans de substituir el calendari, les anotacions i els períodes de ${year}. Es conserven els altres anys, el perfil i les nòmines.`}</p>
+        {!confirm.resolvedCount&&<p className="text-sm text-amber-200">{confirm.key?"Còpia del "+dayFmt(copies.find(c=>c.storage_key===confirm.key)!.updated_at):
+          "Els dies només teòrics ("+(calendarProposal?.metrics.daysWithoutActivity??0)+") no acrediten activitat real. Revisa els dotze mesos després d’importar."}</p>}
         <button type="button" className="w-full rounded border p-3" disabled={changing} onClick={()=>setConfirm(null)}>Cancel·lar</button>
-        <button type="button" className="w-full rounded bg-[#f7ca6e] p-3 font-semibold text-[#09232b]" disabled={changing||(!confirm.key&&(!calendarProposal||!annualReady||confirm.stamp!==saved?.doc.extraido))} onClick={()=>void commitChange()}>{changing?"Desant…":confirm.key?"Crear còpia i restaurar":"Crear còpia i importar"}</button>
+        <button type="button" className="w-full rounded bg-[#f7ca6e] p-3 font-semibold text-[#09232b]" disabled={changing||(!confirm.key&&(!calendarProposal||!annualReady||confirm.stamp!==saved?.doc.extraido))} onClick={()=>void commitChange()}>{changing?"Desant…":confirm.key?"Crear còpia i restaurar":confirm.resolvedCount?"Crear còpia i aplicar els dies resolts":"Crear còpia i importar"}</button>
       </dialog>}
       {notice&&<p role="status" className="text-xs text-amber-200">{notice}</p>}
       {saved&&<>
@@ -927,7 +941,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           {calendarProposalError&&<p role="alert" className="text-xs text-amber-200">{calendarProposalError}</p>}
           {calendarProposal&&calendarProposal.year===year&&<div className="space-y-3">
             {calendarExists&&welcomeMode!=="create"&&<p role="status" className="text-sm text-[#71d7cc]">Contrast completat amb l’extracció desada del {dayFmt(saved.doc.extraido)}. Per consultar dades més recents, prem «Actualitzar dades de SAP TMB».</p>}
-            {calendarExists&&welcomeMode!=="create"&&<CalendarComparison proposal={calendarProposal} plan={currentPlan}/>}
+            {calendarExists&&welcomeMode!=="create"&&<>
+              <CalendarComparison proposal={calendarProposal} plan={currentPlan}/>
+              {resolvedCount>0&&<button type="button" disabled={changing||busy} onClick={requestResolvedChange}
+                className="w-full rounded-lg border border-[#71d7cc]/50 p-3 text-sm font-semibold text-[#71d7cc]">
+                Aplicar {resolvedCount} dies resolts
+              </button>}
+            </>}
             <details open={!calendarExists||welcomeMode==="create"} className="space-y-2"><summary className="cursor-pointer text-sm">Detalls del calendari SAP</summary>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="rounded border border-white/10 p-2"><b className="block text-lg">{calendarProposal.metrics.calendarRows}</b>Dies del calendari SAP</div>
