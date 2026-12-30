@@ -467,3 +467,67 @@ test("rejects a summons interval that overlaps recorded work",()=>{
   ];
   assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
 });
+
+test("imports evidenced sick leave across rest days while retaining the calendar and SAP label",()=>{
+  for (const [year,label] of [[2020,"Accidente"],[2022,"Especial COVID19"],[2028,"Accidente"]]) {
+    const doc=makeDocument(year);
+    const date=year+"-05-02";
+    doc.anuales.calendario.find(row=>row.Date===odataDate(date)).Phtd="DCOM";
+    doc.anuales.actividades=[segment("02.05."+year,"","",label)];
+    const p=buildSapCalendarProposal(doc);
+    assert.equal(day(p,date).status,"ENFERMEDAD");
+    assert.equal(day(p,date).baseStatus,"DCOM");
+    assert.equal(day(p,date).sapIncident.label,label);
+    assert.equal(day(p,date).sapPlusConvenio,0);
+  }
+});
+
+test("interprets reduced service using SAP valuations with no inferred presence",()=>{
+  const doc=makeDocument();
+  const date="2026-05-02";
+  doc.anuales.actividades=[segment("02.05.2026","","","Rebajado de Servicio")];
+  doc.valoraciones={"2026-05": [
+    {Date:odataDate(date),LongText:"Nocturnidad Variable",Number:"2.83"},
+    {Date:odataDate(date),LongText:"Cómputo periodo actual",Number:"-0.64"},
+    {Date:odataDate(date),LongText:"Plus Convenio",Number:"1.00"},
+  ]};
+  const p=buildSapCalendarProposal(doc);
+  assert.equal(day(p,date).status,"SERVICIO_REBAJADO");
+  assert.deepEqual(day(p,date).sapIncident,{label:"Rebajado de Servicio",balance:-0.64,night:2.83,nona:null});
+  assert.equal(p.provenance.find(row=>row.date===date).workSpan,null);
+});
+
+test("classifies a partial strike with work, strike and uncovered minutes kept separate",()=>{
+  const doc=makeDocument(2028);
+  const date="2028-05-02";
+  doc.anuales.actividades=[
+    segment("02.05.2028","18:46","19:15"),
+    segment("02.05.2028","19:35","24:50","Huelga Legal"),
+  ];
+  const p=buildSapCalendarProposal(doc);
+  const imported=day(p,date);
+  assert.equal(imported.status,"HUELGA_PARCIAL");
+  assert.deepEqual(imported.sapIncident.worked,[[1126,1155]]);
+  assert.deepEqual(imported.sapIncident.strike,[[1175,1490]]);
+  assert.deepEqual(imported.sapIncident.gaps,[[1155,1175]]);
+  const row=compareCalendarDays(p,{}).find(row=>row.date===date);
+  assert.match(row.explanation,/Treball: 29 min · Vaga: 315 min · Sense activitat identificada: 20 min/);
+  doc.anuales.actividades[1].Campo2="19:00";
+  const conflicting=buildSapCalendarProposal(doc);
+  assert.equal(day(conflicting,date).status,"REVISAR");
+  assert.ok(compareCalendarDays(conflicting,{}).find(r=>r.date===date).reviewFlags.length);
+});
+
+test("preserves partial medical permission and its observed Plus Convenio",()=>{
+  const doc=makeDocument();
+  const date="2026-05-02";
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Acompanyament mèdic fa"),
+    segment("02.05.2026","20:30","24:50"),
+  ];
+  doc.valoraciones={"2026-05":[{Date:odataDate(date),LongText:"Plus Convenio",Number:"0.50"}]};
+  const p=buildSapCalendarProposal(doc), imported=day(p,date);
+  assert.equal(imported.status,"AGCG");
+  assert.equal(imported.sapPlusConvenio,0.5);
+  assert.equal(imported.sapMixedService[0].description,"Acompanyament mèdic fa");
+});
