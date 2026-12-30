@@ -84,13 +84,19 @@ export function officialCategory(year: number, month: number, day: number) {
   return officialCalendar.get(year, month, day);
 }
 
-export type CalendarCategorySource = "corrected" | "official" | "estimated" | "unavailable";
+export type CalendarCategorySource = "corrected" | "derived" | "official" | "estimated" | "unavailable";
 export function calendarCategory(year: number, month: number, day: number) {
   const official = officialCategory(year, month, day);
   if (official) return { code: official, source: "official" as const };
-  // Explicit gaps in a fully loaded year. Never infer a shift during a failed request.
+  // Explicit gaps in a fully loaded year. Do not infer ordinary workday categories.
   if (official === null && year === 2025 && ((month === 3 && day === 31) || (month === 6 && day === 30)))
     return { code: "FEINER" as const, source: "corrected" as const };
+  // The last Saturday before the EU autumn clock change is deterministic.
+  // Derive only this special TMB category when historical daily data is absent.
+  if ((official === undefined || official === null) && month === 10 &&
+      weekday(year, month, day) === 6 && isLastSunday(year, 10, day + 1) &&
+      !officialHolidayFor(year, month, day))
+    return { code: "DISSABTE_CANVI_HORA" as const, source: "derived" as const };
   if (year > new Date().getFullYear())
     return { code: estimatedCategory(year, month, day), source: "estimated" as const };
   return { code: null, source: "unavailable" as const };
@@ -169,88 +175,42 @@ function estimatedCategory(year: number, month: number, day: number): OfficialCa
   return dow === 5 ? "DIVENDRES" : "FEINER";
 }
 const BARCELONA_HOLIDAYS: Record<number, Set<string>> = {
-  // Barcelona city: Catalan general holidays (TSF/81/2020) plus local holidays (TSF/204/2020).
+  // Barcelona city: Catalan general holidays plus the two local holidays.
+  // 2020: Ordre TSF/116/2019; local decree of 12/06/2019.
+  2020: new Set([
+    "01-01", "01-06", "04-10", "04-13", "05-01", "06-01", "06-24",
+    "08-15", "09-11", "09-24", "10-12", "12-08", "12-25", "12-26",
+  ]),
+  // 2021: Ordre TSF/81/2020; local Ordre TSF/204/2020.
   2021: new Set([
-    "01-01",
-    "01-06",
-    "04-02",
-    "04-05",
-    "05-01",
-    "05-24",
-    "06-24",
-    "09-11",
-    "09-24",
-    "10-12",
-    "11-01",
-    "12-06",
-    "12-08",
-    "12-25",
+    "01-01", "01-06", "04-02", "04-05", "05-01", "05-24", "06-24",
+    "09-11", "09-24", "10-12", "11-01", "12-06", "12-08", "12-25",
+  ]),
+  // 2022: Ordre EMT/138/2021; local Decret S1/D/2021-562.
+  2022: new Set([
+    "01-01", "01-06", "04-15", "04-18", "06-06", "06-24", "08-15",
+    "09-24", "09-26", "10-12", "11-01", "12-06", "12-08", "12-26",
+  ]),
+  // 2023: Ordre EMT/81/2022; local Decret S1/D/2022-276.
+  2023: new Set([
+    "01-06", "04-07", "04-10", "05-01", "06-05", "06-24", "08-15",
+    "09-11", "09-25", "10-12", "11-01", "12-06", "12-08", "12-25", "12-26",
   ]),
   2024: new Set([
-    "01-01",
-    "01-06",
-    "03-29",
-    "04-01",
-    "05-01",
-    "05-20",
-    "06-24",
-    "08-15",
-    "09-11",
-    "09-24",
-    "10-12",
-    "11-01",
-    "12-06",
-    "12-25",
-    "12-26",
+    "01-01", "01-06", "03-29", "04-01", "05-01", "05-20", "06-24",
+    "08-15", "09-11", "09-24", "10-12", "11-01", "12-06", "12-25", "12-26",
   ]),
   2025: new Set([
-    "01-01",
-    "01-06",
-    "04-18",
-    "04-21",
-    "05-01",
-    "06-09",
-    "06-24",
-    "08-15",
-    "09-11",
-    "09-24",
-    "11-01",
-    "12-06",
-    "12-08",
-    "12-25",
-    "12-26",
+    "01-01", "01-06", "04-18", "04-21", "05-01", "06-09", "06-24",
+    "08-15", "09-11", "09-24", "11-01", "12-06", "12-08", "12-25", "12-26",
   ]),
   2026: new Set([
-    "01-01",
-    "01-06",
-    "04-03",
-    "04-06",
-    "05-01",
-    "05-25",
-    "06-24",
-    "08-15",
-    "09-11",
-    "09-24",
-    "10-12",
-    "12-08",
-    "12-25",
-    "12-26",
+    "01-01", "01-06", "04-03", "04-06", "05-01", "05-25", "06-24",
+    "08-15", "09-11", "09-24", "10-12", "12-08", "12-25", "12-26",
   ]),
   2027: new Set([
-    "01-01",
-    "01-06",
-    "03-26",
-    "03-29",
-    "05-01",
-    "05-17",
-    "06-24",
-    "09-11",
-    "09-24",
-    "10-12",
-    "11-01",
-    "12-06",
-    "12-08",
-    "12-25",
+    "01-01", "01-06", "03-26", "03-29", "05-01", "05-17", "06-24",
+    "09-11", "09-24", "10-12", "11-01", "12-06", "12-08", "12-25",
   ]),
 };
 
@@ -260,9 +220,8 @@ export function hasOfficialHolidayList(year: number) {
 
 export function officialHolidayFor(year: number, month: number, day: number) {
   const key = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  const holidays = BARCELONA_HOLIDAYS[year] || (year > new Date().getFullYear() ? estimatedHolidayKeys(year) : undefined);
-  if (!holidays) return false;
-  return holidays.has(key);
+  if (officialCategory(year, month, day) === "FESTIU") return true;
+  return BARCELONA_HOLIDAYS[year]?.has(key) ?? false;
 }
 
 
