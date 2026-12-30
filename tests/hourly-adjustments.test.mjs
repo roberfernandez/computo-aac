@@ -110,3 +110,20 @@ test('the real bulk action applies hourly adjustments atomically and restores th
   assert.ok(saved.every(d=>d.special==='NINGUNA'));
 });
 
+
+test('SAP recovery preserves ordinary hours and assigns only the adjustment to its account', () => {
+  const normal = day();
+  const base = calc(normal);
+  for (const account of ['ACTUAL','ANTERIOR']) {
+    const imported = {...normal, special:'MODIFICACION', modificationAccount:account,
+      modificationPlacement:'INICIO', extraHours:10/60, sapRecoveryMinutes:10};
+    const result = calc(imported);
+    assert.equal(result.workedMinutes, base.workedMinutes+10);
+    assert.equal(result.ordinaryHours,base.ordinaryHours);
+    assert.equal(result.nightHours,base.nightHours);
+    assert.equal(c.sapOrdinaryHoursFor(imported,result).sapHours,c.sapOrdinaryHoursFor(normal,base).sapHours);
+    assert.equal(result.value,account==='ACTUAL'?-0.48:base.value);
+    assert.equal(result.creditedMinutes,account==='ANTERIOR'?10:0);
+    assert.equal(calc({...imported,manualEdited:true}).ordinaryHours,Number(((base.workedMinutes+10)/60).toFixed(2)));
+  }
+});
