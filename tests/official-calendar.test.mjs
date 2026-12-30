@@ -192,3 +192,4 @@ test('clock-change event reads only the current Saturday code, never the next da
   assert.equal(current.calcDay(day(28),[day(28)],2026,3,p).shift,'20:30–03:00');
   assert.doesNotMatch(source,/lastSaturdayOfOctober|officialCategory\(year, month, d.day \+ 1\)/);
 });
+
