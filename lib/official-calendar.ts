@@ -88,7 +88,7 @@ export type CalendarCategorySource = "corrected" | "derived" | "official" | "est
 export function calendarCategory(year: number, month: number, day: number) {
   const official = officialCategory(year, month, day);
   if (official) return { code: official, source: "official" as const };
-  // Explicit gaps in a fully loaded year. Never infer a shift during a failed request.
+  // Explicit gaps in a fully loaded year. Do not infer ordinary workday categories.
   if (official === null && year === 2025 && ((month === 3 && day === 31) || (month === 6 && day === 30)))
     return { code: "FEINER" as const, source: "corrected" as const };
   // The last Saturday before the EU autumn clock change is deterministic.
