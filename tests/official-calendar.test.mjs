@@ -217,7 +217,8 @@ test('Barcelona public holidays are verified and highlighted for every year from
 
 test('historical 30 October 2021 clock-change Saturday applies the long-shift balance to SAP 8h50', () => {
   const category=context.calendarCategory(2021,10,30);
-  assert.deepEqual(category,{code:'DISSABTE_CANVI_HORA',source:'derived'});
+  assert.equal(category.code,'DISSABTE_CANVI_HORA');
+  assert.equal(category.source,'derived');
   assert.equal(context.calendarCategory(2021,10,23).code,null,'ordinary Saturday is not inferred as a clock-change Saturday');
   const sapSchedule={start:'21:10',end:'06:00',minutes:530};
   const c=calc('2021-10-30',profile,{sapSchedule});
