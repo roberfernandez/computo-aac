@@ -646,7 +646,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       }}));
     }catch(error){
       setLocalExports(current=>({...current,[exportYear]:{
-        ...current[exportYear],message:error instanceof Error?error.message:"No se ha podido exportar la extracción SAP "+exportYear+"."
+        ...current[exportYear],status:"error",message:error instanceof Error?error.message:"No se ha podido exportar la extracción SAP "+exportYear+"."
       }}));
     }
   }
