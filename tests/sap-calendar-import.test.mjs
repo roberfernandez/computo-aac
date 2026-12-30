@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
+import {buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
 
 const DAY=86400000;
 const odataDate=(date)=>"/Date("+Date.parse(date+"T00:00:00Z")+")/";
@@ -530,4 +530,30 @@ test("preserves partial medical permission and its observed Plus Convenio",()=>{
   assert.equal(imported.status,"AGCG");
   assert.equal(imported.sapPlusConvenio,0.5);
   assert.equal(imported.sapMixedService[0].description,"Acompanyament mèdic fa");
+});
+
+test("applies only resolved review dates and preserves notes, month originals and periods",()=>{
+  const doc=makeDocument(2020);
+  doc.anuales.actividades=[
+    segment("01.02.2020","18:46","24:50"),segment("02.02.2020","18:46","24:50"),
+    segment("03.02.2020","","","Etiqueta nova"),
+    segment("05.02.2020","18:46","24:50"),segment("06.02.2020","18:46","24:50"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  const review = (day,extra={})=>({day,status:"REVISAR",baseStatus:"AGCG",...extra});
+  const first=review(1,{note:"SAP CalendarioSet · original\n\nNota personal"});
+  const plan={2:{original:[first],confirmed:true,days:[first,
+    review(2,{manualEdited:true}),review(3),review(4),{...review(5),status:"AGCG"},review(6,{periodId:"local"})]}};
+  const periods=[{id:"local",kind:"MINI"}];
+  const before=JSON.stringify(plan);
+  const resolved=resolveSapReviewDays(proposal,plan,periods);
+  assert.deepEqual(resolved.dates,["2020-02-01"]);
+  assert.equal(JSON.stringify(plan),before);
+  assert.equal(resolved.plan[2].days[0].status,"AGCG");
+  assert.match(resolved.plan[2].days[0].note,/Nota personal$/);
+  for(let i=1;i<6;i++)assert.equal(resolved.plan[2].days[i],plan[2].days[i]);
+  assert.equal(resolved.plan[2].original,plan[2].original);
+  assert.equal(resolved.plan[2].confirmed,true);
+  assert.equal(resolved.periods,periods);
+  assert.deepEqual(resolveSapReviewDays(proposal,resolved.plan,periods).dates,[]);
 });
