@@ -117,6 +117,7 @@ type DayData = {
   customEnd?: string;
   sapSchedule?: { start: string; end: string; minutes: number };
   paidExtensionMinutes?: number;
+  sapRecoveryMinutes?: number;
   medicalStart?: string;
   medicalEnd?: string;
   permissionKind?: "FAMILY_MEDICAL_FULL_DAY";
@@ -175,6 +176,7 @@ type DayCalculation = {
   nightOverlapMinutes?: number;
   nightPayableMinutes?: number;
   nightReason?: string;
+  sapRecoveryOrdinary?: {sapHours:number;dayHours:number;nightHours:number};
 };
 type ShiftDefinition = {
   start: string;
@@ -924,6 +926,7 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
 }
 
 function sapOrdinaryHoursFor(d: DayData,c: DayCalculation){
+  if (c.sapRecoveryOrdinary) return c.sapRecoveryOrdinary;
   if(d.status==="COMPUTO_ANTERIOR"||c.ordinaryHours===0)return {sapHours:0,dayHours:0,nightHours:0};
   const duration=Number(c.hours.split(":")[0])*60+Number(c.hours.split(":")[1]),paid=d.paidExtensionMinutes||0;
   if(!Number.isInteger(paid)||paid<0||paid>duration)return {sapHours:NaN,dayHours:NaN,nightHours:NaN};
@@ -976,8 +979,19 @@ function calcDay(
     const actual = calcDay({ ...d, status: "AGCG", modificationAccount: undefined }, all, year, month, profile);
     const delta = actual.workedMinutes - base.workedMinutes;
     const previous = d.modificationAccount === "ANTERIOR";
+    const sapRecovery = !d.manualEdited && d.sapRecoveryMinutes === delta && delta > 0;
+    const ordinary = sapRecovery
+      ? ordinaryBreakdown(baseDay,base.shift.split("–")[0],base.workedMinutes) : undefined;
+    // SAP values the theoretical ordinary shift separately from recovered time.
+    // The audited early entries change the balance, but not the night's valuation.
+    const night = sapRecovery && d.modificationPlacement === "INICIO" ? base : actual;
     return {
       ...actual,
+      ordinaryHours: ordinary ? base.ordinaryHours : actual.ordinaryHours,
+      ...(ordinary ? {sapRecoveryOrdinary:ordinary} : {}),
+      night:night.night, nightMinutes:night.nightMinutes, nightHours:night.nightHours,
+      nightOverlapMinutes:night.nightOverlapMinutes, nightPayableMinutes:night.nightPayableMinutes,
+      nightReason:night.nightReason,
       value: previous ? base.value : actual.value,
       creditedMinutes: previous && !isFullTime(profile) ? delta : 0,
       reason: `Ajuste por horas · ${Number.isFinite(delta) ? (delta >= 0 ? "+" : "") + delta + " min" : "pendiente"} aplicado a ${previous ? year - 1 : year}`,
@@ -1335,7 +1349,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const sapOrdinary = sapOrdinaryHoursFor(d,c);
       const lateFinish = !schedulePending && ["AGCG","VISPERA_FESTIVO"].includes(d.status) &&
         d.special === "MODIFICACION" && (d.modificationPlacement || "FINAL") === "FINAL" &&
-        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes;
+        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes && !c.sapRecoveryOrdinary;
       const scheduledOrdinary = lateFinish
         ? sapOrdinaryHoursFor(d,calcDay({...d,special:"NINGUNA"},stored.days,year,month,profile))
         : null;
