@@ -2,33 +2,34 @@
 
 ## Objetivo
 
-El botón administrativo de exportación ya no debe quedar fijado a 2021. Debe utilizar el ejercicio seleccionado en Còmput y recuperar la extracción anual completa que el puente SAP haya guardado en el IndexedDB local del navegador.
+Mantener un botón fijo de descarga para cada ejercicio SAP desde 2020 hasta el año actual. Los botones son independientes del año seleccionado en Còmput y permiten recuperar cada JSON completo cuando existe en el almacenamiento local del navegador.
 
 ## Funcionamiento
 
-1. Seleccionar en Còmput el ejercicio que se quiere auditar (2020, 2021 o 2022).
-2. Si el puente todavía no ha extraído ese ejercicio, pulsar «Obtenir dades de SAP TMB» con ese mismo año seleccionado y completar la consulta SAP.
-3. Al volver a Còmput, el puente guarda localmente el documento anual completo: calendario, actividades, contingentes, leyenda y valoraciones.
-4. El panel administrativo detecta la extracción local del año seleccionado.
-5. Pulsar «Exportar extracción SAP {año}» para descargar `tmb-consultes-{año}.json`.
+1. El panel administrativo muestra un botón permanente por ejercicio (2020 hasta el año actual).
+2. Cada botón consulta su propia extracción en IndexedDB y muestra su estado: disponible, sin extracción local, incompleta o error de lectura.
+3. Para obtener un ejercicio que aún no está disponible, seleccionar ese año en Còmput y pulsar «Obtenir dades de SAP TMB» para completar la extracción.
+4. Cuando el puente guarda el documento anual completo, el panel vuelve a comprobar las extracciones y habilita automáticamente el botón correspondiente.
+5. Pulsar «Descargar JSON» en el año deseado para obtener `tmb-consultes-{año}.json`, sin necesidad de cambiar después el año seleccionado.
 
-El botón no consulta SAP, no modifica el calendario y no envía el JSON a ningún servidor: descarga la copia completa que ya está en IndexedDB. La sincronización privada de valoraciones de Còmput sigue siendo independiente.
+El botón de descarga no consulta SAP, no modifica el calendario y no envía el JSON a ningún servidor: descarga la copia completa que ya está en IndexedDB. La sincronización privada de valoraciones de Còmput sigue siendo independiente.
 
 ## Salvaguardas
 
-- Solo se habilita si el documento local corresponde exactamente al año seleccionado.
+- Cada botón solo descarga el documento cuyo año coincide exactamente con el ejercicio del botón.
 - Solo se habilita si el calendario tiene 365 o 366 días según el año y existen las cuatro secciones anuales.
 - El nombre del archivo deriva del año del documento, no de una constante fija.
 - No se incluyen claves IndexedDB, historial local, hash privado, credenciales ni tiquets.
-- Cambiar el ejercicio vuelve a comprobar la extracción de ese año.
+- La lista incluye los ejercicios desde 2020 hasta el año actual; el ejercicio siguiente aparece automáticamente al cambiar el año del sistema.
 - Si solo hay valoraciones sin extracción anual completa, se indica que falta el calendario y se debe ejecutar el puente SAP para ese ejercicio.
+- Los botones son independientes del año que esté seleccionado en el calendario.
 
 ## Alcance
 
-Esta modificación solo generaliza la recuperación/exportación local. No cambia la interpretación de actividades SAP, el cálculo de Còmput, el contraste económico, la sincronización ni la importación del calendario.
+Esta modificación solo generaliza la recuperación/exportación local y su presentación por ejercicios. No cambia la interpretación de actividades SAP, el cálculo de Còmput, el contraste económico, la sincronización ni la importación del calendario.
 
 ## Validación
 
-Pruebas unitarias cubren 2020 (366 días), 2021 (365 días) y 2022 (365 días), además de documentos ausentes, año incorrecto y extracción anual incompleta.
+Pruebas unitarias cubren 2020–2026, incluidos años bisiestos, además de documentos ausentes, año incorrecto y extracción anual incompleta.
 
-La candidata requiere CI y prueba real en el navegador Windows de Róber. No fusionar, publicar ni marcar validada hasta que Róber confirme la descarga correcta de los tres ejercicios.
+La candidata requiere CI y prueba real en el navegador Windows de Róber. No fusionar, publicar ni marcar validada hasta que Róber confirme la descarga correcta de los ejercicios necesarios.
