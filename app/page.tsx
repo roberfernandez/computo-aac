@@ -76,6 +76,8 @@ type Status =
   | "PERMISO"
   | "VISPERA_FESTIVO"
   | "HUELGA_LEGAL"
+  | "HUELGA_PARCIAL"
+  | "SERVICIO_REBAJADO"
   | "COMPUTO_ANTERIOR"
   | "COMPUTO_ACTUAL"
   | "COMPUTO_POSITIVO_ANTERIOR"
@@ -118,7 +120,18 @@ type DayData = {
   sapSchedule?: { start: string; end: string; minutes: number };
   paidExtensionMinutes?: number;
   sapRecoveryMinutes?: number;
-  sapMixedService?: {description: "Citación Empresa" | "Formación Profesional"; start:string; end:string}[];
+  sapMixedService?: {description: string; start:string; end:string}[];
+  sapPlusConvenio?: number | null;
+  sapIncident?: {
+    label: string;
+    balance?: number | null;
+    night?: number | null;
+    nona?: number | null;
+    workedFestiu?: number;
+    worked?: [number,number][];
+    strike?: [number,number][];
+    gaps?: [number,number][];
+  };
   medicalStart?: string;
   medicalEnd?: string;
   permissionKind?: "FAMILY_MEDICAL_FULL_DAY";
@@ -177,7 +190,7 @@ type DayCalculation = {
   nightOverlapMinutes?: number;
   nightPayableMinutes?: number;
   nightReason?: string;
-  sapRecoveryOrdinary?: {sapHours:number;dayHours:number;nightHours:number};
+  ordinarySapBreakdown?: {sapHours:number;dayHours:number;nightHours:number};
 };
 type ShiftDefinition = {
   start: string;
@@ -332,6 +345,8 @@ const statusLabel: Record<Status, string> = {
   PERMISO: "Permiso",
   VISPERA_FESTIVO: "Víspera de festivo",
   HUELGA_LEGAL: "Huelga legal",
+  HUELGA_PARCIAL: "Huelga parcial",
+  SERVICIO_REBAJADO: "Rebajado de servicio",
   COMPUTO_ANTERIOR: "Cómputo negativo año anterior",
   COMPUTO_ACTUAL: "Cómputo negativo año actual",
   COMPUTO_POSITIVO_ANTERIOR: "Cómputo positivo año anterior",
@@ -548,6 +563,7 @@ function elapsedMinutes(start: string, end: string) {
 function isWorking(s: Status) {
   return (
     s === "AGCG" ||
+    s === "HUELGA_PARCIAL" ||
     s === "FORMACION" ||
     s === "REVISION_MEDICA" ||
     s === "VISPERA_FESTIVO" ||
@@ -626,7 +642,8 @@ function hasPersonalDayAdjustments(day: DayData) {
   return !!(day.manualEdited || day.special !== "NINGUNA" || day.extraHours ||
     day.startExtraMinutes || day.endExtraMinutes || day.paidExtensionMinutes ||
     day.customStart || day.customEnd || day.medicalStart || day.medicalEnd ||
-    day.permissionKind || day.officialHolidayMode);
+    day.permissionKind || day.officialHolidayMode || day.sapIncident ||
+    day.sapMixedService?.length || day.sapPlusConvenio !== undefined);
 }
 function normalizeDays(raw: DayData[], year: number, month: number) {
   return raw.map((d: any) => {
@@ -917,7 +934,7 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
     if(absentEnd<=begin){absentStart+=1440;absentEnd+=1440;}
   }
   const summons = !d.manualEdited && d.status==="AGCG"
-    ? (d.sapMixedService ?? []).filter(segment=>segment.description==="Citación Empresa")
+    ? (d.sapMixedService ?? []).filter(segment=>segment.description!=="Formación Profesional")
       .map(segment=>[clockMinutes(segment.start),clockMinutes(segment.end)]) : [];
   let day=0,night=0;
   for(let t=begin;t<end;t++){
@@ -930,7 +947,7 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
 }
 
 function sapOrdinaryHoursFor(d: DayData,c: DayCalculation){
-  if (c.sapRecoveryOrdinary) return c.sapRecoveryOrdinary;
+  if (c.ordinarySapBreakdown) return c.ordinarySapBreakdown;
   if(d.status==="COMPUTO_ANTERIOR"||c.ordinaryHours===0)return {sapHours:0,dayHours:0,nightHours:0};
   const duration=Number(c.hours.split(":")[0])*60+Number(c.hours.split(":")[1]),paid=d.paidExtensionMinutes||0;
   if(!Number.isInteger(paid)||paid<0||paid>duration)return {sapHours:NaN,dayHours:NaN,nightHours:NaN};
@@ -970,6 +987,40 @@ function sapReferenceValue(s: NonNullable<DayData["sapSchedule"]>, profile: User
     .map(r=>r.value);
   return values.length && values.every(v=>v===values[0]) ? values[0] : NaN;
 }
+function sapIncidentCalculation(d: DayData, profile: UserProfile): DayCalculation | undefined {
+  const details = d.sapIncident;
+  const reduced = d.status === "SERVICIO_REBAJADO";
+  if (!details || (!reduced && d.status !== "HUELGA_PARCIAL")) return;
+  const work = details.worked ?? [];
+  const sum = (intervals: [number,number][]) => intervals.reduce((total,[start,end]) => total + end - start,0);
+  const workedMinutes = sum(work);
+  let dayMinutes = 0, nightOverlapMinutes = 0;
+  for (const [start,end] of work) {
+    const ordinary = ordinaryBreakdown(d,clockLabel(start),end-start);
+    dayMinutes += Math.round(ordinary.dayHours * 60);
+    nightOverlapMinutes += Math.round(ordinary.nightHours * 60);
+  }
+  const dayHours = reduced ? NaN : decimalHoursFromMinutes(dayMinutes);
+  const ordinaryNight = reduced ? NaN : decimalHoursFromMinutes(nightOverlapMinutes);
+  const nightHours = details.night ?? (reduced || nightOverlapMinutes > 0 ? NaN : 0);
+  const nightMinutes = Math.round(nightHours * 60);
+  return {
+    scheduleReview:false,
+    compensationPending:isFullTime(profile),
+    value:isFullTime(profile) ? 0 : details.balance ?? NaN,
+    shift:work.length ? work.map(([start,end])=>`${clockLabel(start)}–${clockLabel(end)}`).join(" / ") : "—",
+    hours:`${Math.floor(workedMinutes/60)}:${String(workedMinutes%60).padStart(2,"0")}`,
+    workedMinutes,
+    ordinaryHours:decimalHoursFromMinutes(workedMinutes),
+    ordinarySapBreakdown:{sapHours:Number((dayHours+ordinaryNight).toFixed(2)),dayHours,nightHours:ordinaryNight},
+    night:iso(nightHours),nightHours,nightMinutes,nightOverlapMinutes,nightPayableMinutes:nightMinutes,
+    nightReason:Number.isFinite(nightHours) ? "" : "Valoració de nocturnitat absent a SAP.",
+    horaNona:details.nona ?? (workedMinutes <= 480 ? 0 : NaN),
+    creditedMinutes:0,
+    reason:details.label,
+  };
+}
+
 function calcDay(
   d: DayData,
   all: DayData[],
@@ -977,6 +1028,8 @@ function calcDay(
   month: number,
   profile: UserProfile,
 ): DayCalculation {
+  const incident = sapIncidentCalculation(d,profile);
+  if (incident) return incident;
   if (d.special === "MODIFICACION" && d.modificationAccount) {
     const baseDay: DayData = { ...d, status: "AGCG", special: "NINGUNA", extraHours: 0, modificationAccount: undefined };
     const base = calcDay(baseDay, all, year, month, profile);
@@ -992,7 +1045,7 @@ function calcDay(
     return {
       ...actual,
       ordinaryHours: ordinary ? base.ordinaryHours : actual.ordinaryHours,
-      ...(ordinary ? {sapRecoveryOrdinary:ordinary} : {}),
+      ...(ordinary ? {ordinarySapBreakdown:ordinary} : {}),
       night:night.night, nightMinutes:night.nightMinutes, nightHours:night.nightHours,
       nightOverlapMinutes:night.nightOverlapMinutes, nightPayableMinutes:night.nightPayableMinutes,
       nightReason:night.nightReason,
@@ -1327,12 +1380,18 @@ function nightHoursFor(
   );
 }
 function plusFestiuCount(days: DayData[], year: number, month: number) {
-  return days.filter(
-    (d) => isWorking(d.status) && weekdayMon(year, month, d.day) === 6,
-  ).length;
+  return days.reduce((total,d)=>total + (d.status === "HUELGA_PARCIAL"
+    ? d.sapIncident?.workedFestiu ?? 0
+    : Number(isWorking(d.status) && weekdayMon(year, month, d.day) === 6)),0);
 }
 function plusConvenioCount(days: DayData[]) {
-  return days.filter((d) => d.status !== "FEST" && d.status !== "HUELGA_LEGAL" && !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY")).length;
+  return days.reduce((total,d)=>{
+    const sapStatus = d.sapIncident && ["ENFERMEDAD","HUELGA_PARCIAL","SERVICIO_REBAJADO"].includes(d.status);
+    if ((sapStatus || !d.manualEdited && d.status === "AGCG") && d.sapPlusConvenio !== undefined)
+      return total + (d.sapPlusConvenio ?? NaN);
+    return total + Number(d.status !== "FEST" && d.status !== "HUELGA_LEGAL" &&
+      !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY"));
+  },0);
 }
 function specialRetributiveDaysCount(days: DayData[], year: number, month: number) {
   return days.filter(
@@ -1353,7 +1412,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const sapOrdinary = sapOrdinaryHoursFor(d,c);
       const lateFinish = !schedulePending && ["AGCG","VISPERA_FESTIVO"].includes(d.status) &&
         d.special === "MODIFICACION" && (d.modificationPlacement || "FINAL") === "FINAL" &&
-        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes && !c.sapRecoveryOrdinary;
+        Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes && !c.ordinarySapBreakdown;
       const scheduledOrdinary = lateFinish
         ? sapOrdinaryHoursFor(d,calcDay({...d,special:"NINGUNA"},stored.days,year,month,profile))
         : null;
@@ -1375,6 +1434,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
           version: 1,
           status: d.status,
           ...(strike ? { strike } : {}),
+          ...(!d.manualEdited && d.sapIncident ? {sapIncident:d.sapIncident} : {}),
           calendarBaseStatus: d.calendarOriginalStatus || d.baseStatus || null,
           medicalInterval: d.status === "REVISION_MEDICA" && d.medicalStart && d.medicalEnd ? {start:d.medicalStart,end:d.medicalEnd} : null,
           permissionKind: d.status === "PERMISO" ? d.permissionKind || null : null,
@@ -7711,6 +7771,8 @@ export default function Home() {
                       .filter(
                         ([value]) =>
                           value !== "VISPERA_FESTIVO" &&
+                          value !== "HUELGA_PARCIAL" &&
+                          value !== "SERVICIO_REBAJADO" &&
                           value !== "VACACIONES" &&
                           value !== "VACACIONES_PENDIENTES" &&
                           value !== "VAC_ANTERIOR",
@@ -7793,6 +7855,7 @@ export default function Home() {
                 })()}
                 {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
                   {selected.note.startsWith("SAP CalendarioSet ·") && <p className="text-xs text-white/45">Origen: {selected.note.split("\n\n")[0]}</p>}
+                  {!selected.manualEdited && selected.sapIncident && <p className="text-xs text-white/70">SAP · {selected.sapIncident.label}</p>}
                   {!selected.manualEdited && selected.sapMixedService?.map(segment=><p key={segment.description+segment.start} className="text-xs text-white/70">
                     {segment.description} · {segment.start}–{segment.end}
                   </p>)}
@@ -8501,6 +8564,8 @@ function MonthView({
                       .filter(
                         ([value]) =>
                           value !== "VISPERA_FESTIVO" &&
+                          value !== "HUELGA_PARCIAL" &&
+                          value !== "SERVICIO_REBAJADO" &&
                           value !== "VACACIONES_PENDIENTES" &&
                           value !== "VAC_ANTERIOR",
                       )
