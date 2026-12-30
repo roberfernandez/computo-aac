@@ -9,6 +9,7 @@ import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDay
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
 import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
+import {prepareLocalSapExport} from "../lib/sap-local-export.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
 type SapAnnualData = {
@@ -265,6 +266,9 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [historyError,setHistoryError]=useState(false);
   const [changing,setChanging]=useState(false);
   const [swapError,setSwapError]=useState("");
+  const [local2021,setLocal2021]=useState<StoredDoc|null>(null);
+  const [export2021State,setExport2021State]=useState<"checking"|"ready"|"missing"|"error">("checking");
+  const [export2021Message,setExport2021Message]=useState("");
   useEffect(()=>{
     if(auth!=="owner"||!uid)return;
     onPilot(true);
@@ -281,6 +285,32 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     return()=>{active=false;};
   },[auth,uid,year,onPilot]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
+  useEffect(()=>{
+    if(auth!=="owner"||!uid||!adminPilot){
+      setLocal2021(null);
+      setExport2021State("missing");
+      setExport2021Message("");
+      return;
+    }
+    let active=true;
+    setExport2021State("checking");
+    setExport2021Message("");
+    void getSaved(uid,2021).then(record=>{
+      if(!active)return;
+      const valid=record?.doc?.ano===2021?record:null;
+      setLocal2021(valid);
+      setExport2021State(valid?"ready":"missing");
+      if(!valid)setExport2021Message("No se encontró una extracción SAP de 2021 en el almacenamiento local de este navegador.");
+    }).catch(()=>{
+      if(active){
+        setLocal2021(null);
+        setExport2021State("error");
+        setExport2021Message("No se ha podido leer el almacenamiento local de SAP.");
+      }
+    });
+    return()=>{active=false;};
+  },[auth,uid,adminPilot,year,revision,saved?.doc.extraido]);
+
   const [sapSyncState,setSapSyncState]=useState<"checking"|"empty"|"synced"|"offline"|"error">("checking");
   const [sapSyncError,setSapSyncError]=useState("");
   const [annualMessage,setAnnualMessage]=useState("");
@@ -589,6 +619,27 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     }catch(error){setNotice(error instanceof Error?error.message:"El JSON no se ha podido leer.");}
     finally{setBusy(false);}
   }
+  function exportSap2021(){
+    if(!adminPilot||!local2021||export2021State!=="ready")return;
+    try{
+      const prepared=prepareLocalSapExport(local2021,2021);
+      const blob=new Blob([prepared.json],{type:"application/json;charset=utf-8"});
+      const url=URL.createObjectURL(blob);
+      const anchor=document.createElement("a");
+      anchor.href=url;
+      anchor.download=prepared.filename;
+      anchor.style.display="none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setExport2021Message(prepared.hasAnnualData
+        ?"Extracción SAP 2021 descargada. Se ha recuperado del almacenamiento local; no se ha consultado SAP ni enviado datos."
+        :"JSON descargado, pero esta copia solo contiene valoraciones y no incluye las cuatro secciones del calendario anual.");
+    }catch(error){
+      setExport2021Message(error instanceof Error?error.message:"No se ha podido exportar la extracción SAP 2021.");
+    }
+  }
   function prepareCalendarProposal(){
     if(!saved?.doc.anuales){setCalendarProposalError("L'extracció desada no inclou les seccions del calendari SAP. Actualitza el pont i torna a fer l'extracció.");return;}
     try{
@@ -751,6 +802,14 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             </div>}
           </div>}
       </div>
+      {adminPilot&&<div className="space-y-2 rounded-lg border border-[#71d7cc]/40 bg-[#0b2029] p-3">
+        <button type="button" disabled={export2021State!=="ready"} onClick={exportSap2021}
+          className="w-full rounded-lg border border-[#71d7cc]/60 px-3 py-3 font-semibold text-[#71d7cc] disabled:opacity-50">
+          {export2021State==="checking"?"Comprobando extracción SAP 2021…":export2021State==="ready"?"Exportar extracción SAP 2021":export2021State==="missing"?"Extracción SAP 2021 no encontrada":"No se puede leer la extracción SAP 2021"}
+        </button>
+        <p className="text-xs text-white/70">Descarga tmb-consultes-2021.json desde el almacenamiento local de este navegador. No vuelve a consultar SAP, no modifica el calendario ni envía datos.</p>
+        {export2021Message&&<p role="status" className="text-xs text-amber-100">{export2021Message}</p>}
+      </div>}
       <button type="button" className="w-full py-2 text-sm text-[#71d7cc] underline" onClick={()=>welcomeDialog.current?.showModal()}>Tornar a veure la benvinguda</button>
       <details className="space-y-2"><summary className="cursor-pointer text-sm text-white/70">Sincronització i importació manual</summary>
       <details><summary className="cursor-pointer text-xs text-white/60">Importar un fitxer JSON</summary>
