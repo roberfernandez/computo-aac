@@ -286,27 +286,30 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   },[auth,uid,year,onPilot]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
   useEffect(()=>{
-    if(auth!=="owner"||!uid||!adminPilot){
-      setLocal2021(null);
-      setExport2021State("missing");
-      setExport2021Message("");
-      return;
-    }
     let active=true;
-    setExport2021State("checking");
-    setExport2021Message("");
-    void getSaved(uid,2021).then(record=>{
+    queueMicrotask(()=>{
       if(!active)return;
-      const valid=record?.doc?.ano===2021?record:null;
-      setLocal2021(valid);
-      setExport2021State(valid?"ready":"missing");
-      if(!valid)setExport2021Message("No se encontró una extracción SAP de 2021 en el almacenamiento local de este navegador.");
-    }).catch(()=>{
-      if(active){
+      if(auth!=="owner"||!uid||!adminPilot){
         setLocal2021(null);
-        setExport2021State("error");
-        setExport2021Message("No se ha podido leer el almacenamiento local de SAP.");
+        setExport2021State("missing");
+        setExport2021Message("");
+        return;
       }
+      setExport2021State("checking");
+      setExport2021Message("");
+      void getSaved(uid,2021).then(record=>{
+        if(!active)return;
+        const valid=record?.doc?.ano===2021?record:null;
+        setLocal2021(valid);
+        setExport2021State(valid?"ready":"missing");
+        if(!valid)setExport2021Message("No se encontró una extracción SAP de 2021 en el almacenamiento local de este navegador.");
+      }).catch(()=>{
+        if(active){
+          setLocal2021(null);
+          setExport2021State("error");
+          setExport2021Message("No se ha podido leer el almacenamiento local de SAP.");
+        }
+      });
     });
     return()=>{active=false;};
   },[auth,uid,adminPilot,year,saved]);
