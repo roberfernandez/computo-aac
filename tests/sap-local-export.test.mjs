@@ -7,7 +7,7 @@ test('local SAP export downloads only the original document, not IndexedDB metad
     ano: 2021,
     extraido: '2026-12-30T09:00:00.000Z',
     valoraciones: { '2021-01': [{ Date: '2021-01-01', LongText: 'AGCG', Number: '1' }] },
-    anuales: { calendario: [], actividades: [], contingentes: [], leyenda: [] },
+    anuales: { calendario: Array.from({ length: 365 }, (_, i) => ({ day: i + 1 })), actividades: [], contingentes: [], leyenda: [] },
   };
   const record = {
     key: 'private-user:2021',
@@ -27,6 +27,11 @@ test('local SAP export reports when annual calendar sections are missing', () =>
     doc: { ano: 2021, extraido: '2026-12-30T09:00:00.000Z', valoraciones: {} },
   }, 2021);
   assert.equal(result.hasAnnualData, false);
+  const incomplete = prepareLocalSapExport({
+    doc: { ano: 2021, extraido: '2026-12-30T09:00:00.000Z', valoraciones: {},
+      anuales: { calendario: [], actividades: [], contingentes: [], leyenda: [] } },
+  }, 2021);
+  assert.equal(incomplete.hasAnnualData, false);
 });
 
 test('local SAP export refuses missing, wrong-year or malformed records', () => {
