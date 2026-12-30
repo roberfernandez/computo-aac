@@ -39,3 +39,23 @@ test('local SAP export refuses missing, wrong-year or malformed records', () => 
   assert.throws(() => prepareLocalSapExport({ doc: { ano: 2020, extraido: 'x', valoraciones: {} } }, 2021), /No hay una extracción SAP local válida/);
   assert.throws(() => prepareLocalSapExport({ doc: { ano: 2021, extraido: 'x', valoraciones: [] } }, 2021), /No hay una extracción SAP local válida/);
 });
+
+test('local SAP export uses the selected historical year and leap-year calendar length', () => {
+  for (const [year,days] of [[2020,366],[2021,365],[2022,365]]) {
+    const doc = {
+      ano: year,
+      extraido: '2026-12-30T09:00:00.000Z',
+      valoraciones: {},
+      anuales: {
+        calendario: Array.from({ length: days }, (_, i) => ({ day: i + 1 })),
+        actividades: [],
+        contingentes: [],
+        leyenda: [],
+      },
+    };
+    const result = prepareLocalSapExport({ doc }, year);
+    assert.equal(result.filename, `tmb-consultes-${year}.json`);
+    assert.equal(result.hasAnnualData, true);
+    assert.deepEqual(JSON.parse(result.json), doc);
+  }
+});
