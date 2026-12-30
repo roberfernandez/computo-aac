@@ -5,7 +5,7 @@ import { computoText } from "@/lib/computo-language";
 import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORY_RULES, calendarCategory, calendarClockChange, calendarServiceClockChange, calendarServiceLabel, officialCalendar, officialHolidayFor } from "@/lib/official-calendar";
+import { CATEGORY_RULES, calendarCategory, calendarClockChange, calendarServiceClockChange, calendarServiceLabel, officialCalendar, officialHolidayFor, hasOfficialHolidayList } from "@/lib/official-calendar";
 import {
   UploadCloud,
   CheckCircle2,
@@ -1089,7 +1089,7 @@ function calcDay(
       nightPayableMinutes: nightResult.payable,
       nightReason: nightResult.reason,
       ordinaryHours: decimalHoursFromMinutes(ordinaryBreakdown(d,start,minutes).minutes),
-      horaNona: useSap && !fullTime && minutes > 480 && ![0,5,6].includes(new Date(Date.UTC(year,month-1,d.day)).getUTCDay()) && !officialHolidayFor(year,month,d.day) ? NaN : horaNonaForMinutes(minutes, year, month, d.day, profile),
+      horaNona: useSap && !fullTime && minutes > 480 && ![0,5,6].includes(new Date(Date.UTC(year,month-1,d.day)).getUTCDay()) && !hasOfficialHolidayList(year) ? NaN : horaNonaForMinutes(minutes, year, month, d.day, profile),
       creditedMinutes: fullTime || (!toPreviousYear && !toCurrentYear) ? 0 : minutes,
       reason: useSap ? "Horari SAP · saldo segons perfil si coincideix; festiu per confirmar si cal" : "Categoría oficial no disponible · solo los cálculos dependientes quedan pendientes",
     };

@@ -107,3 +107,12 @@ test('daily/monthly exports remove the false alerts while real eligible discrepa
   assert.equal(JSON.stringify(doc),before);
 });
 
+test('historical imported SAP shifts use the verified Barcelona holiday list',()=>{
+  const sapSchedule={start:'08:00',end:'16:04',minutes:484};
+  const eve=calc('2021-12-07',profiles[0],{sapSchedule});
+  const holiday=calc('2021-12-08',profiles[0],{sapSchedule});
+  const unknownYear=calc('2022-12-07',profiles[0],{sapSchedule});
+  assert.equal(eve.horaNona,0,'Tuesday 7 December 2021 is not an official holiday');
+  assert.equal(holiday.horaNona,.25,'Wednesday 8 December 2021 is an official holiday');
+  assert.ok(Number.isNaN(unknownYear.horaNona),'years without a verified holiday list remain pending');
+});

@@ -169,6 +169,23 @@ function estimatedCategory(year: number, month: number, day: number): OfficialCa
   return dow === 5 ? "DIVENDRES" : "FEINER";
 }
 const BARCELONA_HOLIDAYS: Record<number, Set<string>> = {
+  // Barcelona city: Catalan general holidays (TSF/81/2020) plus local holidays (TSF/204/2020).
+  2021: new Set([
+    "01-01",
+    "01-06",
+    "04-02",
+    "04-05",
+    "05-01",
+    "05-24",
+    "06-24",
+    "09-11",
+    "09-24",
+    "10-12",
+    "11-01",
+    "12-06",
+    "12-08",
+    "12-25",
+  ]),
   2024: new Set([
     "01-01",
     "01-06",
@@ -236,6 +253,10 @@ const BARCELONA_HOLIDAYS: Record<number, Set<string>> = {
     "12-25",
   ]),
 };
+
+export function hasOfficialHolidayList(year: number) {
+  return Object.hasOwn(BARCELONA_HOLIDAYS, year);
+}
 
 export function officialHolidayFor(year: number, month: number, day: number) {
   const key = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
