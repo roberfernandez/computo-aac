@@ -369,3 +369,36 @@ test("preserves ordinary SAP theoretical hours separately from manual modificati
   assert.equal(d.special,"NINGUNA");
  }
 });
+
+test("recognizes mixed work and strike separately, including gaps and service after midnight",()=>{
+  for (const year of [2020,2021,2027]) {
+    const doc=makeDocument(year);
+    const date=year+"-05-04", Campo1=activityDate(date);
+    doc.anuales.actividades=[
+      {Campo1,Campo2:"20:55",Campo3:"24:50",Campo4:"Huelga Legal"},
+      {Campo1,Campo2:"18:46",Campo3:"19:20",Campo4:"Trabajo"},
+      {Campo1,Campo2:"19:20",Campo3:"20:40",Campo4:"Trabajo"},
+    ];
+    const proposal=buildSapCalendarProposal(doc);
+    const source=proposal.provenance.find(row=>row.date===date);
+    assert.deepEqual(source.partialStrike,{workedMinutes:114,strikeMinutes:235,unclassifiedMinutes:15,
+      gaps:[{startMinutes:1240,endMinutes:1255}]});
+    assert.equal(source.activitySegments.length,3);
+    assert.equal(source.activitySegments[0].end,"24:50");
+    assert.equal(day(proposal,date).status,"REVISAR");
+    assert.match(compareCalendarDays(proposal,{}).find(row=>row.date===date).explanation,
+      /Treball: 114 min · Vaga: 235 min · Sense activitat identificada: 15 min/);
+  }
+});
+
+test("does not attribute minutes when work and strike overlap",()=>{
+  const doc=makeDocument();
+  const date="2026-05-04", Campo1=activityDate(date);
+  doc.anuales.actividades=[
+    {Campo1,Campo2:"18:46",Campo3:"20:40",Campo4:"Trabajo"},
+    {Campo1,Campo2:"20:35",Campo3:"24:50",Campo4:"Huelga Legal"},
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(proposal.provenance.find(row=>row.date===date).partialStrike,undefined);
+  assert.equal(day(proposal,date).status,"REVISAR");
+});
