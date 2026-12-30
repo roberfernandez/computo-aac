@@ -94,7 +94,8 @@ export function calendarCategory(year: number, month: number, day: number) {
   // The last Saturday before the EU autumn clock change is deterministic.
   // Derive only this special TMB category when historical daily data is absent.
   if ((official === undefined || official === null) && month === 10 &&
-      weekday(year, month, day) === 6 && isLastSunday(year, 10, day + 1))
+      weekday(year, month, day) === 6 && isLastSunday(year, 10, day + 1) &&
+      !officialHolidayFor(year, month, day))
     return { code: "DISSABTE_CANVI_HORA" as const, source: "derived" as const };
   if (year > new Date().getFullYear())
     return { code: estimatedCategory(year, month, day), source: "estimated" as const };
