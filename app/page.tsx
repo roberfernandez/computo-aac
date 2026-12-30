@@ -76,6 +76,7 @@ type Status =
   | "PERMISO"
   | "VISPERA_FESTIVO"
   | "HUELGA_LEGAL"
+  | "HUELGA_PARCIAL"
   | "COMPUTO_ANTERIOR"
   | "COMPUTO_ACTUAL"
   | "COMPUTO_POSITIVO_ANTERIOR"
@@ -116,6 +117,7 @@ type DayData = {
   customStart?: string;
   customEnd?: string;
   sapSchedule?: { start: string; end: string; minutes: number };
+  strikeIntervals?: { start: string; end: string }[];
   paidExtensionMinutes?: number;
   medicalStart?: string;
   medicalEnd?: string;
@@ -329,6 +331,7 @@ const statusLabel: Record<Status, string> = {
   PERMISO: "Permiso",
   VISPERA_FESTIVO: "Víspera de festivo",
   HUELGA_LEGAL: "Huelga legal",
+  HUELGA_PARCIAL: "Huelga legal parcial",
   COMPUTO_ANTERIOR: "Cómputo negativo año anterior",
   COMPUTO_ACTUAL: "Cómputo negativo año actual",
   COMPUTO_POSITIVO_ANTERIOR: "Cómputo positivo año anterior",
@@ -372,7 +375,7 @@ function dayColourClass(d: DayData) {
         : "tmb-brown";
   }
   const colours: Partial<Record<Status, string>> = {
-    AGCG: "tmb-grey", DCOM: "tmb-turquoise", FEST: "tmb-salmon",
+    AGCG: "tmb-grey", HUELGA_PARCIAL: "tmb-grey", DCOM: "tmb-turquoise", FEST: "tmb-salmon",
     LAUDO: "tmb-orange", VACACIONES: "tmb-brown", VACACIONES_PENDIENTES: "tmb-brown",
     FORMACION: "tmb-pink", ENFERMEDAD: "tmb-green", REVISION_MEDICA: "tmb-sage",
     RJ: "tmb-blue", MINI: "tmb-blue", PATERNIDAD: "tmb-blue",
@@ -545,6 +548,7 @@ function elapsedMinutes(start: string, end: string) {
 function isWorking(s: Status) {
   return (
     s === "AGCG" ||
+    s === "HUELGA_PARCIAL" ||
     s === "FORMACION" ||
     s === "REVISION_MEDICA" ||
     s === "VISPERA_FESTIVO" ||
@@ -623,7 +627,7 @@ function hasPersonalDayAdjustments(day: DayData) {
   return !!(day.manualEdited || day.special !== "NINGUNA" || day.extraHours ||
     day.startExtraMinutes || day.endExtraMinutes || day.paidExtensionMinutes ||
     day.customStart || day.customEnd || day.medicalStart || day.medicalEnd ||
-    day.permissionKind || day.officialHolidayMode);
+    day.permissionKind || day.officialHolidayMode || day.strikeIntervals?.length);
 }
 function normalizeDays(raw: DayData[], year: number, month: number) {
   return raw.map((d: any) => {
@@ -863,6 +867,54 @@ function autumnServiceShift(profile: UserProfile, year: number, month: number,
 }
 // Continuous wall-clock interval only. Equal endpoints cannot distinguish a
 // zero-length shift from 24 hours; neither is a supported working shift here.
+function alignedActivityInterval(interval: {start:string;end:string}, serviceStart: number): [number,number] | null {
+  if(!interval?.start||!interval?.end||!Number.isFinite(serviceStart))return null;
+  let start=clockMinutes(interval.start),end=clockMinutes(interval.end);
+  if(!Number.isFinite(start)||!Number.isFinite(end))return null;
+  while(start<serviceStart){start+=1440;end+=1440;}
+  while(end<=start)end+=1440;
+  return end>start?[start,end]:null;
+}
+function strikeCutsForShift(d:DayData,start:string,minutes:number):[number,number][] {
+  if(!d.strikeIntervals?.length||!Number.isFinite(minutes)||minutes<=0)return [];
+  const begin=clockMinutes(start),finish=begin+minutes;
+  return d.strikeIntervals.map(interval=>alignedActivityInterval(interval,begin))
+    .filter((interval):interval is [number,number]=>!!interval)
+    .map(([a,b])=>[Math.max(begin,a),Math.min(finish,b)] as [number,number])
+    .filter(([a,b])=>b>a)
+    .sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+}
+function strikeMinutesForShift(d:DayData,start:string,minutes:number):number {
+  const cuts=strikeCutsForShift(d,start,minutes);
+  let cursor=clockMinutes(start),total=0;
+  for(const [a,b] of cuts){
+    const from=Math.max(cursor,a);
+    if(b>from){total+=b-from;cursor=b;}
+  }
+  return total;
+}
+function workedIntervalsForShift(d:DayData,start:string,end:string,total:number):[number,number][] {
+  const begin=clockMinutes(start),duration=elapsedMinutes(start,end),finish=begin+duration;
+  if(!Number.isFinite(total)||total!==duration||duration<=0)return [];
+  const cuts=strikeCutsForShift(d,start,total);
+  const worked:[number,number][]=[];
+  let cursor=begin;
+  for(const [a,b] of cuts){
+    const from=Math.max(cursor,a);
+    if(from>cursor)worked.push([cursor,from]);
+    cursor=Math.max(cursor,b);
+  }
+  if(cursor<finish)worked.push([cursor,finish]);
+  return worked;
+}
+function nightOverlapForRange(start:number,end:number):number {
+  let overlap=0;
+  for(let day=-1;day<=2;day++){
+    const nightStart=day*1440+1320;
+    overlap+=Math.max(0,Math.min(end,nightStart+480)-Math.max(start,nightStart));
+  }
+  return overlap;
+}
 function nightOverlapMinutesForShift(start: string, end: string) {
   const validClock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!validClock.test(start) || !validClock.test(end) || start === end) return NaN;
@@ -883,7 +935,13 @@ function nightMinutesForShift(start: string, end: string, total: number) {
 }
 function nightForDay(d: DayData, profile: UserProfile, code: string | null | undefined,
   start: string, end: string, total: number, year: number, month: number) {
-  const overlap = nightOverlapMinutesForShift(start, end);
+  const workedIntervals=workedIntervalsForShift(d,start,end,total);
+  const overlap=d.strikeIntervals?.length
+    ?workedIntervals.reduce((sum,[a,b])=>sum+nightOverlapForRange(a,b),0)
+    :nightOverlapMinutesForShift(start,end);
+  const workedTotal=d.strikeIntervals?.length
+    ?workedIntervals.reduce((sum,[a,b])=>sum+b-a,0)
+    :total;
   let reason = "";
   if (
     isFullTime(profile) ||
@@ -892,7 +950,9 @@ function nightForDay(d: DayData, profile: UserProfile, code: string | null | und
     reason = "Nocturnidad de tiempo completo pendiente de validar";
   else if (code === "DISSABTE_CANVI_HORA" && overlap > 0 && month === 10) reason = "Pendiente: duración nocturna en cambio de hora";
   else if (d.special === "NON_STOP_EXTRA") reason = "Pendiente: tratamiento de Non Stop extraordinario";
-  let payable = reason ? NaN : nightMinutesForShift(start, end, total);
+  let payable = reason ? NaN : d.strikeIntervals?.length
+    ?(workedTotal>0?(overlap>240?workedTotal:overlap):0)
+    :nightMinutesForShift(start, end, total);
   if (!reason && code?.endsWith("_FINS_23H")) {
     // Nochebuena: la reducción de presencia no reduce la nocturnidad abonada.
     // Nómina 12/2025 confirma que T8 cobra la nocturnidad de la jornada normal.
@@ -907,15 +967,18 @@ function nightForDay(d: DayData, profile: UserProfile, code: string | null | und
 function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
   if(!/^\d{2}:\d{2}$/.test(start)||!Number.isFinite(minutes)||minutes<0||minutes>2880)return {minutes:NaN,sapHours:NaN,dayHours:NaN,nightHours:NaN};
   const begin=clockMinutes(start),end=begin+minutes;
-  let absentStart=Infinity,absentEnd=Infinity;
+  const excluded:[number,number][]=[];
+  for(const interval of d.strikeIntervals||[]){
+    const aligned=alignedActivityInterval(interval,begin);
+    if(aligned)excluded.push([Math.max(begin,aligned[0]),Math.min(end,aligned[1])]);
+  }
   if(d.status==="REVISION_MEDICA"&&d.medicalStart&&d.medicalEnd){
-    absentStart=clockMinutes(d.medicalStart);absentEnd=clockMinutes(d.medicalEnd);
-    if(absentEnd<=absentStart)absentEnd+=1440;
-    if(absentEnd<=begin){absentStart+=1440;absentEnd+=1440;}
+    const aligned=alignedActivityInterval({start:d.medicalStart,end:d.medicalEnd},begin);
+    if(aligned)excluded.push([Math.max(begin,aligned[0]),Math.min(end,aligned[1])]);
   }
   let day=0,night=0;
   for(let t=begin;t<end;t++){
-    if(t>=absentStart&&t<absentEnd)continue;
+    if(excluded.some(([a,b])=>t>=a&&t<b))continue;
     const clock=((t%1440)+1440)%1440;
     if(clock>=360&&clock<1320)day++;else night++;
   }
@@ -925,7 +988,7 @@ function ordinaryBreakdown(d: DayData, start: string, minutes: number) {
 
 function sapOrdinaryHoursFor(d: DayData,c: DayCalculation){
   if(d.status==="COMPUTO_ANTERIOR"||c.ordinaryHours===0)return {sapHours:0,dayHours:0,nightHours:0};
-  const duration=Number(c.hours.split(":")[0])*60+Number(c.hours.split(":")[1]),paid=d.paidExtensionMinutes||0;
+  const duration=d.strikeIntervals?.length?elapsedMinutes(c.shift.split("–")[0],c.shift.split("–")[1]):Number(c.hours.split(":")[0])*60+Number(c.hours.split(":")[1]),paid=d.paidExtensionMinutes||0;
   if(!Number.isInteger(paid)||paid<0||paid>duration)return {sapHours:NaN,dayHours:NaN,nightHours:NaN};
   return ordinaryBreakdown(d,c.shift.split("–")[0],duration-paid);
 }
@@ -1074,21 +1137,24 @@ function calcDay(
       start = d.customStart!; end = d.customEnd!;
       minutes = elapsedMinutes(start, end);
     }
-    const nightResult = nightForDay(d, profile, code, start, end, minutes, year, month);
+    const scheduledMinutes=minutes;
+    const actualMinutes=Number.isFinite(scheduledMinutes)
+      ?Math.max(0,scheduledMinutes-strikeMinutesForShift(d,start,scheduledMinutes)):scheduledMinutes;
+    const nightResult = nightForDay(d, profile, code, start, end, scheduledMinutes, year, month);
     const night = fullTime ? 0 : nightResult.payable;
     return {
-      scheduleReview: !Number.isFinite(minutes), compensationPending: fullTime,
-      value: fullTime || toPreviousYear ? 0 : toCurrentYear ? decimalHoursFromMinutes(minutes) : useSap && isSummer(profile) ? decimalHoursFromMinutes(ordinaryBreakdown(d,start,minutes).minutes) : Number(sapValue.toFixed(2)),
-      shift: Number.isFinite(minutes) ? `${start}–${end}` : "Pendiente",
-      hours: Number.isFinite(minutes) ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}` : "Pendiente",
+      scheduleReview: !Number.isFinite(scheduledMinutes), compensationPending: fullTime,
+      value: fullTime || toPreviousYear ? 0 : toCurrentYear ? decimalHoursFromMinutes(actualMinutes) : useSap && isSummer(profile) ? decimalHoursFromMinutes(ordinaryBreakdown(d,start,scheduledMinutes).minutes) : Number(sapValue.toFixed(2)),
+      shift: Number.isFinite(scheduledMinutes) ? `${start}–${end}` : "Pendiente",
+      hours: Number.isFinite(actualMinutes) ? `${Math.floor(actualMinutes / 60)}:${String(actualMinutes % 60).padStart(2, "0")}` : "Pendiente",
       night: iso(decimalHoursFromMinutes(night)),
-      workedMinutes: toPreviousYear ? 0 : minutes,
+      workedMinutes: toPreviousYear ? 0 : actualMinutes,
       nightMinutes: night,
       nightHours: decimalHoursFromMinutes(night),
       nightOverlapMinutes: nightResult.overlap,
       nightPayableMinutes: nightResult.payable,
       nightReason: nightResult.reason,
-      ordinaryHours: decimalHoursFromMinutes(ordinaryBreakdown(d,start,minutes).minutes),
+      ordinaryHours: decimalHoursFromMinutes(ordinaryBreakdown(d,start,scheduledMinutes).minutes),
       horaNona: useSap && !fullTime && minutes > 480 && ![0,5,6].includes(new Date(Date.UTC(year,month-1,d.day)).getUTCDay()) && !hasOfficialHolidayList(year) ? NaN : horaNonaForMinutes(minutes, year, month, d.day, profile),
       creditedMinutes: fullTime || (!toPreviousYear && !toCurrentYear) ? 0 : minutes,
       reason: useSap ? "Horari SAP · saldo segons perfil si coincideix; festiu per confirmar si cal" : "Categoría oficial no disponible · solo los cálculos dependientes quedan pendientes",
@@ -1176,17 +1242,17 @@ function calcDay(
     }
     reason = "Modificación de jornada";
   }
-  const actualWorkedMinutes = workedMinutes,
-    // Map the confirmed duration onto a continuous service-clock interval.
-    // SAP AGCE can encode the same confirmed autumn shift as a custom interval.
-    // Only that exact start + duration may use the established autumn night rule.
-    nightResult = autumn && (
-      !(d.special === "MODIFICACION" && d.modificationPlacement === "PERSONALIZADO") ||
-      (start === autumn.start && actualWorkedMinutes === autumn.minutes)
-    )
-      ? nightForDay(d, profile, "DISSABTE", start,
-          clockLabel(clockMinutes(start) + actualWorkedMinutes), actualWorkedMinutes, year, month)
-      : nightForDay(d, profile, code, start, end, actualWorkedMinutes, year, month),
+  const scheduledWorkedMinutes = workedMinutes;
+  const actualWorkedMinutes = Number.isFinite(scheduledWorkedMinutes)
+    ? Math.max(0,scheduledWorkedMinutes-strikeMinutesForShift(d,start,scheduledWorkedMinutes))
+    : scheduledWorkedMinutes;
+  const nightResult = autumn && (
+    !(d.special === "MODIFICACION" && d.modificationPlacement === "PERSONALIZADO") ||
+    (start === autumn.start && scheduledWorkedMinutes === autumn.minutes)
+  )
+    ? nightForDay(d, profile, "DISSABTE", start,
+        clockLabel(clockMinutes(start) + scheduledWorkedMinutes), scheduledWorkedMinutes, year, month)
+    : nightForDay(d, profile, code, start, end, scheduledWorkedMinutes, year, month),
     actualNightMinutes = isFullTime(profile)
       ? 0
       : Number.isFinite(actualWorkedMinutes)
@@ -1195,13 +1261,17 @@ function calcDay(
     actualNightHours = Number.isFinite(actualNightMinutes)
       ? decimalHoursFromMinutes(actualNightMinutes)
       : NaN,
-    actualOrdinaryHours = Number.isFinite(actualWorkedMinutes)
-      ? decimalHoursFromMinutes(ordinaryBreakdown(d,start,actualWorkedMinutes).minutes)
+    actualOrdinaryHours = Number.isFinite(scheduledWorkedMinutes)
+      ? decimalHoursFromMinutes(ordinaryBreakdown(d,start,scheduledWorkedMinutes).minutes)
       : NaN,
     actualHoraNona = horaNonaForMinutes(actualWorkedMinutes, year, month, d.day, profile),
     hours = Number.isFinite(actualWorkedMinutes)
       ? `${Math.floor(actualWorkedMinutes / 60)}:${String(actualWorkedMinutes % 60).padStart(2, "0")}`
       : "Pendiente";
+  if(d.status==="HUELGA_PARCIAL"){
+    const missed=strikeMinutesForShift(d,start,scheduledWorkedMinutes);
+    reason=`Huelga legal parcial · ${missed} min no trabajados; el saldo de cómputo diario se conserva.`;
+  }
   if (toPreviousYear) {
     value = 0;
     reason = `Cómputo aplicado a ${year - 1}`;
@@ -1318,7 +1388,7 @@ function plusFestiuCount(days: DayData[], year: number, month: number) {
   ).length;
 }
 function plusConvenioCount(days: DayData[]) {
-  return days.filter((d) => d.status !== "FEST" && d.status !== "HUELGA_LEGAL" && !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY")).length;
+  return days.filter((d) => d.status !== "FEST" && d.status !== "HUELGA_LEGAL" && d.status !== "HUELGA_PARCIAL" && !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY")).length;
 }
 function specialRetributiveDaysCount(days: DayData[], year: number, month: number) {
   return days.filter(
@@ -1326,6 +1396,11 @@ function specialRetributiveDaysCount(days: DayData[], year: number, month: numbe
   ).length;
 }
 
+function strikeIntervalMinutesForFact(d:DayData,shift:string){
+  if(!d.strikeIntervals?.length||!shift.includes("–"))return 0;
+  const [start,end]=shift.split("–");
+  return strikeMinutesForShift(d,start,elapsedMinutes(start,end));
+}
 // Versioned payroll output: serialize existing resolved results, never infer from images.
 function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
   const percent = isSummer(profile) ? Number(summerContractFor(profile, year).percentage) : isFullTime(profile) ? 100 : Number(profile.contract);
@@ -1343,18 +1418,24 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const scheduledOrdinary = lateFinish
         ? sapOrdinaryHoursFor(d,calcDay({...d,special:"NINGUNA"},stored.days,year,month,profile))
         : null;
-      // A strike has no worked hours. Export the missed scheduled service
-      // separately so Nòmina never reconstructs contract schedules itself.
+      // Preserve full- and partial-strike intervals separately from worked time.
       const calendarBase = d.calendarOriginalStatus || d.baseStatus;
-      const strikeShift = d.status === "HUELGA_LEGAL" && calendarBase === "AGCG"
-        ? calcDay({ ...d, status: "AGCG" }, stored.days, year, month, profile)
+      const isFullStrike=d.status==="HUELGA_LEGAL";
+      const isPartialStrike=d.status==="HUELGA_PARCIAL";
+      const strikeShift = (isFullStrike||isPartialStrike) && calendarBase === "AGCG"
+        ? calcDay({ ...d, status: "AGCG", strikeIntervals: undefined }, stored.days, year, month, profile)
         : null;
-      const strike = d.status === "HUELGA_LEGAL" ? {
+      const strike = isFullStrike ? {
         version: 1,
         minutes: ["FEST", "DCOM"].includes(calendarBase || "") ? 0
           : strikeShift && !strikeShift.scheduleReview && Number.isFinite(strikeShift.workedMinutes)
             ? strikeShift.workedMinutes : null,
         schedule: strikeShift?.shift || null,
+      } : isPartialStrike ? {
+        version: 1,
+        minutes: strikeIntervalMinutesForFact(d,c.shift),
+        schedule: c.shift,
+        intervals: d.strikeIntervals || [],
       } : null;
       return { date: `${period}-${String(d.day).padStart(2, "0")}`, schedule: c.shift,
         activity: {
