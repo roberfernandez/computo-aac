@@ -20,7 +20,7 @@ El botón de descarga no consulta SAP, no modifica el calendario y no envía el 
 - Solo se habilita si el calendario tiene 365 o 366 días según el año y existen las cuatro secciones anuales.
 - El nombre del archivo deriva del año del documento, no de una constante fija.
 - No se incluyen claves IndexedDB, historial local, hash privado, credenciales ni tiquets.
-- La lista incluye los ejercicios desde 2020 hasta el año actual; el ejercicio siguiente aparece automáticamente al cambiar el año del sistema.
+- La lista incluye los ejercicios reales actualmente contemplados (2020–2026); se ampliará cuando se incorpore un nuevo ejercicio SAP.
 - Si solo hay valoraciones sin extracción anual completa, se indica que falta el calendario y se debe ejecutar el puente SAP para ese ejercicio.
 - Los botones son independientes del año que esté seleccionado en el calendario.
 
