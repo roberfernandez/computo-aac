@@ -226,10 +226,19 @@ type ComparisonDay = {
   date:string;result:string;explanation?:string;current:string;proposed:string;
   extension?:{minutes:number;annotationDates:string[]};
   segments:{start:string|null;end:string|null;description:string}[];
+  reviewFlags:string[];
 };
 function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:unknown}){
   const rows:ComparisonDay[]=compareCalendarDays(proposal,plan);
   const attention=rows.filter(row=>row.result==="Diferència"||row.result==="Revisar");
+  const reviewsByReason = new Map<string,string[]>();
+  for (const row of rows) {
+    for (const reason of new Set(row.reviewFlags)) {
+      const dates = reviewsByReason.get(reason) ?? [];
+      dates.push(row.date);
+      reviewsByReason.set(reason,dates);
+    }
+  }
   const groups=[
     {label:"Diferències i revisions",days:attention},
     {label:"MINI i laude",days:rows.filter(row=>/MINI|LAUDO/.test(row.proposed))},
@@ -242,6 +251,13 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
     <p>Es comparen estats i modificacions de jornada. No es canvia cap dia.</p>
     <p>{["Coincideix","Diferència","Revisar","Només teòric","Sense calendari"].map(label=>
       <span className="mr-3 inline-block" key={label}>{label} · {rows.filter(r=>r.result===label).length}</span>)}</p>
+    {reviewsByReason.size>0&&<details>
+      <summary className="cursor-pointer py-2 font-semibold">Motius de revisió ({reviewsByReason.size})</summary>
+      {Array.from(reviewsByReason,([reason,dates])=><div className="border-t border-white/15 py-2" key={reason}>
+        <p>{reason} · {dates.length}</p>
+        <p className="text-white/70">{dates.map(date=>date.split("-").reverse().join("/")).join(", ")}</p>
+      </div>)}
+    </details>}
     {groups.map(({label,days})=><details key={label}>
       <summary className="cursor-pointer py-2 font-semibold">{label} ({days.length})</summary>
       <div className="max-h-80 overflow-y-auto">
@@ -250,6 +266,7 @@ function CalendarComparison({proposal,plan}:{proposal:SapCalendarProposal;plan:u
             <span className="block">Còmput · {row.current}</span><span className="block">SAP · {row.proposed}</span>
             {row.explanation&&<span className="block text-[#71d7cc]">{row.explanation}</span>}
           </summary>
+          {row.reviewFlags.map((reason,i)=><p key={i} className="text-amber-100">{reason}</p>)}
           {row.extension&&<p>Final de servei +{row.extension.minutes} min · Anotació SAP {row.extension.annotationDates.join(", ")}</p>}
           {row.segments.map((seg,i)=><p key={i} className="break-words">{seg.start} {seg.end} · {seg.description}</p>)}
         </details>)}

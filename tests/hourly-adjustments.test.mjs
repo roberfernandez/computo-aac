@@ -147,3 +147,24 @@ test('SAP summons is service time outside ordinary pay and partial training reta
   assert.equal(calc(training).ordinaryHours,base.ordinaryHours);
   assert.equal(calc(training).creditedMinutes,10);
 });
+
+test('SAP incidents preserve the distinction between attendance and recorded economic units', () => {
+  const reduced=day(23,{status:'SERVICIO_REBAJADO',sapPlusConvenio:1,
+    sapIncident:{label:'Rebajado de Servicio',balance:-0.64,night:2.83,nona:null}});
+  const r=calc(reduced);
+  assert.equal(r.workedMinutes,0);
+  assert.equal(r.value,-0.64);
+  assert.equal(r.nightHours,2.83);
+  assert.ok(Number.isNaN(c.sapOrdinaryHoursFor(reduced,r).sapHours));
+  const partial=day(24,{status:'HUELGA_PARCIAL',sapPlusConvenio:0,sapIncident:{
+    label:'Huelga Legal',balance:-0.64,worked:[[1126,1199]],strike:[[1199,1490]],gaps:[]}});
+  const p=calc(partial);
+  assert.equal(p.workedMinutes,73);
+  assert.equal(p.ordinaryHours,1.22);
+  assert.equal(p.value,-0.64);
+  assert.equal(p.nightHours,0);
+  const medical=day(25,{sapPlusConvenio:0.5,
+    sapMixedService:[{description:'Acompanyament mèdic fa',start:'18:46',end:'20:30'}]});
+  assert.equal(c.plusConvenioCount([reduced,partial,medical]),1.5);
+  assert.equal(c.ordinaryBreakdown(medical,'18:46',364).dayHours,1.5);
+});
