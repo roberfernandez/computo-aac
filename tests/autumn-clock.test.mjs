@@ -126,10 +126,14 @@ test('verified Barcelona holiday markers cover 2020-2027 without estimating unve
   2023:[[6,5],[9,25]],2024:[[5,20],[9,24]],2025:[[6,9],[9,24]],
   2026:[[5,25],[9,24]],2027:[[5,17],[9,24]]
  };
+ const generalDates={2020:[4,10],2021:[12,8],2022:[4,15],2023:[4,7],
+  2024:[3,29],2025:[4,18],2026:[4,3],2027:[3,26]};
  for(const [year,dates] of Object.entries(localDates)){
   assert.equal(mod.hasOfficialHolidayList(Number(year)),true,year);
   for(const [month,day] of dates)
    assert.equal(mod.officialHolidayFor(Number(year),month,day),true,year+'-'+month+'-'+day);
+  const [month,day]=generalDates[year];
+  assert.equal(mod.officialHolidayFor(Number(year),month,day),true,year+'-national');
  }
  assert.equal(mod.officialHolidayFor(2028,9,24),false);
  assert.equal(mod.officialHolidayFor(2019,9,24),false);
