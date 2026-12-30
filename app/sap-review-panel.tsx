@@ -309,7 +309,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       }
     });
     return()=>{active=false;};
-  },[auth,uid,adminPilot,year,revision,saved?.doc.extraido]);
+  },[auth,uid,adminPilot,year,saved]);
 
   const [sapSyncState,setSapSyncState]=useState<"checking"|"empty"|"synced"|"offline"|"error">("checking");
   const [sapSyncError,setSapSyncError]=useState("");
