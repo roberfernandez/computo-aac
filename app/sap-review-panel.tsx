@@ -24,6 +24,10 @@ type Difference = {period:string;id:string;concept:string;unit:string;sap:number
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
 type ReviewMap = Record<string,Reviewed>;
 const DB_NAME="computo-sap-private-v1",STORE="exports";
+type LocalExportStatus="checking"|"ready"|"missing"|"incomplete"|"error";
+type LocalExportEntry={record:StoredDoc|null;status:LocalExportStatus;message:string};
+// Keep a permanent entry for each actual SAP exercise from 2020 through the current year.
+const SAP_EXPORT_YEARS=Array.from({length:Math.max(0,new Date().getFullYear()-2019)},(_,index)=>2020+index);
 const SAP_BRIDGE_ANDROID_APK="/computo-aac/downloads/computo-pont-tmb-v0.3.5.apk";
 const dayFmt=(date:string)=>new Date(date).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"});
 function openPrivateDb():Promise<IDBDatabase>{
@@ -266,10 +270,6 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [historyError,setHistoryError]=useState(false);
   const [changing,setChanging]=useState(false);
   const [swapError,setSwapError]=useState("");
-  type LocalExportStatus="checking"|"ready"|"missing"|"incomplete"|"error";
-  type LocalExportEntry={record:StoredDoc|null;status:LocalExportStatus;message:string};
-  // Permanent download entries for every real SAP exercise from 2020 through the current year.
-  const SAP_EXPORT_YEARS=Array.from({length:Math.max(0,new Date().getFullYear()-2019)},(_,index)=>2020+index);
   const [localExports,setLocalExports]=useState<Record<number,LocalExportEntry>>({});
   useEffect(()=>{
     if(auth!=="owner"||!uid)return;
