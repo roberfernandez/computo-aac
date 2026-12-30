@@ -266,9 +266,11 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [historyError,setHistoryError]=useState(false);
   const [changing,setChanging]=useState(false);
   const [swapError,setSwapError]=useState("");
-  const [localExport,setLocalExport]=useState<StoredDoc|null>(null);
-  const [exportState,setExportState]=useState<"checking"|"ready"|"missing"|"incomplete"|"error">("checking");
-  const [exportMessage,setExportMessage]=useState("");
+  type LocalExportStatus="checking"|"ready"|"missing"|"incomplete"|"error";
+  type LocalExportEntry={record:StoredDoc|null;status:LocalExportStatus;message:string};
+  // Permanent download entries for every real SAP exercise from 2020 through the current year.
+  const SAP_EXPORT_YEARS=Array.from({length:Math.max(0,new Date().getFullYear()-2019)},(_,index)=>2020+index);
+  const [localExports,setLocalExports]=useState<Record<number,LocalExportEntry>>({});
   useEffect(()=>{
     if(auth!=="owner"||!uid)return;
     onPilot(true);
@@ -287,34 +289,33 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [saved,setSaved]=useState<StoredDoc|null>(null);
   useEffect(()=>{
     let active=true;
-    queueMicrotask(()=>{
-      if(!active)return;
-      if(auth!=="owner"||!uid||!adminPilot){
-        setLocalExport(null);
-        setExportState("missing");
-        setExportMessage("");
-        return;
+    if(auth!=="owner"||!uid||!adminPilot){
+      setLocalExports({});
+      return()=>{active=false;};
+    }
+    setLocalExports(Object.fromEntries(SAP_EXPORT_YEARS.map(exportYear=>[
+      exportYear,{record:null,status:"checking",message:"Comprobando almacenamiento local…"}
+    ])));
+    void Promise.all(SAP_EXPORT_YEARS.map(async exportYear=>{
+      try{
+        const record=await getSaved(uid,exportYear);
+        const valid=record?.doc?.ano===exportYear?record:null;
+        const complete=valid?prepareLocalSapExport(valid,exportYear).hasAnnualData:false;
+        const status:LocalExportStatus=!valid?"missing":complete?"ready":"incomplete";
+        const message=!valid
+          ?"No hay una extracción SAP local para este ejercicio."
+          :complete
+            ?"Extracción anual completa disponible."
+            :"La extracción existe, pero no contiene el calendario anual completo.";
+        return [exportYear,{record:valid,status,message}] as const;
+      }catch{
+        return [exportYear,{record:null,status:"error",message:"No se ha podido leer el almacenamiento local de SAP."}] as const;
       }
-      setExportState("checking");
-      setExportMessage("");
-      void getSaved(uid,year).then(record=>{
-        if(!active)return;
-        const valid=record?.doc?.ano===year?record:null;
-        const complete=valid?prepareLocalSapExport(valid,year).hasAnnualData:false;
-        setLocalExport(valid);
-        setExportState(!valid?"missing":complete?"ready":"incomplete");
-        if(!valid)setExportMessage("No se encontró una extracción SAP de "+year+" en el almacenamiento local de este navegador.");
-        else if(!complete)setExportMessage("Hay una extracción de "+year+", pero no contiene el calendario anual completo. Pulsa «Obtener datos de SAP TMB» con "+year+" seleccionado para recuperarlo.");
-      }).catch(()=>{
-        if(active){
-          setLocalExport(null);
-          setExportState("error");
-          setExportMessage("No se ha podido leer el almacenamiento local de SAP.");
-        }
-      });
+    })).then(entries=>{
+      if(active)setLocalExports(Object.fromEntries(entries));
     });
     return()=>{active=false;};
-  },[auth,uid,adminPilot,year,saved]);
+  },[auth,uid,adminPilot,saved]);
 
   const [sapSyncState,setSapSyncState]=useState<"checking"|"empty"|"synced"|"offline"|"error">("checking");
   const [sapSyncError,setSapSyncError]=useState("");
@@ -624,11 +625,12 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     }catch(error){setNotice(error instanceof Error?error.message:"El JSON no se ha podido leer.");}
     finally{setBusy(false);}
   }
-  function exportLocalSap(){
-    if(!adminPilot||!localExport||exportState!=="ready")return;
+  function exportLocalSap(exportYear:number){
+    const entry=localExports[exportYear];
+    if(!adminPilot||!entry?.record||entry.status!=="ready")return;
     try{
-      const prepared=prepareLocalSapExport(localExport,year);
-      if(!prepared.hasAnnualData)throw Error("La extracción SAP "+year+" no contiene el calendario anual completo.");
+      const prepared=prepareLocalSapExport(entry.record,exportYear);
+      if(!prepared.hasAnnualData)throw Error("La extracción SAP "+exportYear+" no contiene el calendario anual completo.");
       const blob=new Blob([prepared.json],{type:"application/json;charset=utf-8"});
       const url=URL.createObjectURL(blob);
       const anchor=document.createElement("a");
@@ -639,9 +641,13 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       anchor.click();
       anchor.remove();
       window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-      setExportMessage("Extracción SAP "+year+" descargada. Se ha recuperado del almacenamiento local; no se ha consultado SAP ni enviado datos.");
+      setLocalExports(current=>({...current,[exportYear]:{
+        ...current[exportYear],message:"JSON "+exportYear+" descargado desde el almacenamiento local. No se ha consultado SAP ni enviado datos."
+      }}));
     }catch(error){
-      setExportMessage(error instanceof Error?error.message:"No se ha podido exportar la extracción SAP "+year+".");
+      setLocalExports(current=>({...current,[exportYear]:{
+        ...current[exportYear],message:error instanceof Error?error.message:"No se ha podido exportar la extracción SAP "+exportYear+"."
+      }}));
     }
   }
   function prepareCalendarProposal(){
@@ -806,13 +812,36 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             </div>}
           </div>}
       </div>
-      {adminPilot&&<div className="space-y-2 rounded-lg border border-[#71d7cc]/40 bg-[#0b2029] p-3">
-        <button type="button" disabled={exportState!=="ready"} onClick={exportLocalSap}
-          className="w-full rounded-lg border border-[#71d7cc]/60 px-3 py-3 font-semibold text-[#71d7cc] disabled:opacity-50">
-          {exportState==="checking"?"Comprobando extracción SAP "+year+"…":exportState==="ready"?"Exportar extracción SAP "+year:exportState==="missing"?"Extracción SAP "+year+" no encontrada":exportState==="incomplete"?"Falta el calendario anual SAP de "+year:"No se puede leer la extracción SAP "+year}
-        </button>
-        <p className="text-xs text-white/70">Descarga tmb-consultes-{year}.json desde el almacenamiento local de este navegador. No vuelve a consultar SAP, no modifica el calendario ni envía datos.</p>
-        {exportMessage&&<p role="status" className="text-xs text-amber-100">{exportMessage}</p>}
+      {adminPilot&&<div className="space-y-3 rounded-lg border border-[#71d7cc]/40 bg-[#0b2029] p-3">
+        <div>
+          <p className="font-semibold text-[#71d7cc]">Descargas de extracciones SAP</p>
+          <p className="text-xs text-white/70">Un acceso fijo para cada ejercicio. Solo se habilita cuando existe su extracción anual completa en este navegador.</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {SAP_EXPORT_YEARS.map(exportYear=>{
+            const entry=localExports[exportYear];
+            const status=entry?.status||"checking";
+            const label=status==="checking"?"Comprobando…"
+              :status==="ready"?"Descargar JSON"
+                :status==="missing"?"No extraído"
+                  :status==="incomplete"?"Extracción incompleta":"Error de lectura";
+            const detail=status==="ready"?"Disponible"
+              :status==="checking"?"Leyendo almacenamiento local"
+                :status==="missing"?"Sin extracción local"
+                  :status==="incomplete"?"Falta el calendario anual":"No se pudo leer";
+            return <div key={exportYear} className="min-w-0 rounded-lg border border-white/10 p-2">
+              <p className="mb-1 text-sm font-semibold text-white">{exportYear}</p>
+              <button type="button" disabled={status!=="ready"} onClick={()=>exportLocalSap(exportYear)}
+                className="w-full rounded-lg border border-[#71d7cc]/50 px-2 py-2 text-xs font-semibold text-[#71d7cc] disabled:cursor-not-allowed disabled:opacity-45">
+                {label}
+              </button>
+              <p className="mt-1 text-[11px] text-white/60">{detail}</p>
+              {entry?.message&&entry.message.startsWith("JSON ")&&<p role="status" className="mt-1 text-[11px] text-emerald-200">Descargado</p>}
+              {entry?.message&&entry.status!=="ready"&&entry.status!=="checking"&&<p className="mt-1 text-[11px] text-amber-100">{entry.message}</p>}
+            </div>;
+          })}
+        </div>
+        <p className="text-xs text-white/70">Para obtener un ejercicio que aún no está disponible, selecciónalo en Còmput y pulsa «Obtener datos de SAP TMB». Al guardarse la extracción completa, se habilitará automáticamente su botón. Descargar no vuelve a consultar SAP, no modifica el calendario ni envía el JSON.</p>
       </div>}
       <button type="button" className="w-full py-2 text-sm text-[#71d7cc] underline" onClick={()=>welcomeDialog.current?.showModal()}>Tornar a veure la benvinguda</button>
       <details className="space-y-2"><summary className="cursor-pointer text-sm text-white/70">Sincronització i importació manual</summary>
