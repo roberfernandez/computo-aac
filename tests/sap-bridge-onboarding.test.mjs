@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
-test("desktop retrieves the private snapshot without offering an installer",()=>{
- assert.doesNotMatch(panel,/SAP_BRIDGE_WINDOWS|chromewebstore|\.exe|Descarregar instal·lador/i);
+test("desktop preserves private snapshot retrieval alongside the Windows pilot guide",()=>{
+ assert.match(panel,/<SapWindowsGuide detected=\{desktopBridge\} chrome=\{windowsBrowser.chrome\}/);
  assert.match(panel,/if\(bridgePlatform!=="android"&&!desktopBridge\)\{\s*setSapSyncRetry/);
 });
 test("empty years prepare a draft and existing calendars compare without overwriting",()=>{
@@ -62,11 +62,11 @@ test("pilot opens above photo upload and keeps the alternative available",()=>{
  assert.match(panel,/Veure detall de les diferències/);
 });
 
-test("Android v0.3.4 build reuses the installed signing key and refuses silent key replacement",()=>{
+test("Android v0.3.5 build reuses the installed signing key and refuses silent key replacement",()=>{
  const build=readFileSync("experiments/sap-admin/android/build-return.mjs","utf8");
  const manifest=readFileSync("experiments/sap-admin/android/AndroidManifest.xml","utf8");
- assert.match(manifest,/android:versionCode="9" android:versionName="0\.3\.4"/);
- assert.match(build,/computo-pont-tmb-v0\.3\.4\.apk/);
+ assert.match(manifest,/android:versionCode="10" android:versionName="0\.3\.5"/);
+ assert.match(build,/computo-pont-tmb-v0\.3\.5\.apk/);
  assert.match(build,/TMB_SAP_KEYSTORE/);
  assert.match(build,/TMB_SAP_STORE_PASSWORD/);
  assert.match(build,/TMB_SAP_CREATE_DEBUG_KEYSTORE!=="1"/);

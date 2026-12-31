@@ -14,7 +14,7 @@ const start=panel.slice(panel.indexOf("  function cancelDirectImport"),panel.ind
 function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true}={}){
  const result={commits:[],launches:0,ticks:0,waiting:false,error:""};
  const c=vm.createContext({
-  uid,year,auth:"owner",calendarExists:existing,currentPlan:{},currentPeriods:[],sapSyncState:synced,
+  uid,year,auth:"owner",adminPilot:false,calendarExists:existing,currentPlan:{},currentPeriods:[],sapSyncState:synced,
   saved:ready?{doc:{ano:year,extraido:stamp,anuales:{},valoraciones:{}},sha256:"hash"}:null,
   annualReady:ready,canExtract:android,importInFlight:{current:false},
   localStorage:storage,beginSapImportIntent,readSapImportIntent,clearSapImportIntent,

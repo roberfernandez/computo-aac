@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false}={}){
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,manual=false,switched=false}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
  let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0;
@@ -13,12 +13,12 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
  const c=vm.createContext({
   confirm:automatic?null:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
   calendarExists:existing,
-  changing:false,uid:"synthetic",year:2026,currentPlan:{},currentPeriods:[],
+  changing:false,uid:"synthetic",year:2026,currentPlan:manual?{"1":{notes:"manual annotation"}}:{},currentPeriods:[],
   calendarProposal:automatic?null:{year:2026,yearPlan:target.plan,periods:[]},
   saved:{doc:{ano:2026,extraido:"fresh"},sha256:"hash"},
   calendarProposalSource:automatic?null:{extraido:"fresh",sha256:"hash"},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-  reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
+  readSharedSession:()=>({access_token:switched&&calls?"other":"test"}),reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
   sameJson:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   SUPABASE_URL:"https://example.invalid",AbortSignal,
   fetch:async()=>{calls++;return {ok,json:async()=>target};},
@@ -67,4 +67,16 @@ test("a calendar changed during synchronization prevents automatic replacement",
  const r=await execute(true,{automatic:true,concurrent:true});
  assert.equal(r.calls,0);assert.equal(r.applied,null);
  assert.equal(JSON.parse(r.storage.get("metro-year-2026")).changed,true);
+});
+
+test("automatic import preserves manual annotations even when calendarExists is stale",async()=>{
+ await assert.rejects(execute(true,{automatic:true,manual:true}),/calendar exists/);
+});
+test('a server result for a previous session never opens in the next account',async()=>{
+ const r=await execute(true,{switched:true});
+ assert.equal(r.calls,1);
+ assert.equal(r.applied,null);
+ assert.equal(r.storage.size,0);
+ assert.equal(r.draft,true);
+ assert.match(r.error,/Recarrega/);
 });

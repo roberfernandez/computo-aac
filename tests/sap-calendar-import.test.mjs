@@ -557,3 +557,29 @@ test("applies only resolved review dates and preserves notes, month originals an
   assert.equal(resolved.periods,periods);
   assert.deepEqual(resolveSapReviewDays(proposal,resolved.plan,periods).dates,[]);
 });
+
+test("days SAP has not published are missing data, not incidents",()=>{
+  const doc=makeDocument();
+  for(const date of ["2026-12-30","2026-12-31"]){
+    const row=doc.anuales.calendario.find(item=>item.Date===odataDate(date));
+    row.Phtd="";row.Teorico="";
+  }
+  // An unrecognised code or activity on a blank day is real evidence and must stay visible.
+  doc.anuales.actividades.push({Campo1:activityDate("2026-12-31"),Campo2:"",Campo3:"",Campo4:"Codi desconegut"});
+  doc.anuales.calendario.find(item=>item.Date===odataDate("2026-12-29")).Phtd="XXXX";
+  const proposal=buildSapCalendarProposal(doc);
+  const rows=new Map(compareCalendarDays(proposal,proposal.yearPlan).map(row=>[row.date,row]));
+  assert.equal(rows.get("2026-12-30").result,"Sense dades SAP");
+  assert.deepEqual(rows.get("2026-12-30").reviewFlags,[]);
+  assert.equal(rows.get("2026-12-31").result,"Revisar");
+  assert.equal(rows.get("2026-12-29").result,"Revisar");
+  assert.equal(rows.get("2026-12-28").result,"Només teòric");
+});
+
+test('replacement warning includes personal notes and manual edits once without disclosing text',async()=>{
+ const {replacementDates}=await import('../lib/sap-calendar-import.js');
+ const plan={10:{days:[{day:5,manualEdited:true,note:'private'}, {day:1,note:'SAP CalendarioSet · generated'},
+   {day:2,note:'SAP CalendarioSet · generated\n\nprivate'}, {day:3,note:'private'}, {day:5,manualEdited:true}]}};
+ assert.deepEqual(replacementDates(plan),['02/10','03/10','05/10']);
+ assert.deepEqual(replacementDates({}),[]);
+});
