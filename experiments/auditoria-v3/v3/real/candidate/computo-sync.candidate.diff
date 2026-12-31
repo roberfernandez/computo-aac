@@ -1,0 +1,146 @@
+--- computo-sync.ts (original, tipos borrados)
++++ computo-sync.candidate
+@@ -96,13 +96,119 @@
+ }
+ 
++
++// ===== CANDIDATO (no aplicado): fusión por día + commit atómico año+periodos por sello updated_at =====
++const BASE_PREFIX = "computo-sync-base-v1:", CONFLICT_KEY = "computo-sync-conflicts-v1";
++const isVersioned = (k) => /^metro-(year|periods)-\d{4}$/.test(k);
++function readBase(k){ try { return JSON.parse(localStorage.getItem(BASE_PREFIX+k)||"null"); } catch { return null; } }
++function writeBase(k,raw,stamp){ try { localStorage.setItem(BASE_PREFIX+k, JSON.stringify({raw,stamp})); } catch { /* sin cuota: se degrada a la ruta actual */ } }
++function appendConflicts(items){
++  if(!items.length) return;
++  let cur=[]; try { cur=JSON.parse(localStorage.getItem(CONFLICT_KEY)||"[]"); } catch {}
++  try { localStorage.setItem(CONFLICT_KEY, JSON.stringify([...cur,...items.map(x=>({...x,at:new Date().toISOString()}))].slice(-200))); } catch {}
++}
++function pickDay(b,l,r,ctx,log){
++  if(sameJson(l,r)) return l;
++  if(sameJson(l,b)) return r;
++  if(sameJson(r,b)) return l;
++  const lm=!!l?.manualEdited, rm=!!r?.manualEdited;
++  let keep=l, lost=r, why="local-pending";
++  if(rm&&!lm){ keep=r; lost=l; why="remote-manual"; }
++  else if(lm&&!rm){ why="local-manual"; }
++  else if(l?.editedAt&&r?.editedAt&&r.editedAt>l.editedAt){ keep=r; lost=l; why="newer-editedAt"; }
++  log.push({...ctx,why,kept:keep,lost});
++  return keep;
++}
++export function mergeYear(base,local,remote,log){
++  const out={}, months=new Set([...Object.keys(base||{}),...Object.keys(local||{}),...Object.keys(remote||{})]);
++  for(const m of months){
++    const b=base?.[m], l=local?.[m], r=remote?.[m];
++    if(sameJson(l,r)){ if(l!==undefined) out[m]=l; continue; }
++    if(sameJson(l,b)){ if(r!==undefined) out[m]=r; continue; }
++    if(sameJson(r,b)){ if(l!==undefined) out[m]=l; continue; }
++    const idx=(p)=>new Map((p?.days||[]).map(d=>[d.day,d]));
++    const bd=idx(b), ld=idx(l), rd=idx(r);
++    const nums=[...new Set([...bd.keys(),...ld.keys(),...rd.keys()])].sort((x,y)=>x-y);
++    const days=nums.map(n=>pickDay(bd.get(n),ld.get(n),rd.get(n),{key:"year",month:m,day:n},log)).filter(Boolean);
++    out[m]={...(r||{}),...(l||{}),original:sameJson(l?.original,b?.original)?r?.original:l?.original,confirmed:!!(l?.confirmed||r?.confirmed),days};
++  }
++  return out;
++}
++export function mergePeriods(base,local,remote,log){
++  const idx=(a)=>new Map((a||[]).map(p=>[p.id,p]));
++  const bd=idx(base), ld=idx(local), rd=idx(remote), ids=new Set([...bd.keys(),...ld.keys(),...rd.keys()]), out=[];
++  for(const id of ids){
++    const b=bd.get(id), l=ld.get(id), r=rd.get(id);
++    let pick;
++    if(sameJson(l,r)) pick=l; else if(sameJson(l,b)) pick=r; else if(sameJson(r,b)) pick=l;
++    else { pick=l; log.push({key:"periods",id,why:"local-pending",kept:l,lost:r}); }
++    if(pick!==undefined) out.push(pick);
++  }
++  return out.sort((a,b)=>String(a.start).localeCompare(String(b.start))||String(a.id).localeCompare(String(b.id)));
++}
++async function pushBundle(year){
++  const yk=`metro-year-${year}`, pk=`metro-periods-${year}`;
++  const session=readSharedSession();
++  if(!session){ markPending(yk); if(localStorage.getItem(pk)!==null) markPending(pk); return false; }
++  const userId=await authenticatedUserId(session);
++  if(!userId){ markPending(yk); if(localStorage.getItem(pk)!==null) markPending(pk); return false; }
++  for(let attempt=0;attempt<4;attempt++){
++    const resp=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload,updated_at&user_id=eq.${encodeURIComponent(userId)}&storage_key=in.(${yk},${pk})`,{headers:headers(session.access_token),cache:"no-store"});
++    if(!resp.ok) throw new Error(`sync bundle read ${resp.status}`);
++    const rows=await resp.json(), rY=rows.find(r=>r.storage_key===yk), rP=rows.find(r=>r.storage_key===pk);
++    const lyRaw=localStorage.getItem(yk), lpRaw=localStorage.getItem(pk);
++    const ly=lyRaw===null?undefined:JSON.parse(lyRaw), lp=lpRaw===null?undefined:JSON.parse(lpRaw);
++    const bY=readBase(yk), bP=readBase(pk), log=[];
++    const ry=rY&&!isDeletedPayload(rY.payload)?rY.payload:undefined, rp=rP&&!isDeletedPayload(rP.payload)?rP.payload:undefined;
++    const mY=ly===undefined?ry:ry===undefined?ly:(bY&&rY.updated_at===bY.stamp?ly:mergeYear(bY?JSON.parse(bY.raw):undefined,ly,ry,log));
++    const mP=lp===undefined?rp:rp===undefined?lp:(bP&&rP.updated_at===bP.stamp?lp:mergePeriods(bP?JSON.parse(bP.raw):undefined,lp,rp,log));
++    if(mY===undefined&&mP===undefined) return false;
++    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/computo_calendar_commit`,{method:"POST",headers:{...headers(session.access_token),Prefer:"return=representation"},
++      body:JSON.stringify({p_year:year,p_expected:{plan:rY?.updated_at??null,periods:rP?.updated_at??null},p_plan:mY??{},p_periods:mP??[]})});
++    if(res.status===409) continue;
++    if(!res.ok){ markPending(yk); markPending(pk); throw new Error(`sync bundle ${res.status}`); }
++    const stamps=await res.json();
++    if(mY!==undefined){ const raw=JSON.stringify(mY); localStorage.setItem(yk,raw); writeBase(yk,raw,stamps.plan); clearPending(yk); }
++    if(mP!==undefined){ const raw=JSON.stringify(mP); localStorage.setItem(pk,raw); writeBase(pk,raw,stamps.periods); clearPending(pk); }
++    appendConflicts(log);
++    return true;
++  }
++  markPending(yk); markPending(pk);
++  throw new Error("sync bundle: conflicto sin resolver tras 4 intentos");
++}
++function applyVersionedPairs(remote){
++  let incomplete=false;
++  const years=new Set(remote.map(r=>/^metro-(?:year|periods)-(\d{4})$/.exec(r.storage_key)?.[1]).filter(Boolean));
++  for(const y of years){
++    const items=[`metro-year-${y}`,`metro-periods-${y}`].map(k=>({k,row:remote.find(r=>r.storage_key===k)})).filter(x=>x.row&&!isDeletedPayload(x.row.payload)&&!pendingKeys().includes(x.k));
++    const before=items.map(x=>[x.k,localStorage.getItem(x.k)]);
++    try{
++      for(const x of items){
++        const incoming=decodePayload(x.row.payload), cur=localStorage.getItem(x.k);
++        if(cur!==null&&cur!==incoming&&!sameJson(JSON.parse(cur),x.row.payload)) localStorage.setItem("computo-sync-backup-v1:"+x.k,cur);
++        localStorage.setItem(x.k,incoming);
++      }
++      for(const x of items) writeBase(x.k,decodePayload(x.row.payload),x.row.updated_at);
++    }catch(error){
++      for(const [k,v] of before){ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); }
++      if(error instanceof DOMException&&error.name==="QuotaExceededError"){ incomplete=true; missingCalendars.add(Number(y)); continue; }
++      throw error;
++    }
++  }
++  return incomplete;
++}
++// ===== fin candidato =====
+ async function pushStorageKeyNow(key){
+   if(!isComputoStorageKey(key)) return false;
++  const bundle=/^metro-(?:year|periods)-(\d{4})$/.exec(key);
++  if(bundle) return pushBundle(Number(bundle[1]));
+   const session=readSharedSession(), raw=localStorage.getItem(key);
+   if(raw===null) return false;
+   clearPendingDelete(key);
+   if(!session){ markPending(key); return false; }
+-  const userId=await authenticatedUserId(session); if(!userId) return false;
+-  const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})});
+-  if(!response.ok){ markPending(key); throw new Error(`sync push ${response.status}`); }
++  try {
++    const userId=await authenticatedUserId(session); if(!userId){ markPending(key); return false; }
++    const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})});
++    if(!response.ok){ markPending(key); throw new Error(`sync push ${response.status}`); }
++  } catch(error){ markPending(key); throw error; }
+   clearPending(key);
+   return true;
+@@ -212,4 +318,5 @@
+     }
+     // Los cambios hechos sin conexión se suben antes de descargar la nube.
++    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&isVersioned(k)){ const b=readBase(k); if(b&&localStorage.getItem(k)!==b.raw&&!pendingKeys().includes(k)) markPending(k); } }
+     for(const key of pendingKeys()) if(isComputoStorageKey(key)) await pushStorageKey(key);
+     const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload,updated_at&storage_key=not.like.private-*&user_id=eq.${encodeURIComponent(userId)}`,{headers:headers(session.access_token),cache:"no-store"});
+@@ -252,5 +359,7 @@
+     missingCalendars.clear();
+     const remoteKeys=new Set(remote.map(r=>r.storage_key));
++    if(applyVersionedPairs(remote)) incomplete=true;
+     for(const row of remote) if(isComputoStorageKey(row.storage_key)) {
++      if(isVersioned(row.storage_key)&&!isDeletedPayload(row.payload)) continue;
+       if(isDeletedPayload(row.payload)) {
+         localStorage.removeItem(row.storage_key);
+@@ -260,5 +369,5 @@
+       const incoming=decodePayload(row.payload), current=localStorage.getItem(row.storage_key);
+       if(current!==null){
+-        try{if(sameJson(JSON.parse(current),row.payload))continue;}catch{/* Raw strings use exact comparison. */}
++        try{if(sameJson(JSON.parse(current),row.payload)){ if(isVersioned(row.storage_key)) writeBase(row.storage_key,current,row.updated_at); continue; }}catch{/* Raw strings use exact comparison. */}
+       }
+       // La primera convergencia nunca destruye una copia local distinta: se conserva como respaldo recuperable.

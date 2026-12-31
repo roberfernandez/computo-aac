@@ -1,0 +1,12 @@
+--- strike-deductions.mjs (original)
++++ strike-deductions.mjs (candidato)
+@@ -15,3 +15,8 @@
+  const strikes=checked.days.filter(d=>d.activity?.status==='HUELGA_LEGAL');
+- if(!strikes.length)return {visible:false,expected:0,state:'complete',rows:[],days:[]};
++ const partialDays=checked.days.filter(d=>d.activity?.status==='HUELGA_PARCIAL');
++ const count0=new Date(Date.UTC(+period.slice(0,4),+period.slice(5),0)).getUTCDate();
++ const unknownDays=checked.days.filter(d=>!d.activity||d.activity.status==='REVISAR').length+Math.max(0,count0-checked.days.length);
++ // Ausencia de huelga solo se afirma con el mes completo y resuelto; la huelga parcial no tiene fórmula documentada: queda pendiente, nunca 0 €.
++ if(partialDays.length)return {visible:true,expected:null,state:'pending',rows:[],days:[],partialDays:partialDays.map(d=>({date:d.date,minutes:d.activity.strike?.minutes??null})),reason:'Huelga parcial sin fórmula económica documentada'};
++ if(!strikes.length)return unknownDays?{visible:false,expected:null,state:'partial',rows:[],days:[],reason:`${unknownDays} día(s) sin resolver: no se puede afirmar que no haya huelga`}:{visible:false,expected:0,state:'complete',rows:[],days:[]};
+  const days=strikes.map(d=>{

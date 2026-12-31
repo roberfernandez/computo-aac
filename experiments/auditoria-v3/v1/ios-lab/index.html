@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="lab-latest" content="0.2.0">
+<title>Còmput · Laboratorio iOS (experimental)</title>
+<style>body{font:17px/1.45 system-ui;background:#f3f7fa;color:#10202e;margin:0 auto;max-width:640px;padding:16px 14px 60px}h1{font-size:22px}article{background:#fff;border:1px solid #cfdbe5;border-radius:14px;padding:12px 14px;margin:12px 0}a.btn{display:block;text-align:center;background:#0a6;color:#fff;padding:12px;border-radius:10px;text-decoration:none;font-weight:650;margin-top:8px}small{color:#456}</style></head>
+<body>
+<h1>Laboratorio iOS · puente SAP (experimental)</h1>
+<p><small>Prueba técnica con datos inventados. No consulta SAP, no usa credenciales ni datos personales. No es una versión validada.</small></p>
+<article id="step1"><b>1. Instala Userscripts</b><br>App Store → «Userscripts». Ábrela una vez. Ajustes → Apps → Safari → Extensiones → activa Userscripts y permite este sitio y <code>backend.invalid</code>.</article>
+<article id="step2"><b>2. Instala el script de prueba</b><br>Toca el botón; si Safari muestra el código, usa el menú de página → Userscripts → Install.
+<a class="btn" href="computo-ios-lab.user.js">Instalar laboratorio v0.2.0</a></article>
+<article><b>3. Recarga esta página</b><br>Debe aparecer el panel de abajo. Si no aparece en unos segundos, el script no se ha inyectado.
+<p id="state" role="status">Comprobando script…</p></article>
+<section id="lab-root"></section>
+<article><b>Notas</b><br><small>Segundo origen de prueba: <code>https://backend.invalid/rest/v1/</code> (tu propio proyecto Supabase; la página es la respuesta 401 JSON de la pasarela REST. No se envía ni se lee ningún dato). La tanda cruza entre ambos orígenes sola; no hay que escribir nada.</small></article>
+<script>
+setTimeout(function(){var v=document.documentElement.dataset.computoLab,s=document.getElementById('state');
+s.textContent=v?'Script detectado: v'+v:'Script NO detectado. Revisa pasos 1 y 2 y recarga.';},2500);
+</script>
+</body></html>

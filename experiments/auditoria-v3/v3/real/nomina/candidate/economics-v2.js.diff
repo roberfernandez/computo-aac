@@ -1,0 +1,7 @@
+--- economics-v2.js (original)
++++ economics-v2.js (candidato)
+@@ -30,3 +30,3 @@
+     if(activity){activity.calendarWorkingDay=typeof a.calendarWorkingDay==='boolean'?a.calendarWorkingDay:null;activity.calendarBaseStatus=['AGCG','DCOM','FEST','REVISAR'].includes(a.calendarBaseStatus)?a.calendarBaseStatus:null;activity.officialHolidayMode=['PROPORTIONAL','E'].includes(a.officialHolidayMode)?a.officialHolidayMode:null;activity.permissionKind=a.permissionKind==='FAMILY_MEDICAL_FULL_DAY'?a.permissionKind:null;}
+-    if(activity&&activity.status==='HUELGA_LEGAL'&&a.strike?.version===1){
++    if(activity&&['HUELGA_LEGAL','HUELGA_PARCIAL'].includes(activity.status)&&a.strike?.version===1){
+       const minutes=a.strike.minutes;

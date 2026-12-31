@@ -1,0 +1,11 @@
+{
+  "name": "computo-ios-lab-y-auditoria",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/ios-lab.core.test.mjs audit/sync-scenarios.test.mjs audit/calc-audit.test.mjs real/real-sync.test.mjs real/sap-ports.test.mjs real/candidate-sync.test.mjs real/nomina/nomina-strike.test.mjs tools/audit-sync-callers.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
