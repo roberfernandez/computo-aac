@@ -2,6 +2,10 @@
 
 Estado: desarrollo experimental, ninguna candidata validada. No desplegar ni modificar main o Supabase sin autorización expresa.
 
+## Última ronda local
+
+Leer primero [resultados actuales, límites y reversión](CIERRE-LOCAL.md). La compilación comprueba los tipos. La revisión manual funciona con archivos locales. El protocolo conjunto y las restricciones para clientes antiguos siguen aislados. Nòmina dispone de un parche probado en una copia separada. No aplicar cambios externos sin permiso.
+
 ## Actualización tras recibir las reconstrucciones
 
 Se recibieron y cotejaron las dos reconstrucciones de Perplexity. No seguir esperando originales para investigar. Se conservan 09d3a87 y el archivo saneado ef2f5ce. El laboratorio 9c6d49b prueba la escritura conjunta, todavía sin activar en la aplicación. bcdd08b mejora la exportación de huelga parcial. La Nòmina actual sigue omitiendo esta deducción. Leer el [estado posterior](REANUDACION.md#reconstrucciones-y-pruebas-integradas) antes de usar las notas iniciales.
