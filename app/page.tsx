@@ -6793,6 +6793,7 @@ export default function Home() {
                 <span className={syncState === "syncing" ? "text-[#eeb64b]" : ""}>
                   {syncState === "synced" ? "☁ sincronitzat" : syncState === "syncing" ? "☁ sincronitzant…" : syncState === "offline" ? "☁ sense connexió" : syncState === "error" ? "☁ pendent" : "☁ local"}
                 </span>
+                {syncState === "error" && <a className="ml-2 underline" href="/computo-aac/revisio/" target="_blank" rel="noopener noreferrer">Revisió local</a>}
                 {profileTurn(profile) === "T8" && profile.contract === "75" && profile.subturn
                   ? ` · ${profile.subturn}`
                   : ""}

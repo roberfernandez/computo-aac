@@ -101,3 +101,22 @@ test('account switch cancels submission',async()=>{
   assert.equal((await publish(params)).state,'changed');
   assert.equal(calls.length,0);
 });
+test('a manual choice resolves only the specified day and preserves independent changes',()=>{
+  const base=calendar(),l=calendar(),r=calendar();
+  l.plan[1].days[0].status='FEST';
+  r.plan[1].days[0].status='DCOM';
+  r.plan[1].days[1].manualEdited=true;
+  const decision={ [JSON.stringify(['days','2028-01-01'])]:'local' };
+  const proposal=prepare(year,base,l,r,decision);
+  assert.equal(proposal.plan[1].days[0].status,'FEST');
+  assert.equal(proposal.plan[1].days[1].manualEdited,true);
+  assert.deepEqual(prepare(year,base,l,r,{...decision,'["days","2028-01-01"]':'remote'}),r);
+  assert.equal(prepare(year,base,l,r).conflicts.length,1);
+});
+test('choosing a deletion cannot orphan a period link',()=>{
+  const base=linked('RJ','RJ'),l=calendar(),r=linked('RJ','RJ');
+  r.periods[0].end='2028-01-03';
+  r.plan[1].days[0].manualEdited=true;
+  const result=prepare(year,base,l,r,{'["days","2028-01-01"]':'remote','["periods","p"]':'local'});
+  assert.equal(result.conflicts[0].reason,'reference');
+});

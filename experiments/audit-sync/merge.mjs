@@ -21,7 +21,7 @@ function matches(p,d) {
 
 // Normalized JSON: days keyed by ISO date, periods keyed by id.
 // An absent key represents deletion. Derived facts must be recomputed.
-export function merge(base, local, remote) {
+export function merge(base, local, remote, decisions = {}) {
   const conflicts = [];
   function combine(field) {
     const [before, left, right] = [base, local, remote].map(s => new Map(Object.entries(s[field])));
@@ -29,7 +29,11 @@ export function merge(base, local, remote) {
     for (const id of new Set([...before.keys(), ...left.keys(), ...right.keys()])) {
       const b = before.get(id), l = left.get(id), r = right.get(id);
       if (!equal(l,r) && !equal(b,l) && !equal(b,r)) {
-        conflicts.push({field,id,reason:'concurrent'});
+        const decision = decisions[JSON.stringify([field,id])];
+        if (decision==='local' || decision==='remote') {
+          const selected=decision==='local' ? l : r;
+          if (selected!==undefined) merged.set(id,selected);
+        } else conflicts.push({field,id,reason:'concurrent',local:l,remote:r});
         continue;
       }
       const chosen = equal(l,b) ? r : l;

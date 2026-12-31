@@ -24,9 +24,9 @@ function normalize(year,{plan,periods}) {
   return result;
 }
 
-export function prepare(year,base,local,remote) {
+export function prepare(year,base,local,remote,decisions={}) {
   check(Number.isInteger(year) && year>=2000 && year<=2100);
-  const merged=merge(...[base,local,remote].map(x=>normalize(year,x)));
+  const merged=merge(...[base,local,remote].map(x=>normalize(year,x)),decisions);
   if (merged.conflicts) return merged;
   const plan={};
   for (const [m,metadata] of Object.entries(merged.months)) plan[m]={...metadata,days:[]};
