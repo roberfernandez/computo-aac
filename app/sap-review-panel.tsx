@@ -6,10 +6,10 @@ import {sameJson,syncComputoStorage} from "./computo-sync";
 import {storePending,verifiedOwner,verifiedSapIdentity} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
-import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
+import {compareSapToComputo,sapChangeCount} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
 import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
-import {prepareLocalSapExport} from "../lib/sap-local-export.js";
+import {prepareLocalSapExport,prepareManualSapImport} from "../lib/sap-local-export.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
 type SapAnnualData = {
@@ -660,16 +660,9 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     setBusy(true);setNotice("");
     try{
       const json=JSON.parse(await file.text());
-      const verified=validateSapExport(json);
-      if(verified.ano!==year)throw Error("Este archivo corresponde a "+verified.ano+". Selecciona ese año en Còmput antes de importarlo.");
-      // Almacenamos sólo las unidades necesarias para comparar, nunca el calendario
-      // completo de actividades, contingentes ni campos SAP ajenos al cálculo.
-      const doc:ExportDoc={ano:verified.ano,extraido:verified.extraido,
-        valoraciones:Object.fromEntries(Object.entries(verified.valoraciones).map(([key,rows])=>[
-          key,(rows as ValueRow[]).map((row:{Date:string;LongText:string;Number:string;Wagetype?:string})=>({
-            Date:row.Date,LongText:row.LongText,Number:row.Number,Wagetype:row.Wagetype
-          }))
-        ]))};
+      // Keep the validated annual sections on this device. Cloud sync still
+      // goes through minimalSapRecord and never sends the original document.
+      const doc:ExportDoc=prepareManualSapImport(json,year);
       const result=await replaceSaved(uid,doc);
       setSaved(result.record);
       setRevision(v=>v+1);
@@ -919,7 +912,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       <details className="space-y-2"><summary className="cursor-pointer text-sm text-white/70">Sincronització i importació manual</summary>
       <details><summary className="cursor-pointer text-xs text-white/60">Importar un fitxer JSON</summary>
       <p className="text-sm font-semibold text-[#f7ca6e]">2 · Importar i contrastar les dades</p>
-      <p className="text-xs text-white/60">Torna aquí i selecciona el JSON de Descàrregues. Només sincronitzem dates, conceptes i unitats SAP al teu compte privat de Supabase; no hi enviem l&apos;arxiu original ni les credencials corporatives.</p>
+      <p className="text-xs text-white/60">Torna aquí i selecciona el JSON de Descàrregues. El calendari anual validat es conserva en aquest navegador. Només sincronitzem dates, conceptes i unitats SAP al teu compte privat de Supabase; no hi enviem l&apos;arxiu original ni les credencials corporatives.</p>
       <label className="flex items-start gap-2 text-xs text-white/80">
         <input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} className="mt-0.5" />
         <span>Confirmo que el fitxer conté les meves dades laborals. El JSON actual no identifica l&apos;empleat de forma verificable; només es desen dates, conceptes i unitats.</span>
