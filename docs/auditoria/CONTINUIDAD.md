@@ -20,3 +20,7 @@ app/computo-sync.ts blob 566442ee44f510bc297d61f6c302a19e9c44f643: pushStorageKe
 6. Documentar avances, pruebas, riesgos, reversión y tareas en esta rama. No publicar datos personales, credenciales ni detalles sensibles. No declarar validación sin confirmación expresa del usuario.
 
 Continuar sin solicitar confirmación entre pasos de investigación y preparación local. Detenerse ante cambios en producción o impedimento real.
+
+## Seguimiento
+
+Ver [reanudación experimental](REANUDACION.md) para resultados independientes, riesgos y bloqueos. Los ZIP originales siguen pendientes.
