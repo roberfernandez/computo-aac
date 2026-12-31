@@ -44,6 +44,6 @@ Cuatro escenarios automáticos en Chromium con la exportación local. El piloto 
 
 ## Observación en teléfono Android
 
-Las capturas del usuario muestran 0.3.5 en Ajustes y la pantalla inicial sin ticket. Los tres botones tienen la misma altura y se leen sus etiquetas. Iniciar y reintentar aparecen deshabilitados, como prevé ProbeActivity al abrir sin autorización de Còmput. El pie sigue indicando v0.3.1. El margen izquierdo aparece recortado en la imagen, pendiente de distinguir entre captura y pantalla real. Se registra únicamente esta descripción.
+Las capturas del usuario muestran 0.3.5 en Ajustes y la pantalla inicial sin ticket. Los tres botones tienen la misma altura y se leen sus etiquetas. Iniciar y reintentar aparecen deshabilitados, como prevé ProbeActivity al abrir sin autorización de Còmput. El pie sigue indicando v0.3.1. El usuario confirma que el recorte izquierdo se debe a la captura y que en el teléfono se ve completo. Se registra únicamente esta descripción.
 
-No queda acreditada la actualización sin desinstalar ni la comunicación con SAP. Sigue pendiente la consulta limitada de octubre de 2026 y el retorno a Còmput. Sin validación de la plataforma.
+El usuario confirma que actualizó directamente a 0.3.5 sin desinstalar la versión anterior. Se desconoce el número de la versión de origen. Esta prueba solo cubre la instalación y la apertura inicial. Sigue pendiente la consulta limitada de octubre de 2026 y el retorno a Còmput. Sin validación de la plataforma.
