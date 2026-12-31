@@ -70,13 +70,16 @@ export function storeCalendarYearSnapshot(year:number, raw:string, metadata:Reco
       const session=readSharedSession();
       const userId=session?await authenticatedUserId(session):null;
       if(!session||!userId)throw error;
+      requireSession(session);
       // Only a derived local payroll cache proven equal to this account's
       // current cloud copy may be released. Calendars and backups stay intact.
       const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload&storage_key=like.metro-payroll-facts-v1-*&user_id=eq.${encodeURIComponent(userId)}`,{
         headers:headers(session.access_token),cache:"no-store"
       });
+      requireSession(session);
       if(!response.ok)throw error;
       const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
+      requireSession(session);
       if(localStorage.getItem(yearKey)!==previousYear)throw new Error("Calendar changed while recovering storage");
       const candidates=remote.flatMap(row=>{
         if(!/^metro-payroll-facts-v1-\d{4}$/.test(row.storage_key)||isDeletedPayload(row.payload)||pendingKeys().includes(row.storage_key))return [];
@@ -96,14 +99,21 @@ export function storeCalendarYearSnapshot(year:number, raw:string, metadata:Reco
   }
 }
 
-async function pushStorageKeyNow(key:string){
+function requireSession(session:{access_token:string}){
+  if(readSharedSession()?.access_token!==session.access_token) throw new Error("Session changed");
+}
+
+async function pushStorageKeyNow(key:string,session:ReturnType<typeof readSharedSession>){
   if(!isComputoStorageKey(key)) return false;
-  const session=readSharedSession(), raw=localStorage.getItem(key);
+  if(session) requireSession(session);
+  const raw=localStorage.getItem(key);
   if(raw===null) return false;
   markPending(key);
   if(!session) return false;
   const userId=await authenticatedUserId(session); if(!userId) return false;
+  requireSession(session);
   const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})});
+  requireSession(session);
   if(!response.ok) throw new Error(`sync push ${response.status}`);
   if(localStorage.getItem(key)!==raw || pendingDeletes().includes(key)) return false;
   clearPending(key);
@@ -115,8 +125,9 @@ const storageWrites = new Map<string, Promise<boolean>>();
 export async function pushStorageKey(key:string): Promise<boolean> {
   if (!isComputoStorageKey(key)) return Promise.resolve(false);
   if (localStorage.getItem(key)!==null) markPending(key);
+  const session=readSharedSession();
   const previous = storageWrites.get(key) || Promise.resolve(false);
-  const next = previous.catch(() => false).then(() => pushStorageKeyNow(key));
+  const next = previous.catch(() => false).then(() => pushStorageKeyNow(key,session));
   storageWrites.set(key, next);
   void next.finally(() => { if (storageWrites.get(key) === next) storageWrites.delete(key); }).catch(() => {});
   return next;
@@ -125,16 +136,19 @@ export async function pushStorageKey(key:string): Promise<boolean> {
 // Upload a generated payroll snapshot without requiring another localStorage copy.
 export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
   if(!key.startsWith("metro-payroll-facts-v1-")) return Promise.resolve(false);
+  const session=readSharedSession();
   const previous = storageWrites.get(key) || Promise.resolve(false);
   const next = previous.catch(() => false).then(async () => {
-    const session = readSharedSession();
     if(!session) return false;
+    requireSession(session);
     const userId = await authenticatedUserId(session);
     if(!userId) return false;
+    requireSession(session);
     const response = await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`, {
       method: "POST", headers: headers(session.access_token),
       body: JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})
     });
+    requireSession(session);
     if(!response.ok) throw new Error(`sync payroll ${response.status}`);
     if(pendingDeletes().includes(key)) return false;
     if(localStorage.getItem(key)===raw) clearPending(key);
@@ -151,10 +165,12 @@ export async function pushCalendarBackupSnapshot(key:string, raw:string): Promis
   if(!key.startsWith("metro-calendar-backup-")) return false;
   const session=readSharedSession(); if(!session) return false;
   const userId=await authenticatedUserId(session); if(!userId) return false;
+  requireSession(session);
   const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{
     method:"POST",headers:{...headers(session.access_token),Prefer:"resolution=ignore-duplicates,return=minimal"},
     body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})
   });
+  requireSession(session);
   if(!response.ok) throw new Error(`sync calendar backup ${response.status}`);
   return true;
 }
@@ -162,16 +178,20 @@ export async function pushCalendarBackupSnapshot(key:string, raw:string): Promis
 export async function deleteStorageKeys(keys:string[]){
   const valid=keys.filter(isComputoStorageKey);
   valid.forEach(key=>{ localStorage.removeItem(key); markPendingDelete(key); });
+  const session=readSharedSession();
   await Promise.all(valid.map(key => storageWrites.get(key)?.catch(() => false)));
-  const session=readSharedSession(); if(!session) return false;
+  if(!session) return false;
+  requireSession(session);
   const userId=await authenticatedUserId(session); if(!userId) return false;
   for(const key of valid){
+    requireSession(session);
     // A calendar restored while the deletion was waiting must not be deleted.
     if(localStorage.getItem(key)!==null || !pendingDeletes().includes(key)) {
       clearPendingDelete(key);
       continue;
     }
     const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:{__deleted:true},updated_at:new Date().toISOString()})});
+    requireSession(session);
     if(!response.ok) throw new Error(`sync delete ${response.status}`);
     clearPendingDelete(key);
     // If restoration happened during the request, its export wins last.
@@ -204,16 +224,23 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
   try{
     pruneIdenticalBackups();
     const userId=await authenticatedUserId(session); if(!userId){onState?.("local");return;}
+    requireSession(session);
     // Los borrados pendientes se aplican antes de descargar para que la nube no resucite datos eliminados.
     for(const key of pendingDeletes()) if(isComputoStorageKey(key)) {
+      requireSession(session);
       if(localStorage.getItem(key)!==null) { clearPendingDelete(key); markPending(key); continue; }
       const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:{__deleted:true},updated_at:new Date().toISOString()})});
+      requireSession(session);
       if(!response.ok) throw new Error(`sync delete ${response.status}`);
       clearPendingDelete(key);
       if(localStorage.getItem(key)!==null) await pushStorageKey(key);
     }
     // Los cambios hechos sin conexión se suben antes de descargar la nube.
-    for(const key of pendingKeys()) if(isComputoStorageKey(key)) await pushStorageKey(key);
+    for(const key of pendingKeys()) if(isComputoStorageKey(key)){
+      requireSession(session);
+      await pushStorageKey(key);
+    }
+    requireSession(session);
     // A GET may finish after a newer local POST has already cleared its marker.
     const beforePull=new Map<string,string|null>();
     for(let i=0;i<localStorage.length;i++){
@@ -221,9 +248,10 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
       if(key && isComputoStorageKey(key)) beforePull.set(key,localStorage.getItem(key));
     }
     const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload,updated_at&storage_key=not.like.private-*&user_id=eq.${encodeURIComponent(userId)}`,{headers:headers(session.access_token),cache:"no-store"});
+    requireSession(session);
     if(!response.ok) throw new Error(`sync pull ${response.status}`);
     const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
-    if(readSharedSession()?.access_token!==session.access_token)throw new Error("Session changed");
+    requireSession(session);
     // Conservative first migration: remote wins for keys already in cloud; otherwise upload local keys.
     // Payroll exports are derived data. Remove only backups confirmed equal to
     // the authenticated cloud snapshot; never prune divergent or calendar backups.
@@ -354,7 +382,11 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
       }
     }
     const localKeys:string[]=[]; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&isComputoStorageKey(key)&&!remoteKeys.has(key)&&!blocked.has(key))localKeys.push(key);}
-    for(const key of localKeys) if(!await pushStorageKey(key)) incomplete=true;
+    for(const key of localKeys){
+      requireSession(session);
+      if(!await pushStorageKey(key)) incomplete=true;
+    }
+    requireSession(session);
     if(pendingKeys().some(isComputoStorageKey)||pendingDeletes().some(isComputoStorageKey))incomplete=true;
     onState?.(incomplete?"error":"synced");
   }catch{ onState?.(navigator.onLine ? "error":"offline"); }

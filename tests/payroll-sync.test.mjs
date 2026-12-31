@@ -239,3 +239,38 @@ test('late response for a previous session is discarded before local writes',asy
  await api.syncComputoStorage();
  assert.equal(values.size,0);
 });
+
+test('queued payroll export cannot follow a session switch',async()=>{
+ let release,start;
+ const started=new Promise(resolve=>start=resolve),requests=[];
+ const {api,context}=setup(async(_,opts)=>{
+  requests.push(opts.method);start();await new Promise(resolve=>release=resolve);return {ok:true};
+ });
+ const first=api.pushPayrollSnapshot(key,'{}');await started;
+ const next=api.pushPayrollSnapshot(key,'{"revision":2}');
+ context.readSharedSession=()=>({access_token:'other'});
+ release();
+ await Promise.all([assert.rejects(first,/Session changed/),assert.rejects(next,/Session changed/)]);
+ assert.equal(requests.length,1);
+});
+test('a session switch during authentication blocks uploads and preserves retry markers',async()=>{
+ let posts=0;
+ const {api,context,values}=setup(async()=>{posts++;return {ok:true};});
+ values.set(yearKey,'{}');
+ context.authenticatedUserId=async()=>{
+  context.readSharedSession=()=>({access_token:'other'});
+  return 'synthetic-user';
+ };
+ await assert.rejects(api.pushStorageKey(yearKey),/Session changed/);
+ assert.equal(posts,0);
+ assert.deepEqual(JSON.parse(values.get(pending)),[yearKey]);
+});
+test('a late acknowledgement cannot clear deletion after sign-out',async()=>{
+ const {api,context,values}=setup(async()=>{
+  context.readSharedSession=()=>null;
+  return {ok:true};
+ });
+ values.set(yearKey,'{}');
+ await assert.rejects(api.deleteStorageKeys([yearKey]),/Session changed/);
+ assert.deepEqual(JSON.parse(values.get('computo-sync-pending-delete-v1')),[yearKey]);
+});
