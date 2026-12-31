@@ -1,5 +1,12 @@
 # Còmput · Importació SAP — estat per plataforma (24/12/2026)
 
+> **Informe sustituido (31/12/2026).** La versión vigente está en la PR #109, mismo archivo. Correcciones a este texto:
+> - Los datos anuales no son «solo locales»: existe una transferencia opcional a Supabase y el calendario importado se sincroniza.
+> - El EXE 0.2.0 ya era un Release público, no solo un artefacto de CI.
+> - La descarga de Windows se retiró a propósito en #92; no era un olvido.
+> - La separación por usuario en Supabase se citó como correcta sin haberla probado entre cuentas.
+> - La procedencia y la firma de Android 0.3.5 están verificadas: misma firma y paquete que 0.3.2.
+
 Revisió feta sobre `main` de `computo-aac` (`7f5db17`) i `tmb-agent` (`36e197f`). Cap versió es considera validada sense confirmació expressa de Rober.
 
 ## Com funciona avui
