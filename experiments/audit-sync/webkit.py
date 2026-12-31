@@ -24,13 +24,23 @@ with sync_playwright() as p:
     a, b = ctx.new_page(), ctx.new_page()
     errors = []
     a.on("pageerror", lambda e: errors.append(str(e)))
-    for tab in [a,b]:
-        tab.goto(url)
-        tab.wait_for_selector("input", state="attached", timeout=15000)
+    a.add_init_script("localStorage.setItem('metro-year-2021','synthetic-private')")
+    a.goto(url)
+    a.get_by_text("Dades antigues en aquest navegador").wait_for()
+    assert "synthetic-private" not in a.locator("body").inner_text()
+    a.get_by_text("Continua sense importar-les").click()
+    a.wait_for_selector("input", state="attached", timeout=15000)
+    b.goto(url)
+    b.get_by_text("Tanca l’altra pestanya",exact=False).wait_for()
+    assert b.locator("input").count()==0
     assert a.evaluate("document.documentElement.scrollWidth <= innerWidth")
     b.evaluate("(key)=>localStorage.setItem(key,JSON.stringify({access_token:'synthetic',expires_at:4000000000}))",session_key)
     a.get_by_text("Sessió canviada",exact=False).wait_for(timeout=5000)
     assert a.locator("input").count()==0
+    b.evaluate("(key)=>localStorage.removeItem(key)", session_key)
+    b.reload()
+    b.get_by_text("Dades antigues en aquest navegador").wait_for()
+    assert b.evaluate("localStorage.getItem('metro-year-2021')")=="synthetic-private"
     assert not errors, errors
-    print("WebKit",browser.version,"mobile guest rendered, no page overflow, second tab token locked first")
+    print("WebKit",browser.version,"mobile guest rendered, no page overflow, legacy preserved, single writer, token lock and transfer")
     browser.close()

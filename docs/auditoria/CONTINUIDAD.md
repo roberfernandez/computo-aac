@@ -2,6 +2,10 @@
 
 Estado: desarrollo experimental, ninguna candidata validada. No desplegar ni modificar main o Supabase sin autorización expresa.
 
+## Continuación tras 91c4602
+
+Consultar [recuperación privada y exclusión entre pestañas](CORRECCIONES.md). Solo se puede editar desde una pestaña compatible con Web Locks. No hay migración automática de registros antiguos ni cambios de servidor.
+
 ## Correcciones posteriores a fba58ed
 
 Leer primero [la candidata y sus límites](CORRECCIONES.md). El cliente ya requiere la RPC conjunta para año y períodos. Su SQL y la adaptación de SAP solo se ensayaron en laboratorio. Antes de probar con datos propios hay que resolver la recuperación del almacenamiento antiguo sin titular. No mezclar esta candidata con el servicio desplegado. La revisión de terceros de fba58ed precede a estos cambios.

@@ -49,7 +49,7 @@ import { calendarDownloadPending, deleteStorageKeys, markStorageKeyPending, push
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
 import SapReviewPanel from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
-import {accountStorage as localStorage,openAccount,accountCurrent,authenticatedUserId,readSharedSession} from "./tmb-session";
+import {accountStorage as localStorage,openExclusive,closeExclusive,hasLegacyStorage,accountCurrent,authenticatedUserId,readSharedSession} from "./tmb-session";
 import {applyAccountCorrections} from "./private-corrections";
 import {
   Table,
@@ -5531,17 +5531,35 @@ function modificationError(d: DayData, days: DayData[], year: number, month: num
 export default function Home() {
   const [state,setState]=useState("checking");
   useEffect(()=>{
-    let active=true;
-    const check=()=>{if(active&&!accountCurrent())setState("locked")};
-    openAccount().then(()=>{if(active)setState("ready")},()=>{if(active)setState("locked")});
+    let active=true,opened=false;
+    const lock=()=>{closeExclusive();if(active)setState("locked")};
+    const check=()=>{if(active&&opened&&!accountCurrent())lock()};
+    openExclusive().then(()=>{
+      if(!active)return;
+      opened=true;
+      if(!accountCurrent()){lock();return}
+      setState(hasLegacyStorage()?"legacy":"ready");
+    }).catch(error=>{
+      if(active)setState(error.message==="Editor busy"?"busy":
+        error.message==="Web Locks unavailable"?"unsupported":"locked");
+    });
+    window.addEventListener("pagehide",lock);
     window.addEventListener("storage",check);
     window.addEventListener("pageshow",check);
     document.addEventListener("visibilitychange",check);
     const timer=setInterval(check,2000);
-    return ()=>{active=false;clearInterval(timer);window.removeEventListener("storage",check);
+    return ()=>{active=false;clearInterval(timer);window.removeEventListener("pagehide",lock);window.removeEventListener("storage",check);
       window.removeEventListener("pageshow",check);document.removeEventListener("visibilitychange",check)};
   },[]);
   if(state==="checking")return <p>Comprovant la sessió…</p>;
+  if(state==="busy")return <button onClick={()=>location.reload()}>Tanca l’altra pestanya de Còmput i torna-ho a provar.</button>;
+  if(state==="unsupported")return <p>Cal un navegador amb Web Locks i una connexió segura per protegir les edicions.</p>;
+  if(state==="legacy")return <main className="p-6">
+    <h1>Dades antigues en aquest navegador</h1>
+    <p>No podem verificar de qui són. Es conserven al dispositiu sense incorporar-les al compte.</p>
+    <p>No esborris les dades del navegador. Si hi ha canvis pendents, demana ajuda per recuperar-los abans de continuar.</p>
+    <button className="profile-button p-3" onClick={()=>setState(accountCurrent()?"ready":"locked")}>Continua sense importar-les</button>
+  </main>;
   if(state!=="ready")return <button onClick={()=>location.reload()}>Sessió canviada o sense verificar. Torna a carregar.</button>;
   return <AccountHome/>;
 }

@@ -26,13 +26,13 @@ export async function authenticatedUserId(session = readSharedSession()) {
 // One immutable owner per document. Never adopt an unscoped legacy queue.
 let binding: { token:string|null; prefix:string } | undefined;
 export function accountCurrent(){
-  if(!binding)return false;
+  if(retired||!binding)return false;
   return binding.token===null ? localStorage.getItem(SESSION_KEY)===null :
     currentSession()?.access_token===binding.token;
 }
 export function readSharedSession():SharedSession|null {
   const session=currentSession();
-  return session&&session.access_token===binding?.token?session:null;
+  return !retired&&session&&session.access_token===binding?.token?session:null;
 }
 export async function openAccount(){
   if(binding){if(!accountCurrent())throw Error("Reload required");return;}
@@ -40,6 +40,7 @@ export async function openAccount(){
   const uid=session?await authenticatedUserId(session):null;
   if(session ? (!uid||currentSession()?.access_token!==session.access_token) :
      localStorage.getItem(SESSION_KEY)!==null)throw Error("Unverified account");
+  if(retired)throw Error("Reload required");
   binding??={token:session?.access_token??null,prefix:uid?'aac:uid:'+encodeURIComponent(uid)+':':'aac:guest:'};
   if(!accountCurrent())throw Error("Session changed");
 }
@@ -63,3 +64,35 @@ export const accountStorage:Storage={
   removeItem:k=>localStorage.removeItem(scope()+k),
   clear(){throw Error("Bulk deletion disabled")}
 };
+
+// A document keeps the writer lease until pagehide, including React remounts.
+// Never resurrect an old editor from the back-forward cache.
+let retired=false;
+let opening:Promise<void>|undefined;
+let release:(()=>void)|undefined;
+export function closeExclusive(){
+  retired=true;
+  binding=undefined;
+  release?.();
+}
+export function openExclusive(){
+  if(retired)return Promise.reject(Error("Reload required"));
+  if(!navigator.locks)return Promise.reject(Error("Web Locks unavailable"));
+  return opening??=new Promise<void>((resolve,reject)=>{
+    navigator.locks.request("computo-aac:editor:v1",{ifAvailable:true},async lock=>{
+      if(!lock)throw Error("Editor busy");
+      await openAccount();
+      if(retired)throw Error("Reload required");
+      await new Promise<void>(done=>{release=done;resolve()});
+    }).catch(error=>{opening=undefined;reject(error)});
+  });
+}
+
+// Examine key names only. A shared browser does not prove ownership.
+export function hasLegacyStorage(){
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(key&&/^(metro-(year-|periods-|profile-|prior-|calendar-backup-|payroll-facts-)|computo-sync-(pending|backup))/.test(key))return true;
+  }
+  return false;
+}

@@ -53,3 +53,28 @@ test('real session and sync modules never retry A data or legacy tombstones as B
  assert.deepEqual(posts,['A']);
  assert.equal(data.get(personal),'{"name":"legacy"}');
 });
+
+test('two guest tabs cannot overwrite one calendar and a resumed old tab stays locked',async()=>{
+ const data=new Map([['metro-year-2021','legacy']]);
+ const localStorage={get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ let held=false;
+ const locks={async request(name,opts,fn){
+   assert.equal(opts.ifAvailable,true);
+   if(held)return fn(null);
+   held=true;
+   try{await fn({name})}finally{held=false}
+ }};
+ const tab=()=>{const exports={};vm.runInNewContext(code,{exports,localStorage,navigator:{locks}});return exports};
+ const a=tab(),b=tab();
+ await a.openExclusive();
+ assert.equal(a.hasLegacyStorage(),true);
+ await assert.rejects(b.openExclusive(),/busy/);
+ a.accountStorage.setItem('metro-year-2021','fresh');
+ a.closeExclusive();
+ await new Promise(resolve=>setImmediate(resolve));
+ await b.openExclusive();
+ assert.equal(b.accountStorage.getItem('metro-year-2021'),'fresh');
+ assert.throws(()=>a.accountStorage.setItem('metro-year-2021','stale'));
+ assert.equal(data.get('metro-year-2021'),'legacy');
+ b.closeExclusive();
+});
