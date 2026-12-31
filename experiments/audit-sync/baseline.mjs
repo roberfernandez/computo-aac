@@ -22,7 +22,9 @@ const profiles=['85.81','85','78.91','78.14'].map(contract=>({turn:'T8',contract
 for(let i=1;i<=5;i++) profiles.push({...profiles[0],contract:'75',subturn:'T8.'+i});
 for(const turn of ['T1','T2','T4','T5'])profiles.push({...profiles[0],turn});
 let count=0;
-for(const {fecha} of fixtures){
+// Parity only. Missing historical categories are not filled from a later year.
+const historical=Array.from({length:1461},(_,i)=>({fecha:new Date(Date.UTC(2020,0,i+1)).toISOString().slice(0,10)}));
+for(const {fecha} of [...historical,...fixtures]){
  const [year,month,day]=fecha.split('-').map(Number);
  for(const profile of profiles){
    const calc=fn=>{
@@ -33,5 +35,5 @@ for(const {fecha} of fixtures){
    count++;
  }
 }
-assert.equal(count,14248);
+assert.equal(count,33241);
 console.log(count,'daily calculations match the audit baseline');

@@ -23,3 +23,9 @@ En PostgreSQL 19 local vacío con pg, ejecutar node experiments/auditoria-v3/swa
 ## 5. Contrato económico
 
 El productor conserva versión 1 y añade kind partial. Ejecutar node experiments/nomina/contrato.cjs /ruta/original /ruta/parcheada sobre 61abe85 y la misma revisión con parcial.patch. Ambos módulos son reales. El antiguo sigue mostrando cero, el candidato conserva 315 minutos e importe desconocido. Pasan 14 pruebas del productor y 137 del consumidor parcheado. No liberar con consumidor antiguo. Revertir el commit del productor y descartar la copia temporal de Nòmina. No se modificó su repositorio.
+
+## 6. Históricos y pruebas
+
+node experiments/audit-sync/baseline.mjs compara 33.241 jornadas AGCG sin especial con 3171600 en 13 perfiles de 2020 a 2026. Coinciden. Para 2020–2023 se recorren fechas sin inventar categorías oficiales. El 30/10/2021 T8 al 85,81 % tiene respaldo documental de 530 minutos y 2,12. El sábado ordinario de 1,79 solo se compara con categoría sintética explícita. El 23 carece de categoría diaria histórica. La prueba complementa autumn-clock con un cálculo sin intervalo SAP inyectado. No extrapolar a todos los perfiles ni aceptar los 170 minutos de Nochebuena sin justificante. No se alteran las fórmulas ni las comparaciones históricas que fallaban.
+
+El arnés SAP anterior carecía de sesión actual y de sellos de respuesta. Fallaban tres casos de éxito al exigirlos. Se añadieron ambos al doble y pruebas negativas de sesión cambiada y respuesta antigua. Pasan los nueve casos. Para revertir estas ampliaciones basta revertir el commit de pruebas.

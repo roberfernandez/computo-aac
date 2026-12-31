@@ -192,3 +192,13 @@ test('clock-change event reads only the current Saturday code, never the next da
   assert.doesNotMatch(source,/lastSaturdayOfOctober|officialCategory\(year, month, d.day \+ 1\)/);
 });
 
+
+test('documented 2021 October SAP interval only anchors the T8 85.81 profile',()=>{
+ const long=calc('2021-10-30',profile);
+ // No historical daily category is available for the 23rd. Supply an explicit ordinary Saturday for comparison.
+ const synthetic=helpers(source,vm.createContext({...context,calendarCategory:()=>({code:'DISSABTE'})})).api;
+ const ordinary=synthetic.calcDay(day(23),[day(23)],2021,10,profile);
+ assert.equal(long.workedMinutes,24*60-21*60-10+6*60);
+ assert.equal(Number(long.value.toFixed(2)),2.12);
+ assert.equal(Number(ordinary.value.toFixed(2)),1.79);
+});

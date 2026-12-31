@@ -5,8 +5,8 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false}={}){
- const target={plan:{"1":{days:[]}},periods:[]};
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,switched=false,legacy=false}={}){
+ const target={...(legacy?{}:{revisions:{plan:"2026-01-01T00:00:00Z",periods:"2026-01-01T00:00:00Z"}}),plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
  let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0;
  if(pending)storage.set("computo-sync-pending-delete-v1",JSON.stringify(["metro-year-2026"]));
@@ -18,7 +18,7 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
   saved:{doc:{ano:2026,extraido:"fresh"},sha256:"hash"},
   calendarProposalSource:automatic?null:{extraido:"fresh",sha256:"hash"},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-  reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
+  readSharedSession:()=>({access_token:switched?"other":"test"}),reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
   sameJson:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   SUPABASE_URL:"https://example.invalid",AbortSignal,
   fetch:async()=>{calls++;return {ok,json:async()=>target};},
@@ -68,3 +68,12 @@ test("a calendar changed during synchronization prevents automatic replacement",
  assert.equal(r.calls,0);assert.equal(r.applied,null);
  assert.equal(JSON.parse(r.storage.get("metro-year-2026")).changed,true);
 });
+for(const mode of ["switched","legacy"]){
+ test("a successful swap without a current session and revisions cannot apply locally: "+mode,async()=>{
+  const r=await execute(true,{[mode]:true});
+  assert.equal(r.calls,1);
+  assert.equal(r.applied,null);
+  assert.equal(r.storage.size,0);
+  assert.match(r.error,/Recarrega/);
+ });
+}
