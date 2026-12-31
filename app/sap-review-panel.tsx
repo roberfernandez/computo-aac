@@ -46,6 +46,20 @@ async function getSaved(uid:string,year:number):Promise<StoredDoc|null>{
     req.onerror=()=>reject(req.error);
   });}finally{db.close();}
 }
+// The one-month check lives in its own store, never in the annual copy.
+async function readOctoberTest(uid:string):Promise<null|{records:number;extracted:string}>{
+  const db=await openPrivateDb();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const request=db.transaction("tests","readonly").objectStore("tests").get(uid+":2026-10");
+      request.onsuccess=()=>{
+        const doc=request.result?.doc,rows=doc?.valoraciones?.["2026-10"];
+        resolve(Array.isArray(rows)?{records:rows.length,extracted:doc.extraido}:null);
+      };
+      request.onerror=()=>reject(request.error);
+    });
+  }finally{db.close();}
+}
 async function replaceSaved(uid:string,doc:ExportDoc):Promise<{record:StoredDoc;cambios:number}>{
   const db=await openPrivateDb();
   try {
@@ -304,6 +318,19 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     return()=>{active=false;};
   },[auth,uid,year,onPilot]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
+  const [octoberResult,setOctoberResult]=useState<null|{uid:string;records:number;extracted:string}>(null);
+  useEffect(()=>{
+    if(auth!=="owner"||!uid||!adminPilot||bridgePlatform!=="android")return;
+    let active=true;
+    const refresh=()=>{
+      void readOctoberTest(uid).then(result=>{
+        if(active)setOctoberResult(result?{...result,uid}:null);
+      }).catch(()=>{if(active)setOctoberResult(null)});
+    };
+    refresh();
+    window.addEventListener("focus",refresh);
+    return()=>{active=false;window.removeEventListener("focus",refresh)};
+  },[auth,uid,adminPilot,bridgePlatform]);
   useEffect(()=>{
     let active=true;
     if(auth!=="owner"||!uid||!adminPilot){
@@ -589,7 +616,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const toReview=differences.filter(r=>!isAcceptedReview(r,reviews[comparisonReviewKey(r)]));
   const completed=(comparison?.summary?.match||0)+(comparison?.summary?.diff||0)+(comparison?.summary?.temporal||0);
   const reviewDays=differenceDaySummary(toReview),acceptedDays=differenceDaySummary(accepted);
-  async function launchSap(){
+  async function launchSap(octoberTest=false){
+    if(octoberTest&&(!adminPilot||bridgePlatform!=="android"||busy||changing||directImport))return false;
     if(bridgePlatform!=="android"&&!desktopBridge){
       setSapSyncRetry(v=>v+1);
       return true;
@@ -597,11 +625,21 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     setBusy(true);setNotice("");
     try{
       const session=readSharedSession();
-      if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
-      const response=await fetch("https://hhenkvendzengggrgook.supabase.co/functions/v1/sap-admin-ticket",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({action:"issue",year,scope:"year"}),signal:AbortSignal.timeout(15000)});
+      if(octoberTest){
+        const identity=await verifiedSapIdentity();
+        if(!session||!identity.admin||identity.id!==uid||readSharedSession()?.access_token!==session.access_token)
+          throw Error("Cal tornar a verificar la sessió del pilot.");
+        if(readSapImportIntent(localStorage,uid,2026)||readSapImportIntent(localStorage,uid,year))
+          throw Error("Hi ha una importació anual pendent. Acaba-la o cancel·la-la abans de la prova.");
+      }else if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
+      const response=await fetch("https://hhenkvendzengggrgook.supabase.co/functions/v1/sap-admin-ticket",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify(octoberTest?{action:"issue",year:2026,scope:"october-test"}:{action:"issue",year,scope:"year"}),signal:AbortSignal.timeout(15000)});
       const result=await response.json();if(!response.ok)throw Error(result.error||"No s’ha autoritzat el contrast.");
+      if(octoberTest&&(result.grant?.scope!=="october-test"||result.grant.year!==2026||
+        result.grant.uid!==uid||readSharedSession()?.access_token!==session.access_token))
+        throw Error("Autorització incorrecta per a la prova d’octubre.");
       await storePending(result.grant);
-      if(desktopBridge){
+      if(octoberTest&&readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
+      if(desktopBridge&&!octoberTest){
         // Només viatja el tiquet HMAC, mai credencials ni registres SAP.
         window.postMessage({source:"computo-sap-web-v1",type:"start",ticket:result.ticket},window.location.origin);
         setNotice("Enviant la sol·licitud al pont de Chrome…");
@@ -837,6 +875,12 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
                 <li>Torna a Còmput i prem <b>Obtenir dades de SAP TMB</b>.</li>
               </ol>
               <button type="button" className="w-full rounded border border-white/25 py-2 text-sm" onClick={()=>setAndroidGuide(false)}>Amagar la descàrrega</button>
+            </div>}
+            {adminPilot&&<div className="space-y-2 rounded border border-[#71d7cc]/40 p-3">
+              <button type="button" disabled={busy||changing||directImport} onClick={()=>void launchSap(true)}
+                className="min-h-11 w-full rounded-lg border border-[#71d7cc]/50 p-2 text-sm font-semibold text-[#71d7cc] disabled:opacity-50">Prova curta · només octubre de 2026</button>
+              <p className="text-xs text-white/70">Consulta un sol mes i el desa a part. No canvia el calendari, les anotacions ni la còpia anual.</p>
+              {octoberResult?.uid===uid&&<p role="status" className="text-xs text-emerald-200">Última prova rebuda: {octoberResult.records} registres · {dayFmt(octoberResult.extracted)}</p>}
             </div>}
           </div>}
       </div>
