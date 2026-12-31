@@ -43,3 +43,32 @@ Los arneses de ajustes por horas, calendario de letras y períodos ahora extraen
 Se reprodujeron dos casos adicionales tras los cambios. Una cola dañada se interpretaba como vacía. Un rechazo de la RPC del calendario interrumpía incluso la recepción del perfil independiente. Ahora se detiene la reconciliación ante una cola ilegible y se aísla el par rechazado durante la pasada. Un 403 deja error visible y conserva los dos pendientes sin repetir la petición por cada miembro. Pasan 34 pruebas en tests/payroll-sync.test.mjs. Para revertir, guardar una copia privada antes de retirar este cambio. Una cola ilegible necesita recuperación manual.
 
 La revisión la realiza el mismo asistente con casos separados y contraste con la auditoría externa de fba58ed. Falta un revisor independiente de esta nueva candidata.
+
+## Resultado de la revisión local sobre la rama
+
+Referencia de código 6c244c1. Comparación con fba58ed. Las pruebas nuevas de colas se incorporaron durante la ejecución antes de que Node cargara payroll-sync. El registro incluye los dos casos y se repitió por separado el archivo completo.
+
+| Còmput | Total | Correctas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: | ---: |
+| main 3e2d81e | 343 | 328 | 14 | 1 |
+| fba58ed | 369 | 363 | 5 | 1 |
+| Candidata | 382 | 376 | 5 | 1 |
+
+Persisten los fallos previos. No se actualizaron las expectativas para hacerlos desaparecer.
+
+- tests/annual-photo-geometry.test.mjs requiere imágenes y manifiesto privados. La prueba omitida en imported-calendar.test.mjs requiere AAC_LETTER_CHANGE_RGBA.
+- tests/month-presentation.test.mjs línea 17 compara literalmente isFullTime con una versión anterior a los contratos de verano.
+- tests/night-variable.test.mjs línea 104 sigue obteniendo 330 frente a 364 minutos. Verificar el 01/01/2024 con el cuadrante T8 al 78,91 %.
+- tests/rendered-html.test.mjs línea 7 recibe 404 con el servidor de prueba y su simulación de recursos. Revisar la raíz y la ruta base. No se consultó producción.
+- tests/ui-components.test.mjs línea 38 sigue sin encontrar scrollbar-width thin en el CSS emitido.
+
+## Límites que impiden el despliegue
+
+1. Recuperar las claves antiguas con titular acreditado y establecer la política para invitado, renovación y apertura sin red. El aislamiento de la aplicación no protege contra scripts del propio origen.
+2. Ensayar el ciclo completo en un servicio de pruebas autorizado con políticas reales, historiales acotados, gestión de clientes antiguos y resolución de conflictos. No dar por resueltas las carreras entre pestañas ni los fallos a mitad de varias escrituras locales. La protección conjunta de servidor no cubre todos los datos derivados.
+3. Coordinar Nòmina antes del productor. Contrastar importes y fechas con fuentes laborales independientes. Probar Safari en un dispositivo real y repetir la revisión externa sobre esta referencia.
+4. Si hay que revertir la rama completa, trabajar en una copia sin conexión y aplicar git revert en orden inverso desde el último cambio hasta 857c6fa incluido. No mover main ni borrar claves del navegador. La copia de Nòmina y la base de laboratorio se descartan por separado.
+
+## Comprobaciones finales
+
+Next completó la compilación, incluidos los tipos. Una ejecución simultánea de tsc detectó archivos generados ausentes mientras Next reconstruía .next. Repetido al finalizar con tsc --noEmit terminó con código 0. En esa exportación se repitieron las pruebas móviles de WebKit y la revisión de conflictos en Chromium con una CSP de prueba y sin salida a red. Ambas opciones, la descarga y el rechazo de entradas inválidas funcionaron. vinext se compiló antes del último ajuste de colas. La suite ejecutó los casos nuevos contra el código fuente.

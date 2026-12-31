@@ -2,9 +2,13 @@
 
 Estado: desarrollo experimental, ninguna candidata validada. No desplegar ni modificar main o Supabase sin autorización expresa.
 
-## Última ronda local
+## Correcciones posteriores a fba58ed
 
-Leer primero [resultados actuales, límites y reversión](CIERRE-LOCAL.md). La compilación comprueba los tipos. La revisión manual funciona con archivos locales. El protocolo conjunto y las restricciones para clientes antiguos siguen aislados. Nòmina dispone de un parche probado en una copia separada. No aplicar cambios externos sin permiso.
+Leer primero [la candidata y sus límites](CORRECCIONES.md). El cliente ya requiere la RPC conjunta para año y períodos. Su SQL y la adaptación de SAP solo se ensayaron en laboratorio. Antes de probar con datos propios hay que resolver la recuperación del almacenamiento antiguo sin titular. No mezclar esta candidata con el servicio desplegado. La revisión de terceros de fba58ed precede a estos cambios.
+
+## Ronda local anterior a las correcciones
+
+Consultar [resultados anteriores, límites y reversión](CIERRE-LOCAL.md). La compilación comprueba los tipos. La revisión manual funciona con archivos locales. El protocolo conjunto y las restricciones para clientes antiguos siguen aislados. Nòmina dispone de un parche probado en una copia separada. No aplicar cambios externos sin permiso.
 
 ## Actualización tras recibir las reconstrucciones
 
