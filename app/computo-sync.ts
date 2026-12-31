@@ -14,7 +14,7 @@ function markPending(key:string){
 export function markStorageKeyPending(key:string){ if(isComputoStorageKey(key)) markPending(key); }
 function clearPending(key:string){ localStorage.setItem(PENDING_KEY, JSON.stringify(pendingKeys().filter(k=>k!==key))); }
 function pendingDeletes(){ try { const v=JSON.parse(localStorage.getItem(PENDING_DELETE_KEY)||"[]"); return Array.isArray(v)?v.filter((x):x is string=>typeof x==="string"):[]; } catch { return []; } }
-function markPendingDelete(key:string){ localStorage.setItem(PENDING_DELETE_KEY, JSON.stringify([...new Set([...pendingDeletes(),key])])); clearPending(key); }
+const deleteEpoch=new Map<string,number>();
 function clearPendingDelete(key:string){ localStorage.setItem(PENDING_DELETE_KEY, JSON.stringify(pendingDeletes().filter(k=>k!==key))); }
 export function isComputoStorageKey(key:string){ return EXACT.has(key) || PREFIXES.some(prefix=>key.startsWith(prefix)); }
 function headers(token:string){ return { apikey:SUPABASE_PUBLIC_KEY, Authorization:`Bearer ${token}`, "Content-Type":"application/json", Prefer:"resolution=merge-duplicates,return=minimal" }; }
@@ -136,10 +136,12 @@ export async function pushStorageKey(key:string): Promise<boolean> {
 // Upload a generated payroll snapshot without requiring another localStorage copy.
 export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
   if(!key.startsWith("metro-payroll-facts-v1-")) return Promise.resolve(false);
+  const epoch=deleteEpoch.get(key);
+  const replacesDelete=pendingDeletes().includes(key);
   const session=readSharedSession();
   const previous = storageWrites.get(key) || Promise.resolve(false);
   const next = previous.catch(() => false).then(async () => {
-    if(!session) return false;
+    if(!session||deleteEpoch.get(key)!==epoch) return false;
     requireSession(session);
     const userId = await authenticatedUserId(session);
     if(!userId) return false;
@@ -150,6 +152,8 @@ export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
     });
     requireSession(session);
     if(!response.ok) throw new Error(`sync payroll ${response.status}`);
+    if(deleteEpoch.get(key)!==epoch)return false;
+    if(replacesDelete)clearPendingDelete(key);
     if(pendingDeletes().includes(key)) return false;
     if(localStorage.getItem(key)===raw) clearPending(key);
     return true;
@@ -175,9 +179,16 @@ export async function pushCalendarBackupSnapshot(key:string, raw:string): Promis
   return true;
 }
 
-export async function deleteStorageKeys(keys:string[]){
+export async function deleteStorageKeys(keys:string[],onLocalDelete?:()=>void){
   const valid=keys.filter(isComputoStorageKey);
-  valid.forEach(key=>{ localStorage.removeItem(key); markPendingDelete(key); });
+  // Reserve the entire queue before removing even the first source.
+  localStorage.setItem(PENDING_DELETE_KEY,JSON.stringify([...new Set([...pendingDeletes(),...valid])]));
+  localStorage.setItem(PENDING_KEY,JSON.stringify(pendingKeys().filter(k=>!valid.includes(k))));
+  for(const key of valid){
+    deleteEpoch.set(key,(deleteEpoch.get(key)??0)+1);
+    localStorage.removeItem(key);
+  }
+  onLocalDelete?.();
   const session=readSharedSession();
   await Promise.all(valid.map(key => storageWrites.get(key)?.catch(() => false)));
   if(!session) return false;
@@ -227,7 +238,9 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     requireSession(session);
     // Los borrados pendientes se aplican antes de descargar para que la nube no resucite datos eliminados.
     for(const key of pendingDeletes()) if(isComputoStorageKey(key)) {
+      await storageWrites.get(key)?.catch(()=>false);
       requireSession(session);
+      if(!pendingDeletes().includes(key))continue;
       if(localStorage.getItem(key)!==null) { clearPendingDelete(key); markPending(key); continue; }
       const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:{__deleted:true},updated_at:new Date().toISOString()})});
       requireSession(session);
@@ -305,6 +318,10 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
         (beforePull.get(k)??null)!==localStorage.getItem(k));
       const undo:Array<[string,string|null]>=[];
       try{
+        const deleted=rows.filter(row=>isDeletedPayload(row.payload));
+        if(deleted.length && (deleted.length!==rows.length ||
+            keys.some(k=>!remoteKeys.has(k)&&localStorage.getItem(k)!==null)))
+          throw new Error("Partial calendar deletion");
         if(stale() || new Set(rows.map(r=>r.storage_key)).size!==rows.length)
           throw new Error("Changed calendar");
         const changes=rows.flatMap(row=>{

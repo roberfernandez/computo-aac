@@ -274,3 +274,30 @@ test('a late acknowledgement cannot clear deletion after sign-out',async()=>{
  await assert.rejects(api.deleteStorageKeys([yearKey]),/Session changed/);
  assert.deepEqual(JSON.parse(values.get('computo-sync-pending-delete-v1')),[yearKey]);
 });
+test('a direct payroll snapshot supersedes an earlier queued delete',async()=>{
+ const sent=[];
+ const {api,values}=setup(async(_,o)=>{
+  if(o.method==='POST')sent.push(JSON.parse(o.body).payload);
+  return {ok:true,json:async()=>[]};
+ });
+ values.set('computo-sync-pending-delete-v1',JSON.stringify([key]));
+ assert.equal(await api.pushPayrollSnapshot(key,'{"fresh":true}'),true);
+ await api.syncComputoStorage();
+ assert.deepEqual(sent,[{fresh:true}]);
+});
+test('full delete queue preserves all source keys',async()=>{
+ const {api,values}=setup(async()=>({ok:true}),{quota:k=>k==='computo-sync-pending-delete-v1'});
+ values.set(yearKey,'{}');values.set('metro-periods-2026','[]');
+ await assert.rejects(api.deleteStorageKeys([yearKey,'metro-periods-2026']));
+ assert.equal(values.get(yearKey),'{}');
+});
+test('a lone tombstone cannot detach or republish local periods',async()=>{
+ const sent=[];
+ const {api,values}=setup(async(_,o)=>{
+  if(o.method==='POST')sent.push(o.body);
+  return {ok:true,json:async()=>[{storage_key:yearKey,payload:{__deleted:true}}]};
+ });
+ values.set(yearKey,'{}');values.set('metro-periods-2026','[{}]');
+ let state;await api.syncComputoStorage(x=>state=x);
+ assert.equal(state,'error');assert.equal(values.get(yearKey),'{}');assert.equal(sent.length,0);
+});

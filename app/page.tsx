@@ -6559,18 +6559,6 @@ function AccountHome() {
     );
   }
   function resetYear() {
-    cancelMultiSelection();
-    setPlan({});
-    setPeriods([]);
-    setPriorEntitlement(0);
-    setEditingPeriodId(null);
-    setPeriodStart("");
-    setPeriodEnd("");
-    setDays(makeDays(year, month));
-    clearAnnualImage();
-    clearMonthlyImage();
-    setCloudAnnualPreview("");
-    void removeAnnualCalendarImage(year).catch((error) => console.warn("[Còmput AAC] No se pudo eliminar la imagen anual", error));
     const keysToDelete = [
       `metro-year-${year}`,
       `metro-payroll-facts-v1-${year}`,
@@ -6581,13 +6569,27 @@ function AccountHome() {
       `metro-cycle-phase-${year}-${profile.fiestaLetter}`,
     ];
     setSyncState("syncing");
-    deleteStorageKeys(keysToDelete)
+    deleteStorageKeys(keysToDelete,()=>{
+      cancelMultiSelection();
+      setPlan({});
+      setPeriods([]);
+      setPriorEntitlement(0);
+      setEditingPeriodId(null);
+      setPeriodStart("");
+      setPeriodEnd("");
+      setDays(makeDays(year, month));
+      clearAnnualImage();
+      clearMonthlyImage();
+      setCloudAnnualPreview("");
+      void removeAnnualCalendarImage(year).catch((error) => console.warn("[Còmput AAC] No se pudo eliminar la imagen anual", error));
+      setDetectorVersion(0);
+      setMessage(
+        "S’han buidat la previsió anual i les imatges carregades. Pots tornar a importar el calendari.",
+      );
+    })
       .then(ok => setSyncState(ok ? "synced" : navigator.onLine ? "error" : "offline"))
       .catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
-    setDetectorVersion(0);
-    setMessage(
-      "S’han buidat la previsió anual i les imatges carregades. Pots tornar a importar el calendari.",
-    );
+
   }
 
   const calculations = useMemo(
