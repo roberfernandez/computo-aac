@@ -120,3 +120,9 @@ test('choosing a deletion cannot orphan a period link',()=>{
   const result=prepare(year,base,l,r,{'["days","2028-01-01"]':'remote','["periods","p"]':'local'});
   assert.equal(result.conflicts[0].reason,'reference');
 });
+test('normalized prior computo preserves its period reference',()=>{
+ const c=calendar();
+ c.plan[1].days[0]={day:1,status:'COMPUTO_POSITIVO_ANTERIOR',periodId:'p'};
+ c.periods=[{id:'p',kind:'VAC_ANTERIOR',priorOrigin:'COMPUTO',start:'2028-01-01',end:'2028-01-01'}];
+ assert.equal(prepare(year,empty,c,empty).conflicts,undefined);
+});

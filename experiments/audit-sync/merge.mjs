@@ -13,6 +13,7 @@ export function validDate(s) {
 }
 
 function matches(p,d) {
+  if (p.kind==='VAC_ANTERIOR' && p.priorOrigin==='COMPUTO' && d.status==='COMPUTO_POSITIVO_ANTERIOR') return true;
   if (p.periodYear==='ANTERIOR' && ['MINI','VACACIONES'].includes(p.kind))
     return d.status==='VAC_ANTERIOR' && d.priorOrigin===p.kind;
   if (p.kind==='MINI' && d.status==='LAUDO') return true;

@@ -5,6 +5,7 @@ create or replace function public.computo_calendar_commit(
   p_year integer, p_expected jsonb, p_plan jsonb, p_periods jsonb
 ) returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
+  deleting boolean := p_plan is null and p_periods is null;
   created_keys text[];
   owner_id uuid := auth.uid();
   ykey text := 'metro-year-' || p_year;
@@ -14,6 +15,7 @@ begin
   if owner_id is null or not exists (select 1 from public.solicitudes_acceso s where s.user_id=owner_id and s.estado='aprobado') then
     raise insufficient_privilege;
   end if;
+  if deleting then p_plan := '{}'; p_periods := '[]'; end if;
   if p_year is null or p_year not between 2000 and 2100 or jsonb_typeof(p_plan) is distinct from 'object'
      or jsonb_typeof(p_periods) is distinct from 'array' then raise exception 'invalid request'; end if;
   -- Reject inconsistent references even when a caller skips the client checks.
@@ -46,6 +48,8 @@ begin
            when p->>'periodYear'='ANTERIOR' and p->>'kind' in ('MINI','VACACIONES')
              then d->>'status'='VAC_ANTERIOR' and d->>'priorOrigin'=p->>'kind'
            when p->>'kind'='MINI' then d->>'status' in ('LAUDO','MINI')
+           when p->>'kind'='VAC_ANTERIOR' and p->>'priorOrigin'='COMPUTO'
+                and d->>'status'='COMPUTO_POSITIVO_ANTERIOR' then true
            when p->>'kind'='VAC_ANTERIOR' and p ? 'priorOrigin'
              then d->>'status'='VAC_ANTERIOR' and d->>'priorOrigin'=p->>'priorOrigin'
            else d->>'status'=p->>'kind' end,false)))
@@ -74,6 +78,9 @@ begin
       (select jsonb_build_object('plan',case when ykey=any(created_keys) then null else a.payload end,'periods',case when pkey=any(created_keys) then null else b.payload end,'replacedAt',stamp)
          from public.computo_sync a, public.computo_sync b
         where a.user_id=owner_id and a.storage_key=ykey and b.user_id=owner_id and b.storage_key=pkey), stamp);
+  if deleting then
+    p_plan := '{"__deleted":true}'; p_periods := p_plan;
+  end if;
   update public.computo_sync set payload=case when storage_key=ykey then p_plan else p_periods end, updated_at=stamp
     where user_id=owner_id and storage_key in (ykey,pkey);
   return jsonb_build_object('plan',stamp,'periods',stamp);

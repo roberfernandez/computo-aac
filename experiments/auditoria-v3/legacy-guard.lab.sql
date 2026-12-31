@@ -12,12 +12,12 @@ create policy lab_owner on public.computo_sync to authenticated,calendar_writer
 
 -- No direct insert/update/delete or renaming into or out of protected keys.
 create policy lab_no_insert on public.computo_sync as restrictive for insert to authenticated
-  with check (storage_key !~ '^(metro-(year|periods)-|private-sync-history-)');
+  with check (storage_key !~ '^(metro-(year|periods)-|private-sync-history-|private-sap-restore-)');
 create policy lab_no_update on public.computo_sync as restrictive for update to authenticated
-  using (storage_key !~ '^(metro-(year|periods)-|private-sync-history-)')
-  with check (storage_key !~ '^(metro-(year|periods)-|private-sync-history-)');
+  using (storage_key !~ '^(metro-(year|periods)-|private-sync-history-|private-sap-restore-)')
+  with check (storage_key !~ '^(metro-(year|periods)-|private-sync-history-|private-sap-restore-)');
 create policy lab_no_delete on public.computo_sync as restrictive for delete to authenticated
-  using (storage_key !~ '^(metro-(year|periods)-|private-sync-history-)');
+  using (storage_key !~ '^(metro-(year|periods)-|private-sync-history-|private-sap-restore-)');
 
 -- Only the isolated, non-login function owner may write the pair.
 alter function public.computo_calendar_commit(integer,jsonb,jsonb,jsonb) security definer;

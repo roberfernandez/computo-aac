@@ -733,12 +733,16 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       if(!response.ok)throw Error();
       committed=true;
       const target=await response.json();
+      if(readSharedSession()?.access_token!==session.access_token||
+         !target.revisions?.plan||!target.revisions?.periods)throw Error();
       if(pending()||keys.some((k,i)=>localStorage.getItem(k)!==prior[i]))throw Error();
       try{
         localStorage.setItem(keys[0],JSON.stringify(target.plan));
         localStorage.setItem(keys[1],JSON.stringify(target.periods));
+        localStorage.setItem("computo-pair-rev:"+year,JSON.stringify(target.revisions));
       }catch{
-        if(prior[0]===null)localStorage.removeItem(keys[0]);else localStorage.setItem(keys[0],prior[0]);
+        for(const k of keys)localStorage.removeItem(k);
+        keys.forEach((k,i)=>{const value=prior[i];if(value!==null)localStorage.setItem(k,value)});
         throw Error();
       }
       if(onImported){
