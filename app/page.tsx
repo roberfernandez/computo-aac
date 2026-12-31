@@ -128,6 +128,7 @@ type DayData = {
     night?: number | null;
     nona?: number | null;
     workedFestiu?: number;
+    observed?: {festiu:boolean; conveni:boolean};
     worked?: [number,number][];
     strike?: [number,number][];
     gaps?: [number,number][];
@@ -1400,6 +1401,21 @@ function specialRetributiveDaysCount(days: DayData[], year: number, month: numbe
 }
 
 // Versioned payroll output: serialize existing resolved results, never infer from images.
+function partialStrikeMinutes(day: DayData): number | null {
+  const intervals = day.sapIncident?.strike;
+  if (day.manualEdited || !Array.isArray(intervals) || !intervals.length) return null;
+  let previousEnd = 0, minutes = 0;
+  for (const interval of intervals) {
+    if (!Array.isArray(interval) || interval.length !== 2) return null;
+    const [start,end] = interval;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+        start < previousEnd || end <= start || end > 2880) return null;
+    minutes += end-start;
+    previousEnd = end;
+  }
+  return minutes <= 1440 ? minutes : null;
+}
+
 function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
   const percent = isSummer(profile) ? Number(summerContractFor(profile, year).percentage) : isFullTime(profile) ? 100 : Number(profile.contract);
   const resolvedProfile = { percent: Number.isFinite(percent) ? percent : null, turn: profileTurn(profile), subturn: profileTurn(profile) === "T8" ? profile.subturn || null : null, summerPercentage: isSummer(profile) ? percent : null };
@@ -1422,7 +1438,13 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const strikeShift = d.status === "HUELGA_LEGAL" && calendarBase === "AGCG"
         ? calcDay({ ...d, status: "AGCG" }, stored.days, year, month, profile)
         : null;
-      const strike = d.status === "HUELGA_LEGAL" ? {
+      const partial = d.status === "HUELGA_PARCIAL";
+      // Legacy imports defaulted missing SAP units to zero. Only trust explicit zeros.
+      const missingUnit = (observed: boolean | undefined, value: number | null | undefined) =>
+        partial && (d.manualEdited || !Number.isFinite(value) || observed === false ||
+          (value === 0 && observed !== true));
+      const strike = partial ? {version:1,minutes:partialStrikeMinutes(d),schedule:null}
+        : d.status === "HUELGA_LEGAL" ? {
         version: 1,
         minutes: ["FEST", "DCOM"].includes(calendarBase || "") ? 0
           : strikeShift && !strikeShift.scheduleReview && Number.isFinite(strikeShift.workedMinutes)
@@ -1463,9 +1485,9 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
           nightPayableHours: metric(schedulePending || c.nightReason ? NaN : c.nightHours, "h"),
           horaNonaHours: metric(schedulePending ? NaN : c.horaNona, "h"),
           // This is the existing Plus Festiu counter, not an invented second economic entitlement.
-          plusFestiuDays: metric(uncertain ? NaN : plusFestiuCount([d], year, month), "day"),
+          plusFestiuDays: metric(uncertain || missingUnit(d.sapIncident?.observed?.festiu,d.sapIncident?.workedFestiu) ? NaN : plusFestiuCount([d], year, month), "day"),
           specialRetributiveDays: metric(uncertain ? NaN : specialRetributiveDaysCount([d], year, month), "day"),
-          plusConveniDays: metric(uncertain ? NaN : plusConvenioCount([d]), "day"),
+          plusConveniDays: metric(uncertain || missingUnit(d.sapIncident?.observed?.conveni,d.sapPlusConvenio) ? NaN : plusConvenioCount([d]), "day"),
           workedHolidayDays: metric(NaN, "day"),
         } };
     });

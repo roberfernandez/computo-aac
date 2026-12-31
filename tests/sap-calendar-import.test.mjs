@@ -557,3 +557,13 @@ test("applies only resolved review dates and preserves notes, month originals an
   assert.equal(resolved.periods,periods);
   assert.deepEqual(resolveSapReviewDays(proposal,resolved.plan,periods).dates,[]);
 });
+
+test('partial strike distinguishes missing, blank and explicit zero SAP valuations',()=>{
+ for(const value of [undefined,'','0.00']){
+  const doc=makeDocument(2028),date='2028-05-02';
+  doc.anuales.actividades=[segment('02.05.2028','18:46','19:15'),segment('02.05.2028','19:35','24:50','Huelga Legal')];
+  if(value!==undefined) doc.valoraciones={'2028-05':[{Date:odataDate(date),LongText:'Plus Convenio',Number:value}]};
+  const imported=day(buildSapCalendarProposal(doc),date);
+  assert.deepEqual(imported.sapIncident.observed,{conveni:value==='0.00',festiu:false});
+ }
+});

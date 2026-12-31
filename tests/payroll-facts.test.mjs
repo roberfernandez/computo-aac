@@ -111,3 +111,26 @@ test("historical SAP hours resolve without official calendar and manual calendar
  const withSap={...current,sapSchedule:{start:"18:46",end:"00:50",minutes:364}};
  assert.deepEqual(calcDay(withSap,[withSap],2026,5,DEFAULT_PROFILE),base);
 });
+
+function partialFacts(strike,observed,manualEdited=false){
+ const partial={...day,status:'HUELGA_PARCIAL',manualEdited,sapPlusConvenio:0,
+   sapIncident:{label:'Huelga Legal',worked:[[1126,1155]],strike,gaps:[[1155,1175]],workedFestiu:0,observed}};
+ return payrollFactsFor({5:{days:[partial]}},2028,DEFAULT_PROFILE).months[5].days[0];
+}
+test('partial strike exports only the recorded intervals, including overnight minutes',()=>{
+ const facts=partialFacts([[1175,1490]]);
+ assert.equal(facts.activity.strike.minutes,315);
+ assert.equal(facts.metrics.plusConveniDays.state,'pending');
+ assert.equal(facts.metrics.plusFestiuDays.value,null);
+});
+test('explicit SAP zero remains known independently for each partial strike unit',()=>{
+ const facts=partialFacts([[1175,1490]],{conveni:true,festiu:false});
+ assert.equal(facts.metrics.plusConveniDays.value,0);
+ assert.equal(facts.metrics.plusConveniDays.state,'known');
+ assert.equal(facts.metrics.plusFestiuDays.state,'pending');
+});
+test('unverified partial intervals never default to zero minutes',()=>{
+ for(const ranges of [[],[[1,4],[3,5]],[[20,19]],[[0,1500]],[[1,1]]])
+   assert.equal(partialFacts(ranges).activity.strike.minutes,null);
+ assert.equal(partialFacts([[1175,1490]],undefined,true).activity.strike.minutes,null);
+});

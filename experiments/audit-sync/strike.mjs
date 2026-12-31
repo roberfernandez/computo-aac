@@ -43,3 +43,13 @@ const result=calculateStrike({facts,period:facts.period});
 console.log({incident:facts.days[0].activity.sapIncident,conveni:received.metrics.plusConveniDays,
  status:received.activity.status,retainsIncident:!!received.activity.sapIncident,
  visible:result.visible,state:result.state,expected:result.expected});
+
+// Compare the same serialized export with the archived experimental parser.
+const candidate=await import('../auditoria-v3/v3/real/nomina/candidate/strike-deductions.mjs');
+const projected=candidate.calculateStrike({facts,period:facts.period});
+assert.equal(received.metrics.plusConveniDays.state,'pending');
+assert.equal(facts.days[0].activity.strike.minutes,315);
+assert.equal(projected.state,'pending');
+assert.equal(projected.expected,null);
+assert.equal(projected.partialDays[0].minutes,315);
+console.log({candidate:projected.state,minutes:projected.partialDays[0].minutes});
