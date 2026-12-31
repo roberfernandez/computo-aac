@@ -51,7 +51,10 @@ test('end time limits physical overlap even if a paid duration differs',()=>{
  assert.equal(context.overlap('21:00','07:00'),480);
 });
 test('complete custom schedule works with an unavailable official category',()=>{
- const d=day(31,custom('02:00','05:00')),c=api.calcDay(d,[d],2025,3,profile);
+ // 2025-03-31 is now explicitly corrected to FEINER. Use an unavailable year.
+ assert.equal(context.calendarCategory(2025,3,31).source,'corrected');
+ assert.equal(context.calendarCategory(2023,3,31).source,'unavailable');
+ const d=day(31,custom('02:00','05:00')),c=api.calcDay(d,[d],2023,3,profile);
  assert.equal(c.nightOverlapMinutes,180);assert.equal(c.nightPayableMinutes,180);assert.equal(c.nightHours,3);
  assert.ok(Number.isNaN(c.value));
 });
@@ -62,13 +65,13 @@ test('modifications at start/end keep their existing duration and use the result
   assert.equal(c.workedMinutes,364+h*60);
  }
 });
-test('exceptional remuneration remains pending without changing the shift or balance',()=>{
- for(const [y,m,n,extras,reason] of [[2026,12,24,{},'Nochebuena'],[2026,9,23,{special:'NON_STOP_EXTRA'},'extraordinario']]){
+test('extraordinary Non Stop stays pending and Christmas Eve retains regular paid night minutes',()=>{
+ for(const [y,m,n,extras,reason] of [[2026,9,23,{special:'NON_STOP_EXTRA'},'extraordinario']]){
   const d=day(n,extras),c=api.calcDay(d,[d],y,m,profile),old=oldContext.api.calcDay(d,[d],y,m,profile);
   assert.ok(Number.isNaN(c.nightPayableMinutes));assert.ok(Number.isNaN(c.nightHours));assert.match(c.nightReason,new RegExp(reason));
   for(const key of ['shift','value','workedMinutes','ordinaryHours','creditedMinutes'])assert.equal(c[key],old[key],key);
  }
- const d=day(24),c=api.calcDay(d,[d],2026,12,profile);assert.equal(c.shift,'18:46–23:50');assert.equal(c.workedMinutes,364);assert.equal(c.nightOverlapMinutes,110);
+ const d=day(24),c=api.calcDay(d,[d],2026,12,profile);assert.equal(c.shift,'18:46–23:50');assert.equal(c.workedMinutes,364);assert.equal(c.nightOverlapMinutes,110);assert.equal(c.nightPayableMinutes,170);assert.equal(c.nightHours,2.83);
 });
 test('current/prior allocation preserves source night remuneration without leaking it into current-year balance',()=>{
  for(const status of ['COMPUTO_ANTERIOR','COMPUTO_ACTUAL']){
@@ -92,7 +95,7 @@ test('validated ordinary-schedule situations pay their normal night hours',()=>{
 test('monthly and annual consumer sums preserve pending instead of a plausible total',()=>{
  const d=day(25,custom('19:00','01:30'));
  assert.equal(api.nightHoursFor([d],2026,9,profile),3.5);
- const ordinary=day(21),exception=day(24);
+ const ordinary=day(21),exception=day(24,{special:'NON_STOP_EXTRA'});
  assert.equal(api.nightHoursFor([ordinary],2026,12,profile),2.83);
  assert.ok(Number.isNaN(api.nightHoursFor([ordinary,exception],2026,12,profile)));
  const months=[api.nightHoursFor([d],2026,9,profile),api.nightHoursFor([exception],2026,12,profile)];

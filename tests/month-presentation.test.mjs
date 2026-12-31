@@ -24,7 +24,7 @@ test('unrelated recognition, calculation and storage helpers remain byte-for-byt
  }
 });
 test('existing colour families are distinct; ambiguous states stay neutral',()=>{
- const expected={AGCG:'grey',DCOM:'turquoise',FEST:'salmon',LAUDO:'orange',VACACIONES:'brown',VACACIONES_PENDIENTES:'brown',FORMACION:'pink',ENFERMEDAD:'green',REVISION_MEDICA:'sage',RJ:'blue',REVISAR:'neutral',MINI:'neutral',PERMISO:'neutral',HUELGA_LEGAL:'neutral',COMPUTO_ANTERIOR:'neutral',COMPUTO_ACTUAL:'neutral',VISPERA_FESTIVO:'neutral'};
+ const expected={AGCG:'grey',DCOM:'turquoise',FEST:'salmon',LAUDO:'orange',VACACIONES:'brown',VACACIONES_PENDIENTES:'brown',FORMACION:'pink',ENFERMEDAD:'green',REVISION_MEDICA:'sage',RJ:'blue',REVISAR:'neutral',MINI:'blue',PERMISO:'neutral',HUELGA_LEGAL:'neutral',COMPUTO_ANTERIOR:'neutral',COMPUTO_ACTUAL:'neutral',VISPERA_FESTIVO:'neutral'};
  for(const [status,tone] of Object.entries(expected))assert.equal(c.dayColourClass({status}),'tmb-'+tone);
  assert.equal(c.dayColourClass({status:'VAC_ANTERIOR',priorOrigin:'RJ'}),'tmb-blue');
  assert.equal(c.dayColourClass({status:'VAC_ANTERIOR',priorOrigin:'VACACIONES'}),'tmb-brown');
@@ -39,7 +39,7 @@ test('rendered month cards retain balance, omit Plus Festiu, use existing specia
  for(let m=1;m<=12;m++){props.plan[m]={confirmed:false,days:Array.from({length:c.daysInMonth(2026,m)},(_,i)=>({day:i+1,status:"AGCG"}))};props.monthTotals[m]=0;props.monthNightHours[m]=m===2?1.5:0;props.monthPlusFestiu[m]=4;}
  const html=renderToStaticMarkup(React.createElement(c.AnnualView,props));
  const cards=[...html.matchAll(/<article.*?<\/article>/g)].map(m=>m[0]);assert.equal(cards.length,12);
- cards.forEach((card,i)=>{assert.match(card,/<strong>/);assert.equal(card.includes('Nocturnidad variable'),i===1);assert.equal(card.includes('Días especiales:'),[0,5,8,11].includes(i));assert.equal(card.includes('Plus Festiu'),false);});
+ cards.forEach((card,i)=>{assert.match(card,/<strong>/);assert.equal(card.includes('Nocturnitat variable'),i===1);assert.equal(card.includes('Dates D.ESP treballades:'),[0,5,8,11].includes(i));assert.equal(card.includes('Plus Festiu'),false);});
  assert.equal(c.specialRetributiveDaysCount(props.plan[1].days,2026,1),2);assert.equal(c.specialRetributiveDaysCount(props.plan[2].days,2026,2),0);
 });
 test('all coloured backgrounds provide at least 4.5:1 white text contrast',()=>{
@@ -57,7 +57,7 @@ test('special days count final worked states only: zero, one and two in January'
   assert.equal(c.specialRetributiveDaysCount(days,2026,1),expected);
   const props={year:2026,profile:{turn:'T8',contract:'85.81'},plan:{1:{days,confirmed:false}},monthTotals:{1:0},monthNightHours:{1:0},annualOrdinaryHours:0,annualNightHours:0,annualPlusFestiu:99,onOpen(){},onConfirm(){}};
   const card=renderToStaticMarkup(React.createElement(c.AnnualView,props)).match(/<article.*?<\/article>/)[0];
-  assert.equal(card.includes('Días especiales:'),expected>0);
+  assert.equal(card.includes('Dates D.ESP treballades:'),expected>0);
   if(expected)assert.match(card,new RegExp('<b>'+expected+'</b>'));
  }
  assert.equal(c.specialRetributiveDaysCount([],2026,1),0);
@@ -72,9 +72,10 @@ test('all existing worked/absence states and personal modifications use final st
  assert.equal(c.specialRetributiveDaysCount([{day:24,status:'AGCG',baseStatus:'DCOM'}],2026,9),1);
  assert.equal(c.specialRetributiveDaysCount([{day:23,status:'AGCG'},{day:25,status:'AGCG'}],2026,9),0);
 });
-test('monthly detail and annual cards both call the worked-day counter and hide zero',()=>{
+test('monthly payroll concepts and annual worked-day cards hide zeros',()=>{
  assert.match(source,/currentMonthSpecialRetributiveDays = specialRetributiveDaysCount\(\s*days,\s*year,\s*month/);
- assert.match(source,/monthSpecialRetributiveDays > 0 &&/);
+ // 67adbc3 replaced the old monthly counter with payroll concepts.
+ assert.match(source,/payrollConcepts\.filter\(item => item.value !== null && Number.isFinite\(item.value\) && item.value !== 0\)/);
  assert.match(source,/specialRetributiveDaysCount\(p.days, year, m\) > 0/);
 });
 
@@ -82,5 +83,5 @@ test('a pending night total stays visible on the annual month card',()=>{
  const props={year:2026,profile:{turn:'T8',contract:'85.81'},plan:{12:{days:[],confirmed:false}},monthTotals:{12:0},monthNightHours:{12:NaN},annualOrdinaryHours:0,annualNightHours:NaN,annualPlusFestiu:0,onOpen(){},onConfirm(){}};
  const html=renderToStaticMarkup(React.createElement(c.AnnualView,props));
  const cards=[...html.matchAll(/<article.*?<\/article>/g)].map(m=>m[0]);
- assert.match(cards[11],/Nocturnidad variable/);assert.match(cards[11],/Pendiente/);
+ assert.match(cards[11],/Nocturnitat variable/);assert.match(cards[11],/Pendent/);
 });
