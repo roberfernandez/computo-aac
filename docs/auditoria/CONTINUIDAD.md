@@ -3,7 +3,7 @@
 Estado: desarrollo experimental, ninguna candidata validada. No desplegar ni modificar main o Supabase sin autorización expresa.
 
 ## Material de referencia
-Los archivos originales están adjuntos a la conversación de ChatGPT: computo-ios-lab-y-auditoria-v3.zip (incluye v1/v2), computo-fase1-candidata.zip y computo-fase2-candidata.zip. Pendiente incorporar los archivos técnicos tras revisión de secretos y datos personales; este repositorio es público. No considerar este documento sustituto del código candidato.
+Los archivos originales están adjuntos a la conversación de ChatGPT: computo-ios-lab-y-auditoria-v3.zip (incluye v1/v2), computo-fase1-candidata.zip y computo-fase2-candidata.zip. Estado inicial antes del seguimiento. Se previó incorporar los archivos técnicos tras revisión de secretos y datos personales; este repositorio es público. No considerar este documento sustituto del código candidato.
 
 ## Avances reportados
 Auditoría v3: 80 pruebas reportadas como superadas (56 previas + 24). Fase 1: 7 pruebas reportadas; protección de pendientes ante errores de autenticación/red y edición durante envío. Fase 2: 12 pruebas reportadas; sincronización conjunta experimental, sin fallback inseguro, referencias de periodos. Reproducir resultados antes de integrar. No se ha probado SQL candidato en PostgreSQL real.
@@ -23,4 +23,8 @@ Continuar sin solicitar confirmación entre pasos de investigación y preparaci�
 
 ## Seguimiento
 
-Ver [reanudación experimental](REANUDACION.md) para resultados independientes, riesgos y bloqueos. Los ZIP originales siguen pendientes.
+Ver [reanudación experimental](REANUDACION.md) para resultados independientes, riesgos y bloqueos. Se recuperó v3 con v1 y v2. Faltan los ZIP independientes de las fases 1 y 2.
+
+## Recuperación de v3
+
+Consultar [archivo técnico y huellas](../../experiments/auditoria-v3/README.md) y [resultado de PostgreSQL](REANUDACION.md#recuperación-de-v3). Las 80 pruebas de v3 se reprodujeron en copias saneadas. La SQL original falla en la primera escritura. Mantener el experimento fuera del despliegue. E0–E3 sigue pendiente en dispositivo real.

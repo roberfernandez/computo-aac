@@ -1,6 +1,6 @@
 # Reanudación sobre 3171600
 
-Trabajo experimental. Ninguna versión validada. Sin despliegue. Los tres ZIP citados en CONTINUIDAD no están disponibles en esta sesión. Faltan huellas, inspección privada, reproducción de 80/7/12 y comparación de las candidatas con la rama. No publicar archivos comprimidos, capturas, nóminas, sesiones ni datos originales. Revisar también los históricos anidados antes de extraer material técnico publicable.
+Trabajo experimental. Ninguna versión validada. Sin despliegue. Al reanudar inicialmente faltaban los tres ZIP. Ver actualización de v3 al final. Faltan huellas, inspección privada, reproducción de 80/7/12 y comparación de las candidatas con la rama. No publicar archivos comprimidos, capturas, nóminas, sesiones ni datos originales. Revisar también los históricos anidados antes de extraer material técnico publicable.
 
 ## Sincronización
 
@@ -43,3 +43,13 @@ Node 24.22.3. npm run build terminó con comprobación de tipos omitida por la c
 Còmput, node --test --test-concurrency=3 tests/*.test.mjs, 33 de 42 archivos pasaron inicialmente. Al repetir de forma individual pasaron autumn-clock y hora-nona. Siguen pendientes annual-photo-geometry (referencias privadas), official-calendar y night-variable (aserciones), month-presentation (process ausente), rendered-html y ui-components (dist ausente), sap-import-intent (aserciones). Nòmina superó 16 de 17 archivos inicialmente y build-version pasó al repetir con creación de procesos habilitada. Ninguna de estas cifras reproduce las suites de los ZIP.
 
 Para revertir la modificación de aplicación en la rama, usar git revert 09d3a87 tras comprobar cambios posteriores. El laboratorio y la documentación pueden retirarse por separado. Sin migración remota que revertir.
+
+## Recuperación de v3
+
+En c18c5ca se conservan los tres históricos técnicos saneados. Se comprobaron los CRC de los ZIP internos y se calcularon huellas locales. Los resultados acumulados fueron 35, 56 y 80 casos superados. El analizador de llamadas también se ejecutó sobre page.tsx y private-corrections.ts. Su heurística no demuestra que se conserve cada operación pendiente.
+
+En PostgreSQL aislado, la función de v3 inserta dos filas provisionales y compara sus sellos recién creados con revisiones nulas. La excepción P0001 deshace ambas altas. Dos reintentos desde vacío dejaron cero filas. Con la pareja existente funcionaron la actualización y el historial, y se rechazó una revisión antigua.
+
+La variante first-write.lab.sql distingue las filas creadas en la propia llamada mediante RETURNING y exige las dos revisiones explícitas. postgres.cjs comprueba en una transacción desechable alta, rechazo de duplicado, actualización y alta con una sola fila ausente, incluido el rechazo sin residuos. No se ha integrado esta variante. Falta distinguir ausencia de datos vacíos en el histórico de restauración y verificar concurrencia entre clientes antiguos y nuevos. Esta función solo agrupa año y periodos, sin hechos de nómina.
+
+Las pruebas de Nòmina de v3 incluyen reglas simuladas. El candidato conserva el estado pendiente para huelga parcial, pero la exportación actual no proporciona los minutos en el campo que espera. No se han cambiado fórmulas. Siguen pendientes las fases independientes 1 y 2, evidencias privadas y ejecución E0–E3.

@@ -35,6 +35,18 @@ async function check(){
  await conflict(base);
  await save(stamps);
  assert.equal((await db.query('select * from computo_sync')).rowCount,4);
+ await db.query("delete from computo_sync");
+ await db.query(fs.readFileSync(__dirname+'/first-write.lab.sql','utf8'));
+ const empty={plan:null,periods:null};
+ const first=(await save(empty)).rows[0].stamps;
+ await conflict(empty);
+ await save(first);
+ await db.query("delete from computo_sync");
+ await db.query("insert into computo_sync values(auth.uid(),'metro-year-2028','{}','2028-01-01 UTC')");
+ await conflict(empty);
+ assert.equal((await db.query('select * from computo_sync')).rowCount,1);
+ await save({...base,periods:null});
+ console.log('Lab first write, duplicate, update, one absent row and rollback OK.');
  console.log('Reproduced first-write rollback twice. Existing pair, history and stale rejection OK.');
 }
 check().finally(async()=>{await db.query('rollback');await db.end();});
