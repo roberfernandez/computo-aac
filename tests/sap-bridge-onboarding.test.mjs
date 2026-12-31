@@ -16,11 +16,10 @@ test("empty years prepare a draft and existing calendars compare without overwri
  assert.match(panel,/onClick=\{\(\)=>void commitChange\(\)\}/);
 });
 test("Android installer is offered in-app and appears on Chrome intent fallback",()=>{
- assert.match(panel,/Descarregar pont TMB · Android 0\.3\.5/);
- assert.match(panel,/downloads\/computo-pont-tmb-v0\.3\.5\.apk/);
+ assert.match(panel,/Descarregar pont TMB · Android 0\.3\.6 \(APK\)/);
  assert.match(panel,/downloads\/computo-pont-tmb-v0\.3\.6\.apk/);
- assert.match(panel,/Descarregar pont TMB · Android 0\.3\.6 \(APK · candidata\)/);
- assert.match(panel,/download=\{adminPilot\?"computo-pont-tmb-v0\.3\.6\.apk":"computo-pont-tmb-v0\.3\.5\.apk"\} href=\{adminPilot\?SAP_BRIDGE_ANDROID_CANDIDATE_APK:SAP_BRIDGE_ANDROID_APK\}/);
+ assert.match(panel,/download="computo-pont-tmb-v0\.3\.6\.apk" href=\{SAP_BRIDGE_ANDROID_APK\}/);
+ assert.doesNotMatch(panel,/SAP_BRIDGE_ANDROID_CANDIDATE_APK|computo-pont-tmb-v0\.3\.5\.apk/);
  assert.match(panel,/S\.browser_fallback_url=/);
  assert.match(panel,/pont=instala-android/);
  assert.equal(panel.match(/setAndroidGuide\(true\)/g)?.length,1);
