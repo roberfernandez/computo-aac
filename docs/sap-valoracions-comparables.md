@@ -103,6 +103,6 @@ la confirmación funcional del usuario se registra por separado.
 
 ## Prueba pendiente del aviso de evaluación
 
-Primero se necesita un receptor compatible. El receptor Android anterior rechaza campos desconocidos. No distribuir un puente nuevo antes de actualizarlo. Los binarios existentes siguen sin esta función. Preparar versiones nuevas antes de empaquetar.
+La candidata Android 0.3.6 comprueba acceptsEvaluationDate en el saludo del receptor. Si falta, omite la fecha antes de transmitir y recalcula longitud y huella. La aplicación Android muestra el resultado al recibir confirmación. Solo el receptor nuevo conserva la fecha para el contraste. Probar primero el retorno corto en ambos casos. El protocolo anterior sigue en producción.
 
 Con los candidatos compatibles, usar la prueba corta de Android dejando visible el aviso. Comparar la fecha de evaluación mostrada en el resultado con el aviso del portal. Verificar que se conserva la copia anual. En Windows, comprobar los detalles de la extracción cuando se pruebe la extensión candidata. Ninguna de estas comprobaciones se ha realizado en SAP real con este cambio.

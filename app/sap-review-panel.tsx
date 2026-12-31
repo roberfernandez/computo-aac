@@ -321,13 +321,19 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     return()=>{active=false;};
   },[auth,uid,year,onPilot]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
-  const [octoberResult,setOctoberResult]=useState<null|{records:number;extracted:string;evaluatedThrough?:string}>(null);
+  const [octoberResult,setOctoberResult]=useState<null|{uid:string;records:number;extracted:string;evaluatedThrough?:string}>(null);
   useEffect(()=>{
+    if(auth!=="owner"||!uid||!adminPilot||bridgePlatform!=="android")return;
     let active=true;
-    void (auth==="owner"&&uid&&adminPilot?readOctoberTest(uid):Promise.resolve(null))
-      .catch(()=>null).then(result=>{if(active)setOctoberResult(result);});
-    return()=>{active=false;};
-  },[auth,uid,adminPilot]);
+    const refresh=()=>{
+      void readOctoberTest(uid).then(result=>{
+        if(active)setOctoberResult(result?{...result,uid}:null);
+      }).catch(()=>{if(active)setOctoberResult(null)});
+    };
+    refresh();
+    window.addEventListener("focus",refresh);
+    return()=>{active=false;window.removeEventListener("focus",refresh)};
+  },[auth,uid,adminPilot,bridgePlatform]);
   useEffect(()=>{
     let active=true;
     if(auth!=="owner"||!uid||!adminPilot){
@@ -617,6 +623,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const completed=(comparison?.summary?.match||0)+(comparison?.summary?.diff||0)+(comparison?.summary?.temporal||0);
   const reviewDays=differenceDaySummary(toReview),acceptedDays=differenceDaySummary(accepted);
   async function launchSap(octoberTest=false){
+    if(octoberTest&&(!adminPilot||bridgePlatform!=="android"||busy||changing||directImport))return false;
     if(bridgePlatform!=="android"&&!desktopBridge){
       setSapSyncRetry(v=>v+1);
       return true;
@@ -624,13 +631,23 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     setBusy(true);setNotice("");
     try{
       const session=readSharedSession();
-      if(!session||await verifiedOwner()!==uid||readSharedSession()?.access_token!==session.access_token)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
+      if(octoberTest){
+        const identity=await verifiedSapIdentity();
+        if(!session||!identity.admin||identity.id!==uid||readSharedSession()?.access_token!==session.access_token)
+          throw Error("Cal tornar a verificar la sessió del pilot.");
+        if(readSapImportIntent(localStorage,uid,2026)||readSapImportIntent(localStorage,uid,year))
+          throw Error("Hi ha una importació anual pendent. Acaba-la o cancel·la-la abans de la prova.");
+      }else if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
+      if(readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
       const response=await fetch("https://hhenkvendzengggrgook.supabase.co/functions/v1/sap-admin-ticket",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify(octoberTest?{action:"issue",year:2026,scope:"october-test"}:{action:"issue",year,scope:"year"}),signal:AbortSignal.timeout(15000)});
       const result=await response.json();if(!response.ok)throw Error(result.error||"No s’ha autoritzat el contrast.");
+      if(octoberTest&&(result.grant?.scope!=="october-test"||result.grant.year!==2026||
+        result.grant.uid!==uid||readSharedSession()?.access_token!==session.access_token))
+        throw Error("Autorització incorrecta per a la prova d’octubre.");
       if(readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
       await storePending(result.grant);
       if(readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
-      if(desktopBridge){
+      if(desktopBridge&&!octoberTest){
         // Només viatja el tiquet HMAC, mai credencials ni registres SAP.
         window.postMessage({source:"computo-sap-web-v1",type:"start",ticket:result.ticket},window.location.origin);
         setNotice("Enviant la sol·licitud al pont de Chrome…");
@@ -875,7 +892,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               <button type="button" disabled={busy||changing||directImport} onClick={()=>void launchSap(true)}
                 className="min-h-11 w-full rounded-lg border border-[#71d7cc]/50 p-2 text-sm font-semibold text-[#71d7cc] disabled:opacity-50">Prova curta · només octubre de 2026</button>
               <p className="text-xs text-white/70">Consulta un sol mes i el desa a part. No canvia el calendari, les anotacions ni la còpia anual.</p>
-              {octoberResult&&<p role="status" className="text-xs text-emerald-200">Última prova rebuda: {octoberResult.records} registres · {dayFmt(octoberResult.extracted)} · {octoberResult.evaluatedThrough ? "Temps avaluats per SAP fins al "+octoberResult.evaluatedThrough.split("-").reverse().join("/") : "Data d’avaluació de SAP no disponible"}</p>}
+              {octoberResult?.uid===uid&&<p role="status" className="text-xs text-emerald-200">Última prova rebuda: {octoberResult.records} registres · {dayFmt(octoberResult.extracted)} · {octoberResult.evaluatedThrough ? "Temps avaluats per SAP fins al "+octoberResult.evaluatedThrough.split("-").reverse().join("/") : "Data d’avaluació de SAP no disponible"}</p>}
             </div>}
           </div>}
       </div>
