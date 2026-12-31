@@ -20,3 +20,36 @@ test('storage is pinned to verified owner and excludes legacy and other queues',
  assert.equal(data.get(keys[0]),'legacy');
  data.delete(a.SESSION_KEY);assert.throws(()=>b.accountStorage.setItem(keys[0],'B'));
 });
+
+test('real session and sync modules never retry A data or legacy tombstones as B',async()=>{
+ const syncCode=ts.transpileModule(readFileSync('app/computo-sync.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const personal='metro-profile-v2',queue='computo-sync-pending-delete-v1';
+ const data=new Map([[personal,'{"name":"legacy"}'],[queue,JSON.stringify(['metro-year-2026'])]]);
+ const localStorage={get length(){return data.size},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ const posts=[];
+ async function open(who){
+  const fetch=async(url,o)=>{
+   assert.equal(o.headers.Authorization,'Bearer '+who);
+   if(url.endsWith('/auth/v1/user'))return {ok:true,json:async()=>({id:who})};
+   if(o.method==='POST'){posts.push(who);return {ok:false,status:503}}
+   return {ok:true,json:async()=>[]};
+  };
+  const auth={},sync={};
+  vm.runInNewContext(code,{exports:auth,localStorage,fetch});
+  data.set(auth.SESSION_KEY,JSON.stringify({access_token:who,expires_at:4e9}));
+  await auth.openAccount();
+  vm.runInNewContext(syncCode,{exports:sync,require:()=>auth,navigator:{onLine:true},fetch});
+  return {auth,sync};
+ }
+ const a=await open('A');
+ a.auth.accountStorage.setItem(personal,'{"name":"A"}');
+ await assert.rejects(a.sync.pushStorageKey(personal),/503/);
+ a.auth.accountStorage.setItem(queue,JSON.stringify(['metro-year-2026','metro-periods-2026']));
+ const b=await open('B');
+ let state;
+ await b.sync.syncComputoStorage(x=>state=x);
+ assert.equal(state,'synced');
+ assert.equal(b.auth.accountStorage.getItem(personal),null);
+ assert.deepEqual(posts,['A']);
+ assert.equal(data.get(personal),'{"name":"legacy"}');
+});

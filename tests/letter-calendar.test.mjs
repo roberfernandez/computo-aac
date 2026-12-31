@@ -7,8 +7,8 @@ import {calendarContext} from './helpers/calendar-context.mjs';
 
 const source=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
 const ast=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
-const home=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='Home');
-const body=ast.statements.filter(n=>!ts.isImportDeclaration(n)&&n.pos<home.pos).map(n=>n.getText(ast)).join('\n');
+const home=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='AccountHome');
+const body=ast.statements.filter(n=>!ts.isImportDeclaration(n)&&n.end<source.indexOf('export default function Home')).map(n=>n.getText(ast)).join('\n');
 const functions=['loadYear','applyPeriod'].map(name=>home.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
 const c=await calendarContext();
 vm.runInContext(ts.transpileModule(body+'\n'+functions,{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText+'\nglobalThis.api={DEFAULT_PROFILE,LETTER_CYCLE_PHASE_2027};',c);

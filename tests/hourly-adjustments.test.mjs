@@ -95,7 +95,7 @@ test('switch from a complete compensatory day to hours keeps its year and resets
 
 test('the real bulk action applies hourly adjustments atomically and restores the original days', () => {
   const fullAst=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
-  const home=fullAst.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='Home');
+  const home=fullAst.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='AccountHome');
   const functions=home.body.statements.filter(n=>ts.isFunctionDeclaration(n)&&['applyBulkSituation','bulkSituationLabel'].includes(n.name?.text));
   vm.runInContext(ts.transpileModule(functions.map(n=>n.getText(fullAst)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
   let saved=null, message='';

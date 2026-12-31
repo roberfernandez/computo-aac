@@ -18,7 +18,7 @@ const body = parsed.statements
   .map((node) => node.getText(parsed))
   .join("\n");
 const fullSource = ts.createSourceFile("page.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const home = fullSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "Home");
+const home = fullSource.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "AccountHome");
 const applyPeriod = home.body.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "applyPeriod");
 const context = await calendarContext();
 vm.runInContext(
