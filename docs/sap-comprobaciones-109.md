@@ -51,3 +51,7 @@ El usuario confirma que actualizó directamente a 0.3.5 sin desinstalar la versi
 ## Prueba real posterior al despliegue limitado 776ae5d
 
 Android 0.3.5, consulta de octubre de 2026. El usuario confirmó apertura del puente, consulta SAP y retorno automático a Còmput. Las capturas del 31/12/2026 muestran 127 registros a las 17:17 y 127 a las 17:20. Sin acumulación visible. El receptor sustituye la instantánea de tests por titular y período, con historial separado del contenido anual. No se compararon filas individuales ni se inspeccionaron los datos del teléfono. Pendiente comprobar la conservación de anotaciones y el flujo anual. Sin validación global. No se adjuntan capturas.
+
+## Actualización anual de 2026 en Android
+
+Tras la actualización, la interfaz muestra una nueva extracción anual activa y diferencias pendientes. El contador suma fechas distintas por concepto y puede incluir diferencias temporales. No acredita errores de nómina. La recuperación del calendario aparece indicada en pantalla. Falta contrastar los totales y las notas previas. Sin sustitución solicitada ni validación global. No se incluyen imágenes ni detalles laborales.
