@@ -575,3 +575,11 @@ test("days SAP has not published are missing data, not incidents",()=>{
   assert.equal(rows.get("2026-12-29").result,"Revisar");
   assert.equal(rows.get("2026-12-28").result,"Només teòric");
 });
+
+test('replacement warning includes personal notes and manual edits once without disclosing text',async()=>{
+ const {replacementDates}=await import('../lib/sap-calendar-import.js');
+ const plan={10:{days:[{day:5,manualEdited:true,note:'private'}, {day:1,note:'SAP CalendarioSet · generated'},
+   {day:2,note:'SAP CalendarioSet · generated\n\nprivate'}, {day:3,note:'private'}, {day:5,manualEdited:true}]}};
+ assert.deepEqual(replacementDates(plan),['02/10','03/10','05/10']);
+ assert.deepEqual(replacementDates({}),[]);
+});

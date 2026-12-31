@@ -15,3 +15,29 @@ Actualización técnicamente compatible desde esa 0.3.2. No se comprobó el cert
 El EXE 0.2.1 descargado del Release público coincide con el SHA-256 documentado (8955451e537f6b5f7606e1af739b65292fef8a6acfd9722e50d0950a7124db11). Tabla de certificado PE vacía. Se inspeccionó el ZIP incrustado sin ejecutar el programa. Los cinco scripts coinciden byte a byte con la rama y el manifiesto coincide al quitar icons. El aviso ready incluye una versión constante 0.1.1. La guía ahora pide revisar 0.2.1 en chrome://extensions/ antes de usarlo, especialmente para 2020–2023. No se modificaron el instalador ni la extensión. La distribución actual exige carga manual en Chrome y equipo autorizado. Detenerse ante bloqueos. No consta una ficha de tienda verificada. La revisión de distribución está en la documentación de la PR. No se recomienda publicar sin comprobar permisos y política corporativa.
 
 Se reprodujo con transporte simulado un cambio de sesión durante el intercambio del calendario. La respuesta antigua podía aplicarse localmente. La candidata vuelve a comprobar el token antes de enviar y al recibir, también al solicitar el puente. Si el servidor ya confirmó la operación hay que recargar y comprobar la cuenta inicial. Esto no sustituye el aislamiento integral de claves locales ni una prueba real entre usuarios. La rama de auditoría permanece separada de esta PR.
+
+## Verificación de importación
+
+Ejecutar desde la raíz con Node 24, dependencias instaladas y sin datos privados.
+
+    node --test --test-concurrency=2 tests/sap-*.test.mjs experiments/sap-admin/android/tests/probe.test.mjs
+    npm run build
+    python experiments/sap-admin/platform-smoke.py
+
+La última prueba usa Playwright y Chromium local en Linux. Intercepta las solicitudes, simula usuarios y detiene la solicitud de ticket con un error sintético. No prueba SSO, WebView, comunicación nativa, RLS real ni instalación.
+
+La suite específica pasó 163 de 163 casos, incluida la sonda. No se repitió la suite general de 372 de la revisión anterior.
+
+- Un año sin datos mantiene el flujo directo de #105. Se cancela si entretanto aparece contenido local o una operación pendiente. En año existente, actualizar los datos para contrastar no reemplaza el calendario.
+- La sustitución completa y la restauración siguen siendo destructivas. Al confirmar se indican fechas con notas o ediciones manuales, sin enseñar el texto. Las notas automáticas antiguas pueden aparecer en el aviso. La lista es orientativa y no identifica toda diferencia posible. Cancelar para conservar cambios. Antes de aplicar se prevé copia privada.
+- Repetición con dos extracciones sintéticas iguales conserva una instantánea anual, una fila y cero cambios. Mantiene dos entradas de historial. Diciembre vacío permanece vacío. Datos sin publicar se distinguen de incidencias desconocidas.
+- Un retraso de salida se compara con el horario previsto cuando SAP acredita los componentes. Una parte prevista no nula ausente continúa siendo una discrepancia.
+- Dos usuarios simulados conservan instantáneas diferentes. Se rechazan respuestas antiguas, datos de otra cuenta y cambios de sesión durante el intercambio. Pendiente el ensayo real con dos cuentas autorizadas.
+
+No fusionar para ensayar. La fusión en main activaría Pages y puede reemplazar el EXE público. Revertir los commits de esta continuación en orden inverso dentro de la rama de trabajo si fuera necesario. No se aplicaron migraciones ni se sustituyeron binarios.
+
+## Resultado de interfaz y compilación
+
+La exportación de Next terminó. La configuración omite errores de tipos durante el build. El chequeo separado con tsc --noEmit pasó de 15 a 9 errores, seis en app/page.tsx y tres en db y worker. Ninguno en el panel SAP. ESLint limpio en los archivos JS y TS modificados.
+
+Cuatro escenarios automáticos en Chromium con la exportación local. El piloto Android emitió solo una petición de octubre de 2026 y el usuario aprobado sin rol piloto no vio el botón. Windows mostró el enlace antes de la detección y la advertencia de versión al recibir ready. En el perfil iPad de escritorio con cinco puntos táctiles simulados no se ofreció puente ni ante una señal ready. Son simulaciones de interfaz, sin dispositivos ni cuentas reales. iPhone/iPad quedan como investigación pendiente. Ninguna plataforma validada.

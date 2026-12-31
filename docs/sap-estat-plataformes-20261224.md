@@ -1,5 +1,7 @@
 # Còmput · Importació SAP: continuïtat del 24/12/2026, actualitzada el 31/12/2026
 
+> Seguiment de la PR en esborrany: [comprovacions tècniques i prova curta](sap-comprobaciones-109.md). Inclou l’avís de dates afectades, la versió de Windows i els límits de les proves simulades.
+
 ## Actualització del 31/12/2026 (preval sobre el text posterior)
 
 Base revisada: main `3e2d81e`, integrada en aquesta candidata. Es distingeixen tres nivells: **automàtic**, **prova real** i **confirmació de Róber**.

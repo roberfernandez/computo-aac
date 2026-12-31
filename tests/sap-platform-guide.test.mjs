@@ -7,9 +7,9 @@ const guide=readFileSync('app/sap-windows-guide.tsx','utf8');
 // Render the actual component with a minimal JSX runtime, no browser or SAP session.
 const compiled=ts.transpileModule(guide,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
 const jsx=(type,props)=>({type,props});
-const module={exports:{}};
-vm.runInNewContext(compiled,{exports:module.exports,require:()=>({jsx,jsxs:jsx})});
-const render=module.exports.default;
+const fixture={exports:{}};
+vm.runInNewContext(compiled,{exports:fixture.exports,require:()=>({jsx,jsxs:jsx})});
+const render=fixture.exports.default;
 function text(node){if(node==null)return '';if(typeof node==='string')return node;if(Array.isArray(node))return node.map(text).join(' ');return text(node.props?.children);}
 function links(node){if(!node||typeof node!=='object')return [];if(Array.isArray(node))return node.flatMap(links);return [...(node.type==='a'?[node.props.href]:[]),...links(node.props?.children)];}
 test('detected Windows bridge keeps extraction available without reinstall download',()=>{

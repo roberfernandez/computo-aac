@@ -9,7 +9,7 @@ import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session"
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
 import {compareSapToComputo,sapChangeCount,validateSapExport} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
-import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
+import {replacementDates,privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
 import {prepareLocalSapExport} from "../lib/sap-local-export.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
@@ -294,9 +294,10 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [adminPilot,setAdminPilot]=useState(false);
   const [uid,setUid]=useState("");
-  const [desktopBridge,setDesktopBridge]=useState(false);
+  const [bridgeSeen,setDesktopBridge]=useState(false);
   const [windowsBrowser,setWindowsBrowser]=useState<null|{chrome:boolean}>(null);
   const [bridgePlatform,setBridgePlatform]=useState<"checking"|"android"|"desktop"|"unsupported">("checking");
+  const desktopBridge=bridgePlatform==="desktop"&&bridgeSeen;
   const [androidGuide,setAndroidGuide]=useState(false);
   const [confirm,setConfirm]=useState<null|{key:string;before:string;stamp?:string;resolvedCount?:number}>(null);
   const [copies,setCopies]=useState<{storage_key:string;updated_at:string}[]>([]);
@@ -714,6 +715,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       setCalendarProposalError(error instanceof Error?error.message:"No s'ha pogut reconstruir la proposta SAP.");
     }
   }
+  const affectedDates = confirm && !confirm.resolvedCount ? replacementDates(currentPlan) : [];
   const resolvedCount = adminPilot && calendarExists && calendarProposal?.year === year
     ? resolveSapReviewDays(calendarProposal,currentPlan,Array.isArray(currentPeriods)?currentPeriods:[]).dates.length : 0;
   function requestChange(key="",stamp=calendarProposalSource?.extraido){
@@ -954,6 +956,14 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         <p className="text-sm">{confirm.resolvedCount
           ? "Desarem una còpia privada i actualitzarem només aquests dies. Es conserven la resta de dates, els períodes i les notes personals."
           : `Desarem una còpia privada abans de substituir el calendari, les anotacions i els períodes de ${year}. Es conserven els altres anys, el perfil i les nòmines.`}</p>
+        {affectedDates.length>0&&<div className="rounded border border-amber-300/50 p-3 text-sm text-amber-200">
+          <strong>Se substituiran {affectedDates.length} dies amb notes o edicions manuals.</strong>
+          <p>Algunes notes poden ser automàtiques. Si les vols conservar, cancel·la abans de continuar.</p>
+          <details>
+            <summary className="cursor-pointer py-2 underline">Veure les dates afectades</summary>
+            <p>{affectedDates.join(", ")}</p>
+          </details>
+        </div>}
         {!confirm.resolvedCount&&<p className="text-sm text-amber-200">{confirm.key?"Còpia del "+dayFmt(copies.find(c=>c.storage_key===confirm.key)!.updated_at):
           "Els dies només teòrics ("+(calendarProposal?.metrics.daysWithoutActivity??0)+") no acrediten activitat real. Revisa els dotze mesos després d’importar."}</p>}
         <button type="button" className="w-full rounded border p-3" disabled={changing} onClick={()=>setConfirm(null)}>Cancel·lar</button>
@@ -1021,7 +1031,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">
             <p className="font-semibold text-emerald-200">Contrast de les valoracions disponibles</p>
             <p className="mt-1 text-xs text-white/70">
-              {completed>0 ? `${comparison.summary.match} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
+              {completed>0 && comparison.summary ? `${comparison.summary.match} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
               Cada comprovació correspon a un concepte laboral en un mes, no a un dia ni a una nòmina.
             </p>
             <p className="mt-1 text-xs text-white/70">Només es comparen els dies que SAP ja ha valorat i amb dades comparables a Còmput. Si falta un concepte en un dia ja valorat i Còmput en calcula unitats, es mostra la diferència. Els dies encara sense valorar queden fora del contrast.</p>
@@ -1101,7 +1111,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               })}
             </div>
           </details>}
-          {(comparison.summary?.temporal||0)>0&&<p className="text-xs text-sky-200">{comparison.summary.temporal} diferències atribuïbles a la data d&apos;imputació, amb les mateixes unitats totals.</p>}
+          {(comparison.summary?.temporal||0)>0&&<p className="text-xs text-sky-200">{comparison.summary?.temporal} diferències atribuïbles a la data d&apos;imputació, amb les mateixes unitats totals.</p>}
           {comparison.unmapped.length>0&&<details className="rounded border border-white/10 p-2 text-xs text-white/60">
             <summary className="cursor-pointer">Altres conceptes SAP sense equivalència validada</summary>
             <p className="mt-2">{comparison.unmapped.map((r:{category:string})=>r.category).join(", ")}.</p>
