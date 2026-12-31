@@ -88,6 +88,29 @@ async function check(){
  assert.equal((await publish(opts)).state,'conflict');
  assert.deepEqual((await read()).plan,{});
  console.log('Bundle RPC, absence history, stale write and manual conflict OK.');
+ await db.query(fs.readFileSync(__dirname+'/legacy-guard.lab.sql','utf8'));
+ await db.query('set local role authenticated');
+ const current=(await read()).stamps;
+ await save(current);
+ assert.equal((await db.query("delete from computo_sync where storage_key like 'metro-year-%'")).rowCount,0);
+ assert.equal((await db.query("update computo_sync set payload='[]' where storage_key like 'metro-periods-%'")).rowCount,0);
+ await db.query("insert into computo_sync values(auth.uid(),'metro-profile-v1','{}',now())");
+ for(const command of [
+   "insert into computo_sync values(auth.uid(),'metro-year-2029','{}',now())",
+   "insert into computo_sync values(auth.uid(),'metro-periods-2028','[]',now()) on conflict(user_id,storage_key) do update set payload='[]'",
+   "update computo_sync set storage_key='metro-year-2029' where storage_key='metro-profile-v1'"
+ ]){
+   await db.query('savepoint oldclient');
+   await assert.rejects(db.query(command),{code:'42501'});
+   await db.query('rollback to oldclient');
+ }
+ await db.query('reset role');
+ await db.query('delete from solicitudes_acceso');
+ await db.query('set local role authenticated');
+ await db.query('savepoint revoked');
+ await assert.rejects(save(current),{code:'42501'});
+ await db.query('rollback to revoked');
+ console.log('Legacy writes denied, unrelated profile insert and approved joint RPC allowed, revoked RPC denied.');
  console.log('Lab first write, duplicate, update, one absent row and rollback OK.');
  console.log('Reproduced first-write rollback twice. Existing pair, history and stale rejection OK.');
 }
