@@ -53,3 +53,32 @@ En PostgreSQL aislado, la función de v3 inserta dos filas provisionales y compa
 La variante first-write.lab.sql distingue las filas creadas en la propia llamada mediante RETURNING y exige las dos revisiones explícitas. postgres.cjs comprueba en una transacción desechable alta, rechazo de duplicado, actualización y alta con una sola fila ausente, incluido el rechazo sin residuos. No se ha integrado esta variante. Falta distinguir ausencia de datos vacíos en el histórico de restauración y verificar concurrencia entre clientes antiguos y nuevos. Esta función solo agrupa año y periodos, sin hechos de nómina.
 
 Las pruebas de Nòmina de v3 incluyen reglas simuladas. El candidato conserva el estado pendiente para huelga parcial, pero la exportación actual no proporciona los minutos en el campo que espera. No se han cambiado fórmulas. Siguen pendientes las fases independientes 1 y 2, evidencias privadas y ejecución E0–E3.
+
+## Reconstrucciones y pruebas integradas
+
+El [registro de procedencia](../../experiments/auditoria-v3/README.md#reconstrucciones-de-perplexity) sustituye la petición anterior de adjuntos. Se recibieron dos reconstrucciones, con 7 y 10 pruebas respectivamente. No hay evidencia de que reproduzcan las 7 y 12 históricas.
+
+### Calendario y periodos
+
+En 9c6d49b, ejecutar desde la raíz los siguientes comandos.
+
+    node experiments/audit-sync/merge.test.mjs
+    node experiments/audit-sync/bundle.test.mjs
+
+Pasaron 9 y 19 casos. Se conserva la estructura mensual de YearPlan con originales y confirmación. Se distinguen LAUDO de MINI, periodos del año anterior, referencias huérfanas y ediciones simultáneas. Los conflictos devuelven campo, identificador y motivo para revisión manual. El módulo usa un registro local independiente por cuenta y año. Si falta la base, hay errores de cuota, cambia la cuenta o falla la RPC, no hay reintento por clave individual. No debe inferirse una base vacía por la ausencia de caché. Los datos locales pendientes sobreviven a un rechazo o a una edición durante el envío.
+
+Se amplió experiments/auditoria-v3/postgres.cjs con el recorrido desde el módulo hasta la función SQL experimental en PostgreSQL desechable. Se comprobó alta conjunta, lectura de ambas filas, ausencia previa representada por null en el histórico, rechazo P0001 de una revisión obsoleta y conflicto manual al volver a leer. Se revirtió la transacción y se apagó el clúster. La identidad es simulada. La variante SQL todavía admite clientes antiguos con escritura directa.
+
+La aplicación sigue usando su protocolo anterior. Antes de conectarla hacen falta migración y aislamiento de pendientes por cuenta, inicialización con lectura fiable, coordinación entre pestañas, borrados versionados, resolución manual en pantalla, regeneración de hechos y protección de la ruta antigua en el servidor. No activar el protocolo solo en el cliente. No se ha modificado Supabase.
+
+### Huelga parcial y origen
+
+En bcdd08b, los hechos conservan minutos de intervalos de huelga válidos sin contar huecos ni trabajo. Las ediciones manuales y los intervalos dudosos devuelven null. Para los dos pluses se diferencia ausencia de cero observado. Un cero antiguo sin marca de procedencia queda pendiente. No se modificaron las fórmulas económicas. Con el mismo caso sintético, la prueba strike.mjs sobre Nòmina 61abe85 sigue mostrando cero completo. La candidata archivada con reglas simuladas recibe 315 minutos y devuelve importe pendiente. Sigue pendiente el tratamiento en la aplicación de Nòmina y el contraste salarial privado.
+
+La compilación estática terminó. Pasaron 103 pruebas de nueve archivos ejecutados individualmente con Node (payroll-facts, sap-calendar-import, payroll-sync, hourly-adjustments, payroll-summary, plus-convenio-strike, confirmed-corrections, private-corrections y periods). La selección no sustituye la suite general ni confirma los resultados privados de SAP.
+
+Ejecutar python3 experiments/audit-sync/origin.py out/index.html RUTA_NOMINA/dist/index.html sobre las compilaciones locales. Còmput presentó seis scripts integrados y siete con src, sin meta CSP. Nòmina presentó meta CSP y un script con src. Ninguna portada presentó manejadores HTML en línea. Las cabeceras servidas y Ull Safari no se comprobaron. No imponer una política que bloquee los scripts de arranque. Sigue pendiente el protocolo E0–E3 en iPhone.
+
+Para retirar solo el cambio de exportación, revertir bcdd08b tras comprobar dependencias. Los commits de laboratorio y archivo se pueden retirar por separado. Ningún cambio requiere reversión remota de base de datos.
+
+La comprobación independiente tsc --noEmit --incremental false mantiene los 15 diagnósticos de la ejecución anterior. Al ignorar las coordenadas del código, los mensajes coinciden íntegramente. Next omite esta comprobación al compilar.

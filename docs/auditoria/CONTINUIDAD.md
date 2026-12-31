@@ -2,7 +2,11 @@
 
 Estado: desarrollo experimental, ninguna candidata validada. No desplegar ni modificar main o Supabase sin autorización expresa.
 
-## Material de referencia
+## Actualización tras recibir las reconstrucciones
+
+Se recibieron y cotejaron las dos reconstrucciones de Perplexity. No seguir esperando originales para investigar. Se conservan 09d3a87 y el archivo saneado ef2f5ce. El laboratorio 9c6d49b prueba la escritura conjunta, todavía sin activar en la aplicación. bcdd08b mejora la exportación de huelga parcial. La Nòmina actual sigue omitiendo esta deducción. Leer el [estado posterior](REANUDACION.md#reconstrucciones-y-pruebas-integradas) antes de usar las notas iniciales.
+
+## Material de referencia inicial
 Los archivos originales están adjuntos a la conversación de ChatGPT: computo-ios-lab-y-auditoria-v3.zip (incluye v1/v2), computo-fase1-candidata.zip y computo-fase2-candidata.zip. Estado inicial antes del seguimiento. Se previó incorporar los archivos técnicos tras revisión de secretos y datos personales; este repositorio es público. No considerar este documento sustituto del código candidato.
 
 ## Avances reportados
@@ -23,7 +27,7 @@ Continuar sin solicitar confirmación entre pasos de investigación y preparaci�
 
 ## Seguimiento
 
-Ver [reanudación experimental](REANUDACION.md) para resultados independientes, riesgos y bloqueos. Se recuperó v3 con v1 y v2. Faltan los ZIP independientes de las fases 1 y 2.
+Ver [reanudación experimental](REANUDACION.md) para resultados independientes, riesgos y bloqueos. Se recuperó v3 con v1 y v2. Las fases reconstruidas se documentan por separado de las cifras históricas.
 
 ## Recuperación de v3
 
