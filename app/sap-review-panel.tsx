@@ -945,7 +945,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         {!confirm.key&&(calendarProposal&&annualReady&&confirm.stamp===saved?.doc.extraido?
           <div className="rounded-xl bg-white/5 p-3 text-sm">
             <strong className="block text-[#71d7cc]">Proposta preparada · Encara no s’ha desat res</strong>
-            <p>{confirm.resolvedCount ? `${confirm.resolvedCount} dies guardats com a Revisar amb una proposta SAP resolta.`
+            <p>{confirm.resolvedCount ? `${confirm.resolvedCount} dies amb una proposta SAP resolta o detalls SAP confirmats que falten en un servei coincident.`
               : `${calendarProposal.metrics.activityDates} dies amb activitat · ${calendarProposal.metrics.daysWithoutActivity} dies només teòrics`}</p>
             <button type="button" disabled={changing} className="min-h-11 underline" onClick={()=>{
               setConfirm(null);
