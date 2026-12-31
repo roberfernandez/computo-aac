@@ -55,3 +55,7 @@ Android 0.3.5, consulta de octubre de 2026. El usuario confirmó apertura del pu
 ## Actualización anual de 2026 en Android
 
 Tras la actualización, la interfaz muestra una nueva extracción anual activa y diferencias pendientes. El contador suma fechas distintas por concepto y puede incluir diferencias temporales. No acredita errores de nómina. La recuperación del calendario aparece indicada en pantalla. Falta contrastar los totales y las notas previas. Sin sustitución solicitada ni validación global. No se incluyen imágenes ni detalles laborales.
+
+## Contraste DCOM
+
+Prueba sintética en tests/sap-comparison.test.mjs, 27 de 27 pruebas del archivo superadas. El comparador prioriza calendarBaseStatus sobre status. Una valoración de otro concepto permite comparar un DCOM ausente con cero y conservar sapMissing. Un cero explícito carece de esa marca. Sin valoraciones en la fecha se excluye del total comparable. Esto documenta el algoritmo actual. Queda por determinar si SAP ha cerrado la valoración y qué descanso corresponde en cada caso. Sin cambios de cálculo.

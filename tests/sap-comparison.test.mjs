@@ -335,3 +335,22 @@ test("a special-day forecast with unreconciled SAP allocation is not turned into
  assert.equal(row.days[0].sapMissing,undefined);
 });
 
+
+test("DCOM distinguishes a missing concept from explicit zero and unrated dates",()=>{
+ const doc=fixture(),f=facts(),[match,missing,zero,unrated]=f.months[10].days;
+ for(const day of [match,missing,zero,unrated]){
+   day.activity.status="FEST";
+   day.activity.calendarBaseStatus="DCOM";
+ }
+ doc.valoraciones["2026-10"]=[
+   {Date:match.date,LongText:"DCOMs",Number:"1"},
+   {Date:missing.date,LongText:"Plus Convenio",Number:"1"},
+   {Date:zero.date,LongText:"DCOMs",Number:"0"}
+ ];
+ const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==="dcom");
+ assert.deepEqual([row.sap,row.computed,row.difference],[1,3,2]);
+ assert.deepEqual(row.days,[
+   {date:missing.date,sap:0,computed:1,difference:1,sapMissing:true},
+   {date:zero.date,sap:0,computed:1,difference:1}
+ ]);
+});
