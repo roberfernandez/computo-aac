@@ -13,13 +13,13 @@ permissions:
   contents: read
 jobs:
   compile:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && !inputs.sign && github.ref == 'refs/heads/candidate/sap-platforms-audit-20261224')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 42d70f84267a466a9798d935b2d52f50d9a751d1
+          ref: c662eb5b61716ca8801b146ce3e91bef45131531
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -46,12 +46,14 @@ jobs:
           node compile-only.mjs
           bt="$ANDROID_HOME/build-tools/35.0.0"
           "$bt/zipalign" -c 4 _build/aligned.apk
+          unzip -p _build/aligned.apk assets/probe.js | cmp - assets/probe.js
+          sha256sum _build/aligned.apk
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
-          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 8
-          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.3
+          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 11
+          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.6
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.sign
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: aligned-candidate
           path: experiments/sap-admin/android/_build/aligned.apk
@@ -87,7 +89,7 @@ jobs:
           keytool -exportcert -storetype PKCS12 -keystore "$dir/original.p12" -storepass:env STORE_PASSWORD -alias "$alias_name" -file "$dir/cert.der"
           test "$(sha256sum "$dir/cert.der" | cut -d' ' -f1)" = "$expected"
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          apk=computo-pont-tmb-v0.3.3.apk
+          apk=computo-pont-tmb-v0.3.6.apk
           "$signer" sign --ks "$dir/original.p12" --ks-key-alias "$alias_name" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" aligned.apk
           "$signer" verify --verbose --print-certs "$apk" > "$dir/verification"
           grep -Fxq "Signer #1 certificate SHA-256 digest: $expected" "$dir/verification"
@@ -96,7 +98,7 @@ jobs:
           sha256sum "$apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: pont-tmb-0.3.3-candidate
-          path: computo-pont-tmb-v0.3.3.apk
+          name: pont-tmb-0.3.6-candidate
+          path: computo-pont-tmb-v0.3.6.apk
           if-no-files-found: error
           retention-days: 7

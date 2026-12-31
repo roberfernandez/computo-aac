@@ -110,3 +110,19 @@ test("evaluation metadata survives both protocols only as a valid calendar date"
    }
  }
 });
+
+test('short test stores the evaluation date only when included in the verified transfer',async()=>{
+ for(const supportsDate of [false,true]){
+   const doc={...legacyFixture(),employeeNumber:'00000001',evaluatedThrough:'2025-01-01'};
+   if(!supportsDate)delete doc.evaluatedThrough;
+   const data=JSON.stringify(doc),hash=await sha256(data);
+   let stored;
+   const receiver=new Receiver(id,async record=>{stored=record.doc;},{profile:()=>({employeeNumber:'1'})});
+   await receiver.accept({type:'begin',id,length:data.length,count:doc.rows.length,period:doc.period,sha256:hash});
+   await receiver.accept({type:'chunk',id,seq:0,data});
+   const ack=await receiver.accept({type:'end',id});
+   assert.equal(ack.sha256,hash);
+   assert.equal(stored.evaluatedThrough,doc.evaluatedThrough);
+   assert.equal(stored.rows.length,doc.rows.length);
+ }
+});
