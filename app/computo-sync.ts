@@ -223,6 +223,7 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload,updated_at&storage_key=not.like.private-*&user_id=eq.${encodeURIComponent(userId)}`,{headers:headers(session.access_token),cache:"no-store"});
     if(!response.ok) throw new Error(`sync pull ${response.status}`);
     const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
+    if(readSharedSession()?.access_token!==session.access_token)throw new Error("Session changed");
     // Conservative first migration: remote wins for keys already in cloud; otherwise upload local keys.
     // Payroll exports are derived data. Remove only backups confirmed equal to
     // the authenticated cloud snapshot; never prune divergent or calendar backups.
@@ -259,7 +260,63 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     }
     missingCalendars.clear();
     const remoteKeys=new Set(remote.map(r=>r.storage_key));
+    // Apply each calendar and its linked periods as a group. Keep earlier
+    // backups immutable. Roll back synchronous quota failures in reverse order.
+    const groups=new Map<string,typeof remote>();
+    for(const row of remote){
+      const match=/^metro-(?:year|periods)-(\d{4})$/.exec(row.storage_key);
+      if(!match) continue;
+      const rows=groups.get(match[1])??[];
+      rows.push(row);
+      groups.set(match[1],rows);
+    }
+    const blocked=new Set<string>();
+    for(const [year,rows] of groups){
+      const keys=[`metro-year-${year}`,`metro-periods-${year}`];
+      const stale=()=>keys.some(k=>pendingKeys().includes(k)||pendingDeletes().includes(k)||
+        (beforePull.get(k)??null)!==localStorage.getItem(k));
+      const undo:Array<[string,string|null]>=[];
+      try{
+        if(stale() || new Set(rows.map(r=>r.storage_key)).size!==rows.length)
+          throw new Error("Changed calendar");
+        const changes=rows.flatMap(row=>{
+          const k=row.storage_key, old=localStorage.getItem(k);
+          const raw=isDeletedPayload(row.payload)?null:decodePayload(row.payload);
+          if(raw===old)return [];
+          if(old!==null && raw!==null){
+            try{if(sameJson(JSON.parse(old),row.payload))return [];}catch{/* preserve raw */}
+          }
+          return [{k,old,raw}];
+        });
+        for(const {k,old} of changes){
+          if(old===null)continue;
+          const prefix=`computo-sync-backup-v1:${k}`;
+          let backup=prefix, index=0;
+          while(localStorage.getItem(backup)!==null && localStorage.getItem(backup)!==old)
+            backup=`${prefix}:${++index}`;
+          if(localStorage.getItem(backup)===null){
+            put(backup,old);
+            undo.push([backup,null]);
+          }
+        }
+        if(stale())throw new Error("Changed calendar");
+        for(const {k,old,raw} of changes){
+          if(raw===null)localStorage.removeItem(k);
+          else put(k,raw);
+          undo.push([k,old]);
+        }
+      }catch{
+        incomplete=true;
+        keys.forEach(k=>blocked.add(k));
+        if(!beforePull.has(keys[0]))missingCalendars.add(Number(year));
+        for(const [k,old] of undo.reverse()){
+          if(old===null)localStorage.removeItem(k);
+          else localStorage.setItem(k,old);
+        }
+      }
+    }
     for(const row of remote) if(isComputoStorageKey(row.storage_key)) {
+      if(/^metro-(?:year|periods)-\d{4}$/.test(row.storage_key))continue;
       const key=row.storage_key;
       if(pendingKeys().includes(key) || pendingDeletes().includes(key) ||
          (beforePull.get(key)??null)!==localStorage.getItem(key)){
@@ -296,8 +353,9 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
         console.warn("[Còmput AAC] Sin espacio para descargar datos; se conserva la versión local", { key: row.storage_key });
       }
     }
-    const localKeys:string[]=[]; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&isComputoStorageKey(key)&&!remoteKeys.has(key))localKeys.push(key);}
+    const localKeys:string[]=[]; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&isComputoStorageKey(key)&&!remoteKeys.has(key)&&!blocked.has(key))localKeys.push(key);}
     for(const key of localKeys) if(!await pushStorageKey(key)) incomplete=true;
+    if(pendingKeys().some(isComputoStorageKey)||pendingDeletes().some(isComputoStorageKey))incomplete=true;
     onState?.(incomplete?"error":"synced");
   }catch{ onState?.(navigator.onLine ? "error":"offline"); }
 }

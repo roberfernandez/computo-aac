@@ -198,3 +198,44 @@ for(const payload of [{__deleted:true},{old:1}]){
   assert.equal(state,'error');
  });
 }
+
+const periodKey='metro-periods-2026';
+const pair=[{storage_key:yearKey,payload:{updated:true}},{storage_key:periodKey,payload:[{id:'p'}]}];
+test('quota while applying periods restores the calendar and retains an older backup',async()=>{
+ const {values,api}=setup(async()=>({ok:true,json:async()=>pair}),{quota:k=>k===periodKey});
+ const backup='computo-sync-backup-v1:'+yearKey;
+ values.set(backup,'{"older":true}');
+ values.set(yearKey,'{}');values.set(periodKey,'[]');
+ const before=new Map(values);
+ let state;
+ await api.syncComputoStorage(s=>state=s);
+ assert.equal(state,'error');
+ assert.deepEqual(values,before);
+});
+test('pending period blocks the entire downloaded calendar pair',async()=>{
+ const {values,api}=setup(async()=>{
+  values.set(pending,JSON.stringify([periodKey]));
+  return {ok:true,json:async()=>pair};
+ });
+ values.set(yearKey,'{}');values.set(periodKey,'[]');
+ await api.syncComputoStorage();
+ assert.equal(values.get(yearKey),'{}');
+ assert.equal(values.get(periodKey),'[]');
+});
+test('deletion keeps a distinct recoverable copy beside the prior backup',async()=>{
+ const {values,api}=setup(async()=>({ok:true,json:async()=>[{storage_key:yearKey,payload:{__deleted:true}}]}));
+ const backup='computo-sync-backup-v1:'+yearKey;
+ values.set(backup,'{"older":true}');values.set(yearKey,'{}');
+ await api.syncComputoStorage();
+ assert.equal(values.has(yearKey),false);
+ assert.equal(values.get(backup),'{"older":true}');
+ assert.equal(values.get(backup+':1'),'{}');
+});
+test('late response for a previous session is discarded before local writes',async()=>{
+ const {values,api,context}=setup(async()=>{
+  context.readSharedSession=()=>({access_token:'other'});
+  return {ok:true,json:async()=>pair};
+ });
+ await api.syncComputoStorage();
+ assert.equal(values.size,0);
+});
