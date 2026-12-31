@@ -3,9 +3,9 @@
 Estat actual i evidències: [continuïtat SAP](sap-estat-plataformes-20261224.md).
 No hi ha cap fitxa Chrome Web Store verificada per oferir als usuaris. No s'ha autoritzat publicar una extensió ni desplegar la guia candidata de Còmput.
 
-## Pilot Windows 0.2.0
+## Pilot Windows 0.2.1
 
-L'EXE existent a [GitHub Releases](https://github.com/roberfernandez/computo-aac/releases/tag/sap-windows-installer-v0.2.0) és Windows x64 i sense signatura digital. Prepara la carpeta `%LOCALAPPDATA%\ComputoAAC\PontSAPChrome\v0.2.0`, intenta copiar la ruta al porta-retalls i obrir Chrome. No activa l'extensió.
+L'EXE existent a [GitHub Releases](https://github.com/roberfernandez/computo-aac/releases/tag/sap-windows-installer-v0.2.1) és Windows x64 i sense signatura digital. Prepara la carpeta `%LOCALAPPDATA%\ComputoAAC\PontSAPChrome\v0.2.1`, intenta copiar la ruta al porta-retalls i obrir Chrome. No activa l'extensió.
 
 L'usuari autoritzat ha d'obrir `chrome://extensions/`, desactivar una còpia anterior si existeix, activar mode desenvolupador, prémer «Carrega sense empaquetar» i seleccionar la carpeta. Després ha de recarregar Còmput i veure el pont detectat. Si les polítiques o proteccions ho impedeixen, s'atura; no es modifiquen polítiques ni es desactiva seguretat. La consulta sincronitzada continua disponible. No s'ha provat amb SAP real de Windows.
 

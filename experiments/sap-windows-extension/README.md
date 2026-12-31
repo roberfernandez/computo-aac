@@ -1,17 +1,17 @@
-# Còmput AAC · Pont SAP per a Chrome (Windows) — candidata 0.2.0
+# Còmput AAC · Pont SAP per a Chrome (Windows) — candidata 0.2.1
 
 Extensió Manifest V3 que executa el **mateix extractor SAP de l'auxiliar Android**, directament al portal TMB que l'usuari ha obert i autenticat. No és una app de Windows ni un sistema que comparteixi sessions SAP entre treballadors.
 
 ## Objectiu i estat
 
 - **Pilot per a Windows/Chrome. No verificat encara amb una sessió SAP real de Windows.**
-- De moment, el botó Còmput i la funció de tiquets continuen restringits al perfil administrador. **No està habilitat encara per als companys**: és una decisió expressa de seguretat fins a completar la prova d'aïllament per compte.
+- Des del 24/12/2026 el botó de Còmput i la funció de tiquets admeten comptes amb l'accés aprovat, a més del pilot administrador (vegeu [accés de companys](../../docs/sap-colleagues-release-20261224.md)). No hi ha cap prova real amb el compte d'un company a Windows.
 - El codi no conté identificadors d'empleat, dades mèdiques, nòmines individuals ni credencials.
 - Un únic paquet d'extensió podrà servir a tots els usuaris quan el backend emeti tiquets individualment i s'hagi comprovat l'aïllament.
 
 ## Instal·lació a Windows
 
-Extensió candidata **0.2.0**, sense prova real amb SAP de Windows.
+Extensió candidata **0.2.1**, sense prova real amb SAP de Windows.
 La [guia de distribució actual](../../docs/sap-chrome-webstore.md) distingeix l'EXE de prova existent, que només prepara fitxers, de l'activació manual a Chrome (mode desenvolupador i càrrega sense empaquetar). Si l'equip ho bloqueja, aturar-se sense canviar proteccions o polítiques. La nova guia in-app està en una candidata sense desplegar; la consulta sincronitzada es conserva.
 No hi ha cap fitxa Web Store verificada i no s'ha autoritzat publicar-la. Les opcions Private/Unlisted són decisions futures que requereixen revisió i autorització.
 
@@ -39,5 +39,11 @@ La validació en GitHub pot comprovar sintaxi, congruència del protocol, autori
 ## Funcionalitats no incloses
 
 - Publicació i revisió a Chrome Web Store (paquet de pujada preparat, encara no publicat).
-- Autorització general per a companys, encara desactivada al servidor.
 - La sincronització privada de valoracions SAP entre dispositius està implementada a la web Còmput AAC. Les **diferències acceptades** també es desen en l'espai privat de cada usuari. L'extracció directa encara depèn d'un pont compatible (Android o Windows Chrome).
+
+
+## Canvi 0.2.1 · exercicis històrics (30/12/2026)
+
+- Alinea la validació del tiquet Windows amb el servidor: permet exercicis anuals des de 2020 (el servidor continua limitant el màxim a l'any actual).
+- No canvia l'extractor SAP, els filtres per número d'empleat, la validació de les dates, ni el protocol de recepció.
+- Cal instal·lar el pont 0.2.1 per substituir el 0.2.0; la validació real de 2021 queda pendent de Róber.

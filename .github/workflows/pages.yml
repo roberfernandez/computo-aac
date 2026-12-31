@@ -31,7 +31,10 @@ jobs:
           NEXT_PUBLIC_SAP_BRIDGE_CHROME_WEBSTORE_ID: ${{ vars.SAP_BRIDGE_CHROME_WEBSTORE_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: out
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

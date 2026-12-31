@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildSapCalendarProposal,compareCalendarDays} from "../lib/sap-calendar-import.js";
+import {buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
 
 const DAY=86400000;
 const odataDate=(date)=>"/Date("+Date.parse(date+"T00:00:00Z")+")/";
@@ -357,4 +357,221 @@ test("conflicting holiday modalities preserve the day and request review of that
  const p=buildSapCalendarProposal(doc),d=day(p,"2026-02-02");
  assert.equal(d.officialHolidayMode,undefined);assert.equal(d.status,"AGCG");
  assert.ok(p.reviewBeforeAcceptance.some(x=>x.includes("modalitats de festiu")));
+});
+
+test("preserves ordinary SAP theoretical hours separately from manual modifications",()=>{
+ for(const year of [2022,2023,2026]){
+  const doc=makeDocument(year),date=year+"-01-01";
+  assert.equal(day(buildSapCalendarProposal(doc),date).sapSchedule,undefined);
+  const p=buildSapCalendarProposal(doc,{sapSchedulePilot:true}),d=day(p,date);
+  assert.deepEqual(d.sapSchedule,{start:"18:46",end:"00:50",minutes:364});
+  assert.deepEqual(p.yearPlan[1].original[0].sapSchedule,d.sapSchedule);
+  assert.equal(d.special,"NINGUNA");
+ }
+});
+
+test("links early and split late recoveries to the account stated by SAP",()=>{
+  for (const year of [2020,2022,2028]) {
+    const doc=makeDocument(year);
+    const current="Comp. Neg. Periodo Act", previous="Comp. Neg. Per. Anteri";
+    doc.anuales.actividades=[
+      segment("02.05."+year,"18:36","24:50"),segment("02.05."+year,"18:36","18:46",current),
+      segment("03.05."+year,"18:36","24:50"),segment("03.05."+year,"18:36","18:46",previous),
+      segment("04.05."+year,"18:46","25:01"),segment("04.05."+year,"24:50","24:56",current),
+      segment("04.05."+year,"24:56","25:01",current),
+    ];
+    const proposal=buildSapCalendarProposal(doc);
+    for(const [suffix,account,placement,minutes] of [
+      ["02","ACTUAL","INICIO",10],["03","ANTERIOR","INICIO",10],["04","ACTUAL","FINAL",11],
+    ]){
+      const imported=day(proposal,year+"-05-"+suffix);
+      assert.equal(imported.status,"AGCG");
+      assert.equal(imported.modificationAccount,account);
+      assert.equal(imported.modificationPlacement,placement);
+      assert.equal(imported.extraHours*60,minutes);
+      assert.equal(imported.sapRecoveryMinutes,minutes);
+    }
+  }
+});
+
+test("does not recover time across a work gap or conflicting accounts",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:36","20:00"),segment("02.05.2026","20:05","24:50"),
+    segment("02.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","24:50"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Periodo Act"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  for (const date of ["2026-05-02","2026-05-03"]) {
+    assert.equal(day(proposal,date).status,"REVISAR");
+    assert.equal(day(proposal,date).sapRecoveryMinutes,undefined);
+  }
+});
+
+test("counts A disposició as continuous service while preserving the original SAP segment",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","22:50"),segment("02.05.2026","22:50","24:50","A disposició"),
+    segment("03.05.2026","18:36","22:50"),segment("03.05.2026","22:50","24:50","A disposició"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Periodo Act"),
+    segment("04.05.2026","18:46","22:50"),segment("04.05.2026","23:00","24:50","A disposició"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-05-02").status,"AGCG");
+  const source=proposal.provenance.find(x=>x.date==="2026-05-02");
+  assert.equal(source.workSpan.minutes,364);
+  assert.equal(source.activitySegments[1].description,"A disposició");
+  assert.equal(day(proposal,"2026-05-03").sapRecoveryMinutes,10);
+  assert.equal(day(proposal,"2026-05-03").modificationAccount,"ACTUAL");
+  assert.equal(day(proposal,"2026-05-04").status,"REVISAR");
+});
+
+test("preserves summons and partial training as separate service intervals with prior-period recovery",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Citación Empresa"),
+    segment("02.05.2026","20:30","24:50"),
+    segment("02.05.2026","24:50","25:01","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","18:36","19:15"),
+    segment("03.05.2026","18:36","18:46","Comp. Neg. Per. Anteri"),
+    segment("03.05.2026","19:15","23:30","Formación Profesional"),
+    segment("03.05.2026","23:30","24:50"),
+    segment("04.05.2026","","","Formación Profesional"),
+  ];
+  doc.valoraciones={"2026-05":[{Date:odataDate("2026-05-02"),LongText:"Nocturnidad Variable",Number:"3.02"}]};
+  const proposal=buildSapCalendarProposal(doc);
+  const summons=day(proposal,"2026-05-02");
+  assert.deepEqual(summons.sapMixedService,[{description:"Citación Empresa",start:"18:46",end:"20:30"}]);
+  assert.equal(summons.sapRecoveryMinutes,11);
+  assert.equal(summons.modificationAccount,"ANTERIOR");
+  const source=proposal.provenance.find(x=>x.date==="2026-05-02");
+  assert.equal(source.workSpan.endMinutes,1490);
+  assert.equal(source.recovery.minutes,11);
+  const training=day(proposal,"2026-05-03");
+  assert.equal(training.status,"AGCG");
+  assert.deepEqual(training.sapMixedService,[{description:"Formación Profesional",start:"19:15",end:"23:30"}]);
+  assert.equal(training.sapRecoveryMinutes,10);
+  assert.equal(training.modificationAccount,"ANTERIOR");
+  assert.equal(day(proposal,"2026-05-04").status,"FORMACION");
+  doc.valoraciones={};
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
+});
+
+test("rejects a summons interval that overlaps recorded work",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Citación Empresa"),
+    segment("02.05.2026","20:29","24:50"),
+  ];
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-05-02").status,"REVISAR");
+});
+
+test("imports evidenced sick leave across rest days while retaining the calendar and SAP label",()=>{
+  for (const [year,label] of [[2020,"Accidente"],[2022,"Especial COVID19"],[2028,"Accidente"]]) {
+    const doc=makeDocument(year);
+    const date=year+"-05-02";
+    doc.anuales.calendario.find(row=>row.Date===odataDate(date)).Phtd="DCOM";
+    doc.anuales.actividades=[segment("02.05."+year,"","",label)];
+    const p=buildSapCalendarProposal(doc);
+    assert.equal(day(p,date).status,"ENFERMEDAD");
+    assert.equal(day(p,date).baseStatus,"DCOM");
+    assert.equal(day(p,date).sapIncident.label,label);
+    assert.equal(day(p,date).sapPlusConvenio,0);
+  }
+});
+
+test("interprets reduced service using SAP valuations with no inferred presence",()=>{
+  const doc=makeDocument();
+  const date="2026-05-02";
+  doc.anuales.actividades=[segment("02.05.2026","","","Rebajado de Servicio")];
+  doc.valoraciones={"2026-05": [
+    {Date:odataDate(date),LongText:"Nocturnidad Variable",Number:"2.83"},
+    {Date:odataDate(date),LongText:"Cómputo periodo actual",Number:"-0.64"},
+    {Date:odataDate(date),LongText:"Plus Convenio",Number:"1.00"},
+  ]};
+  const p=buildSapCalendarProposal(doc);
+  assert.equal(day(p,date).status,"SERVICIO_REBAJADO");
+  assert.deepEqual(day(p,date).sapIncident,{label:"Rebajado de Servicio",balance:-0.64,night:2.83,nona:null});
+  assert.equal(p.provenance.find(row=>row.date===date).workSpan,null);
+});
+
+test("classifies a partial strike with work, strike and uncovered minutes kept separate",()=>{
+  const doc=makeDocument(2028);
+  const date="2028-05-02";
+  doc.anuales.actividades=[
+    segment("02.05.2028","18:46","19:15"),
+    segment("02.05.2028","19:35","24:50","Huelga Legal"),
+  ];
+  const p=buildSapCalendarProposal(doc);
+  const imported=day(p,date);
+  assert.equal(imported.status,"HUELGA_PARCIAL");
+  assert.deepEqual(imported.sapIncident.worked,[[1126,1155]]);
+  assert.deepEqual(imported.sapIncident.strike,[[1175,1490]]);
+  assert.deepEqual(imported.sapIncident.gaps,[[1155,1175]]);
+  const row=compareCalendarDays(p,{}).find(row=>row.date===date);
+  assert.match(row.explanation,/Treball: 29 min · Vaga: 315 min · Sense activitat identificada: 20 min/);
+  doc.anuales.actividades[1].Campo2="19:00";
+  const conflicting=buildSapCalendarProposal(doc);
+  assert.equal(day(conflicting,date).status,"REVISAR");
+  assert.ok(compareCalendarDays(conflicting,{}).find(r=>r.date===date).reviewFlags.length);
+});
+
+test("preserves partial medical permission and its observed Plus Convenio",()=>{
+  const doc=makeDocument();
+  const date="2026-05-02";
+  doc.anuales.actividades=[
+    segment("02.05.2026","18:46","20:30","Acompanyament mèdic fa"),
+    segment("02.05.2026","20:30","24:50"),
+  ];
+  doc.valoraciones={"2026-05":[{Date:odataDate(date),LongText:"Plus Convenio",Number:"0.50"}]};
+  const p=buildSapCalendarProposal(doc), imported=day(p,date);
+  assert.equal(imported.status,"AGCG");
+  assert.equal(imported.sapPlusConvenio,0.5);
+  assert.equal(imported.sapMixedService[0].description,"Acompanyament mèdic fa");
+});
+
+test("applies only resolved review dates and preserves notes, month originals and periods",()=>{
+  const doc=makeDocument(2020);
+  doc.anuales.actividades=[
+    segment("01.02.2020","18:46","24:50"),segment("02.02.2020","18:46","24:50"),
+    segment("03.02.2020","","","Etiqueta nova"),
+    segment("05.02.2020","18:46","24:50"),segment("06.02.2020","18:46","24:50"),
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  const review = (day,extra={})=>({day,status:"REVISAR",baseStatus:"AGCG",...extra});
+  const first=review(1,{note:"SAP CalendarioSet · original\n\nNota personal"});
+  const plan={2:{original:[first],confirmed:true,days:[first,
+    review(2,{manualEdited:true}),review(3),review(4),{...review(5),status:"AGCG"},review(6,{periodId:"local"})]}};
+  const periods=[{id:"local",kind:"MINI"}];
+  const before=JSON.stringify(plan);
+  const resolved=resolveSapReviewDays(proposal,plan,periods);
+  assert.deepEqual(resolved.dates,["2020-02-01"]);
+  assert.equal(JSON.stringify(plan),before);
+  assert.equal(resolved.plan[2].days[0].status,"AGCG");
+  assert.match(resolved.plan[2].days[0].note,/Nota personal$/);
+  for(let i=1;i<6;i++)assert.equal(resolved.plan[2].days[i],plan[2].days[i]);
+  assert.equal(resolved.plan[2].original,plan[2].original);
+  assert.equal(resolved.plan[2].confirmed,true);
+  assert.equal(resolved.periods,periods);
+  assert.deepEqual(resolveSapReviewDays(proposal,resolved.plan,periods).dates,[]);
+});
+
+test("days SAP has not published are missing data, not incidents",()=>{
+  const doc=makeDocument();
+  for(const date of ["2026-12-30","2026-12-31"]){
+    const row=doc.anuales.calendario.find(item=>item.Date===odataDate(date));
+    row.Phtd="";row.Teorico="";
+  }
+  // An unrecognised code or activity on a blank day is real evidence and must stay visible.
+  doc.anuales.actividades.push({Campo1:activityDate("2026-12-31"),Campo2:"",Campo3:"",Campo4:"Codi desconegut"});
+  doc.anuales.calendario.find(item=>item.Date===odataDate("2026-12-29")).Phtd="XXXX";
+  const proposal=buildSapCalendarProposal(doc);
+  const rows=new Map(compareCalendarDays(proposal,proposal.yearPlan).map(row=>[row.date,row]));
+  assert.equal(rows.get("2026-12-30").result,"Sense dades SAP");
+  assert.deepEqual(rows.get("2026-12-30").reviewFlags,[]);
+  assert.equal(rows.get("2026-12-31").result,"Revisar");
+  assert.equal(rows.get("2026-12-29").result,"Revisar");
+  assert.equal(rows.get("2026-12-28").result,"Només teòric");
 });

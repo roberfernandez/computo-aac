@@ -3,7 +3,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
-import {calendarContext} from './helpers/calendar-context.mjs';
+import {calendarContext,calendarModule} from './helpers/calendar-context.mjs';
 const source=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
 const ast=ts.createSourceFile('page.tsx',source.slice(0,source.indexOf('export default function Home')),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
 const context=await calendarContext();
@@ -98,4 +98,43 @@ test('all other official dates and profiles preserve existing journey, balance a
    }
   }
  }
+});
+
+
+test('historical 30 October 2021 clock-change Saturday applies the long-shift balance to SAP 8h50',()=>{
+ const category=context.calendarCategory(2021,10,30);
+ assert.equal(category.code,'DISSABTE_CANVI_HORA');
+ assert.equal(category.source,'derived');
+ assert.equal(context.calendarCategory(2021,10,23).code,null);
+ const p={...base,contract:'85.81'};
+ const sapSchedule={start:'21:10',end:'06:00',minutes:530};
+ const c=calc(p,day({day:30,sapSchedule}),10,2021);
+ assert.equal(c.shift,'21:10–05:00');
+ assert.equal(c.hours,'8:50');
+ assert.equal(c.workedMinutes,530);
+ assert.equal(c.ordinaryHours,8.83);
+ assert.equal(c.nightHours,8.83);
+ assert.equal(c.horaNona,1);
+ assert.equal(c.value,2.12);
+ assert.equal(c.scheduleReview,false);
+});
+
+test('verified Barcelona holiday markers cover 2020-2027 without estimating unverified years',()=>{
+ const mod=calendarModule();
+ const localDates={
+  2020:[[6,1],[9,24]],2021:[[5,24],[9,24]],2022:[[9,24],[9,26]],
+  2023:[[6,5],[9,25]],2024:[[5,20],[9,24]],2025:[[6,9],[9,24]],
+  2026:[[5,25],[9,24]],2027:[[5,17],[9,24]]
+ };
+ const generalDates={2020:[4,10],2021:[12,8],2022:[4,15],2023:[4,7],
+  2024:[3,29],2025:[4,18],2026:[4,3],2027:[3,26]};
+ for(const [year,dates] of Object.entries(localDates)){
+  assert.equal(mod.hasOfficialHolidayList(Number(year)),true,year);
+  for(const [month,day] of dates)
+   assert.equal(mod.officialHolidayFor(Number(year),month,day),true,year+'-'+month+'-'+day);
+  const [month,day]=generalDates[year];
+  assert.equal(mod.officialHolidayFor(Number(year),month,day),true,year+'-national');
+ }
+ assert.equal(mod.officialHolidayFor(2028,9,24),false);
+ assert.equal(mod.officialHolidayFor(2019,9,24),false);
 });

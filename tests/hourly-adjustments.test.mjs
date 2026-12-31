@@ -110,3 +110,61 @@ test('the real bulk action applies hourly adjustments atomically and restores th
   assert.ok(saved.every(d=>d.special==='NINGUNA'));
 });
 
+
+test('SAP recovery preserves ordinary hours and assigns only the adjustment to its account', () => {
+  const normal = day();
+  const base = calc(normal);
+  for (const account of ['ACTUAL','ANTERIOR']) {
+    const imported = {...normal, special:'MODIFICACION', modificationAccount:account,
+      modificationPlacement:'INICIO', extraHours:10/60, sapRecoveryMinutes:10};
+    const result = calc(imported);
+    assert.equal(result.workedMinutes, base.workedMinutes+10);
+    assert.equal(result.ordinaryHours,base.ordinaryHours);
+    assert.equal(result.nightHours,base.nightHours);
+    assert.equal(c.sapOrdinaryHoursFor(imported,result).sapHours,c.sapOrdinaryHoursFor(normal,base).sapHours);
+    assert.equal(result.value,account==='ACTUAL'?-0.48:base.value);
+    assert.equal(result.creditedMinutes,account==='ANTERIOR'?10:0);
+    assert.equal(calc({...imported,manualEdited:true}).ordinaryHours,Number(((base.workedMinutes+10)/60).toFixed(2)));
+  }
+});
+
+test('SAP summons is service time outside ordinary pay and partial training retains its ordinary hours', () => {
+  const normal=day();
+  const base=calc(normal);
+  const summons={...normal,special:'MODIFICACION',modificationAccount:'ANTERIOR',modificationPlacement:'FINAL',
+    extraHours:11/60,sapRecoveryMinutes:11,sapMixedService:[{description:'Citación Empresa',start:'18:46',end:'20:30'}]};
+  const result=calc(summons);
+  const valued=c.sapOrdinaryHoursFor(summons,result);
+  assert.equal(result.workedMinutes,base.workedMinutes+11);
+  assert.equal(result.creditedMinutes,11);
+  assert.equal(result.value,base.value);
+  assert.equal(result.nightHours,3.02);
+  assert.equal(valued.dayHours,1.50);
+  assert.equal(valued.nightHours,2.83);
+  const training={...normal,special:'MODIFICACION',modificationAccount:'ANTERIOR',modificationPlacement:'INICIO',
+    extraHours:10/60,sapRecoveryMinutes:10,sapMixedService:[{description:'Formación Profesional',start:'19:15',end:'23:30'}]};
+  assert.equal(calc(training).workedMinutes,base.workedMinutes+10);
+  assert.equal(calc(training).ordinaryHours,base.ordinaryHours);
+  assert.equal(calc(training).creditedMinutes,10);
+});
+
+test('SAP incidents preserve the distinction between attendance and recorded economic units', () => {
+  const reduced=day(23,{status:'SERVICIO_REBAJADO',sapPlusConvenio:1,
+    sapIncident:{label:'Rebajado de Servicio',balance:-0.64,night:2.83,nona:null}});
+  const r=calc(reduced);
+  assert.equal(r.workedMinutes,0);
+  assert.equal(r.value,-0.64);
+  assert.equal(r.nightHours,2.83);
+  assert.ok(Number.isNaN(c.sapOrdinaryHoursFor(reduced,r).sapHours));
+  const partial=day(24,{status:'HUELGA_PARCIAL',sapPlusConvenio:0,sapIncident:{
+    label:'Huelga Legal',balance:-0.64,worked:[[1126,1199]],strike:[[1199,1490]],gaps:[]}});
+  const p=calc(partial);
+  assert.equal(p.workedMinutes,73);
+  assert.equal(p.ordinaryHours,1.22);
+  assert.equal(p.value,-0.64);
+  assert.equal(p.nightHours,0);
+  const medical=day(25,{sapPlusConvenio:0.5,
+    sapMixedService:[{description:'Acompanyament mèdic fa',start:'18:46',end:'20:30'}]});
+  assert.equal(c.plusConvenioCount([reduced,partial,medical]),1.5);
+  assert.equal(c.ordinaryBreakdown(medical,'18:46',364).dayHours,1.5);
+});

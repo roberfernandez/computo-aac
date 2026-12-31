@@ -41,6 +41,18 @@ persona o lletra. La resposta confirma el criteri, no un impagament de SAP.
 - No canvien horaris, nocturnitat, còmput, crèdits, calendaris ni dades
   personals. Es mantenen les reserves de temps complet i horaris pendents.
 
+## Cobertura histórica de Barcelona — 2020–2027
+
+Se incorporan listas completas y verificadas de festivos laborales de
+Catalunya y festes locals de Barcelona para 2020–2027. Esto permite resolver
+la elegibilidad de Hora Nona en años SAP históricos y evita mantener
+«Pendiente» cuando el día laborable no es festivo. En particular, el
+07/12/2021 es laborable (Hora Nona = 0) y el 08/12/2021 es festivo.
+
+Las fuentes, las dos fiestas locales de cada año y el criterio de no estimar
+festivos sin publicación oficial quedan documentados en
+[historical-calendar.md](historical-calendar.md).
+
 Nòmina (`roberfernandez/nomina`) actualitza el Diccionari, la descripció
 mensual i el període d’aquesta prima al mateix mes. Continua consumint les
 unitats de Còmput, sense recalcular la jornada, duplicar el percentatge ni

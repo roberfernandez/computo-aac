@@ -98,3 +98,16 @@ test('payroll export sends the exact daily-rounded night hours shown in Còmput'
  assert.equal(out.totals.nightPayableMinutes.value,340);
 });
 
+
+test("historical SAP hours resolve without official calendar and manual calendars are unchanged",()=>{
+ const d={...day,day:2,baseStatus:"AGCG",sapSchedule:{start:"18:46",end:"00:50",minutes:364}};
+ for(const year of [2022,2023]){
+  const c=calcDay(d,[d],year,5,DEFAULT_PROFILE);
+  assert.equal(c.scheduleReview,false);assert.equal(c.shift,"18:46–00:50");assert.equal(c.workedMinutes,364);assert.equal(c.ordinaryHours,6.07);assert.equal(c.nightHours,2.83);
+  const absent={...d,sapSchedule:undefined};assert.equal(calcDay(absent,[absent],year,5,DEFAULT_PROFILE).scheduleReview,true);
+  const rest={...d,status:"FEST"};assert.equal(calcDay(rest,[rest],year,5,DEFAULT_PROFILE).workedMinutes,0);
+ }
+ const current={...day,day:5};const base=calcDay(current,[current],2026,5,DEFAULT_PROFILE);
+ const withSap={...current,sapSchedule:{start:"18:46",end:"00:50",minutes:364}};
+ assert.deepEqual(calcDay(withSap,[withSap],2026,5,DEFAULT_PROFILE),base);
+});

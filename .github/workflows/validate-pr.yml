@@ -16,12 +16,13 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npx eslint app/computo-sync.ts app/tmb-session.ts app/page.tsx app/sap-review-panel.tsx app/rounding-impact-panel.tsx lib/rounding-impact.js
+      - run: npx eslint app/computo-sync.ts app/tmb-session.ts app/page.tsx app/sap-review-panel.tsx app/rounding-impact-panel.tsx lib/rounding-impact.js lib/official-calendar.ts lib/sap-local-export.js
       - run: node --test tests/payroll-sync.test.mjs
       - run: node --test tests/computo-compensaciones.test.mjs
       - run: node --test tests/hourly-adjustments.test.mjs tests/adjustment-clock.test.mjs
       - run: node --test tests/sap-comparison.test.mjs tests/hora-nona.test.mjs
       - run: node --test tests/sap-calendar-import.test.mjs tests/autumn-clock.test.mjs
+      - run: node --test tests/sap-local-export.test.mjs
       - run: node --test tests/rounding-impact.test.mjs
       - run: node --test tests/monthly-pay-concepts.test.mjs tests/plus-convenio-strike.test.mjs tests/computo-language.test.mjs
       - run: node --test tests/letter-calendar.test.mjs tests/periods.test.mjs tests/imported-calendar.test.mjs tests/payroll-facts.test.mjs
@@ -29,9 +30,9 @@ jobs:
       - run: node --test tests/sap-cloud-sync.test.mjs
       - run: node --check experiments/sap-windows-extension/background.mjs && node --check experiments/sap-windows-extension/computo-bridge.js && node --check experiments/sap-windows-extension/portal-monitor.js && node --check experiments/sap-admin/android/build-return.mjs && node --check public/sap-return/receiver.mjs && node --check public/sap-return/protocol.mjs && node --check lib/sap-calendar-import.js
       - run: node --test tests/sap-windows-bridge.test.mjs
-      - run: node --test tests/sap-bridge-onboarding.test.mjs tests/sap-platform-guide.test.mjs tests/sap-repeat-storage.test.mjs tests/sap-import-completion.test.mjs
+      - run: node --test tests/sap-bridge-onboarding.test.mjs tests/sap-platform-guide.test.mjs tests/sap-repeat-storage.test.mjs tests/sap-import-completion.test.mjs tests/sap-import-intent.test.mjs
       - run: node --test tests/sap-difference-reviews.test.mjs tests/worked-holiday-month-boundary.test.mjs
-      - run: node --test tests/private-corrections.test.mjs tests/confirmed-corrections.test.mjs tests/sap-admin-ticket.test.mjs tests/sap-bridge-return.test.mjs experiments/sap-admin/android/tests/probe.test.mjs
+      - run: node --test tests/private-corrections.test.mjs tests/confirmed-corrections.test.mjs tests/sap-admin-ticket.test.mjs tests/sap-approved-access.test.mjs tests/sap-bridge-return.test.mjs experiments/sap-admin/android/tests/probe.test.mjs
       - run: npm run build
         env:
           NEXT_PUBLIC_GIT_SHA: ${{ github.event.pull_request.head.sha }}

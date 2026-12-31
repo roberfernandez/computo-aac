@@ -90,3 +90,12 @@ test('annual return rejects duplicate dates and malformed valuation metadata',()
   v.rows[0].Tmtype={};
   assert.throws(()=>validateDocument(v,127,'2026'));
 });
+
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const page=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+const receiverSource=readFileSync(new URL('../public/sap-return/receiver.mjs',import.meta.url),'utf8');
+const startup=page.match(/let resume=0;[\s\S]*?loadYear\(Number\.isInteger\(resume\)[^\n]+/)[0];
+function run(url,stored=null){let result;const window={location:{href:url},history:{state:null,replaceState(_,__,next){window.location.href=next;}}};vm.runInNewContext(startup,{URL,window,sessionStorage:{getItem:()=>stored,removeItem(){}},INITIAL_YEAR:2026,Date:class extends Date{getFullYear(){return 2026;}},loadYear:y=>result=y});return [result,window.location.href];}
+test('historical SAP return is consumed once; normal launch remains current',()=>{for(const y of [2022,2023,2024,2026]){const [year,url]=run('https://example.test/computo-aac/?sap-return-year='+y);assert.equal(year,y);assert.equal(run(url)[0],2026);}assert.equal(run('https://example.test/computo-aac/')[0],2026);assert.equal(run('https://example.test/computo-aac/?sap-return-year=2099')[0],2026);assert.equal(run('https://example.test/computo-aac/', '2023')[0],2023);});
+test('successful receiver links and redirects to the same verified grant year',()=>{assert.match(receiverSource,/returnUrl=adminPilot\?'\/computo-aac\/\?sap-return-year='\+encodeURIComponent\(String\(grant.year\)\)/);assert.ok(receiverSource.includes("$('back').href=returnUrl"));assert.ok(receiverSource.includes('location.replace(returnUrl)'));assert.ok(receiverSource.includes(":'/computo-aac/'"));});

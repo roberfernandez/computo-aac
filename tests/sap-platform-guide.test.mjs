@@ -18,7 +18,7 @@ test('detected Windows bridge keeps extraction available without reinstall downl
 });
 test('missing Windows bridge offers a fixed pilot release and the complete manual requirements',()=>{
  const view=render({detected:false,chrome:true}),copy=text(view);
- assert.equal(links(view).length,1);assert.match(links(view)[0],/sap-windows-installer-v0\.2\.0\/PontSAP-Windows-Instalador-Prueba-v0\.2\.0\.exe$/);
+ assert.equal(links(view).length,1);assert.match(links(view)[0],/sap-windows-installer-v0\.2\.1\/PontSAP-Windows-Instalador-Prueba-v0\.2\.1\.exe$/);
  for(const term of [/pendent de prova amb SAP real/,/sense signatura digital/,/Mode de desenvolupador/,/Carrega sense empaquetar/,/no desactivis proteccions/,/Chrome Web Store verificada/])assert.match(copy,term);
  assert.doesNotMatch(copy,/altres navegadors no estan comprovats/);
 });
@@ -30,4 +30,17 @@ test('iPad desktop user agent is unsupported and iOS extraction is explicitly pe
  assert.match(panel,/Macintosh\/i\.test\(ua\)&&navigator.maxTouchPoints>1/);
  assert.match(panel,/setBridgePlatform\(ios\?"unsupported"/);
  assert.match(panel,/iPhone\/iPad no disposen de pont SAP/);
+});
+
+test('Windows guide links the installer version that matches the extension source',()=>{
+ const version=JSON.parse(readFileSync('experiments/sap-windows-extension/manifest.json','utf8')).version;
+ assert.ok(links(render({detected:false,chrome:true}))[0].endsWith('-v'+version+'.exe'));
+});
+test('October check is admin and Android only, and never requests or replaces a full year',()=>{
+ const panel=readFileSync('app/sap-review-panel.tsx','utf8'),receiver=readFileSync('public/sap-return/receiver.mjs','utf8');
+ assert.match(panel,/octoberTest\?\{action:"issue",year:2026,scope:"october-test"\}:\{action:"issue",year,scope:"year"\}/);
+ const android=panel.slice(panel.indexOf('{bridgePlatform==="android"&&\n'),panel.indexOf('Descargas de extracciones SAP'));
+ assert.match(android,/\{adminPilot&&[\s\S]*launchSap\(true\)/);
+ assert.equal(panel.split('launchSap(true)').length,2);
+ assert.match(receiver,/store=annual\?'exports':'tests'/);
 });

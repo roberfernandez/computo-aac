@@ -85,7 +85,8 @@ test("pilot welcome follows verified access and late session changes",()=>{
  assert.doesNotMatch(panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")),/commitChange|computo_calendar_swap/);
  assert.match(panel,/window.addEventListener\("storage",changed\)/);
  assert.match(panel,/if\(!active\|\|request!==seq\)return/);
- assert.match(panel,/setAuth\("hidden"\);setUid\(""\);onPilot\(false\)/);
+ assert.match(panel,/setAuth\("hidden"\);setUid\(""\);setAdminPilot\(false\);onPilot\(false\)/);
+ assert.match(panel,/setAdminPilot\(identity\.admin\);setAuth\("owner"\)/);
 });
 
 test("welcome previews the fresh extraction without writing or confirming a comparison",()=>{

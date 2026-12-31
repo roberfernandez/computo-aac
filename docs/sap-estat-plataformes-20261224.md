@@ -1,4 +1,34 @@
-# Còmput · Importació SAP: continuïtat del 24/12/2026
+# Còmput · Importació SAP: continuïtat del 24/12/2026, actualitzada el 31/12/2026
+
+## Actualització del 31/12/2026 (preval sobre el text posterior)
+
+Base revisada: main `3e2d81e`, integrada en aquesta candidata. Es distingeixen tres nivells: **automàtic**, **prova real** i **confirmació de Róber**.
+
+| Plataforma | Automàtic / tècnic | Prova real documentada | Confirmació de Róber |
+|---|---|---|---|
+| Android | APK 0.3.5: signatura, paquet, versió i contingut comprovats | Contrast amb 0.3.3 (18/12). El document d'accés de companys recull que el flux d'administrador funciona, i el d'exercicis històrics que es van actualitzar 2025 i 2024; cap dels dos indica la versió de l'APK | 0.3.5 pendent. Róber va indicar el 24/12 que cap plataforma està validada |
+| Windows | EXE 0.2.1 verificat; guia a la candidata | Cap | Pendent |
+| iPhone/iPad | Sense pont. Investigació pendent | Cap | No aplicable |
+
+Canvis d'aquesta actualització:
+- **Windows 0.2.1.** La guia enllaça l'EXE 0.2.1 (SHA-256 `8955451e537f6b5f7606e1af739b65292fef8a6acfd9722e50d0950a7124db11`, sense signatura digital). Inspeccionat sense executar-lo: els cinc scripts són idèntics a main i el manifest només hi afegeix les icones de l'empaquetat. La 0.2.0 rebutja exercicis anteriors a 2024. El pont respon sempre «0.1.1», de manera que Còmput detecta que existeix però no quina versió és.
+- **Accés.** Des de `d09c4a1` (24/12) el servidor i la web admeten comptes aprovats, no només el pilot administrador. S'ha corregit el text de la guia que deia el contrari.
+- **Prova curta d'octubre.** Botó visible només per al pilot administrador a Android: demana `october-test` per a 2026, que el servidor, l'APK i el receptor ja admetien. Desa el resultat al magatzem `tests` i en mostra registres i data. No toca calendari, anotacions ni còpia anual. Necessita desplegar la web per provar-la al mòbil.
+- **Dies sense informació publicada.** Un dia que SAP retorna buit sortia com a «Revisar» al contrast; ara surt com a «Sense dades SAP». Un codi desconegut o una activitat en aquell dia continua sortint com a «Revisar».
+- **Proves d'importació en any buit.** Tres proves de `sap-import-intent` fallaven a main perquè no coneixien `adminPilot`; no era un error de l'app. Corregides i incloses a CI.
+
+Resultats automàtics: 372 proves, 360 correctes, 11 fallades i 1 omesa. A main, 362, 347, 14 i 1: les 11 fallades són les mateixes i no són de SAP. Build correcte, ESLint dels fitxers modificats net i 15 errors `tsc`, el mateix nombre que a main. No s'ha revisat visualment el panell amb sessió iniciada.
+
+Aïllament entre usuaris: la separació local està coberta per proves. El document d'accés de companys recull una prova SQL amb dues identitats sintètiques sobre `computo_calendar_swap`; no s'ha repetit aquí. Falta una prova real amb dos comptes.
+
+Decisions pendents de Róber:
+- En un **any buit**, el botó importa i desa directament (#105), sense mostrar abans què s'incorporarà. Contradiu el requisit inicial de mostrar-ho; no s'ha canviat.
+- «Començar de zero» substitueix tot l'any, incloses les anotacions, amb confirmació i còpia recuperable. No enumera quines anotacions es perdran.
+
+**Efecte de fusionar aquesta PR:** desplega Còmput a Pages i, com que toca fitxers vigilats per `publish-sap-windows-pilot.yml`, recompila i reemplaça l'EXE 0.2.1 publicat (`--clobber`); el SHA-256 anterior pot canviar. Cal autorització expressa per a totes dues coses.
+
+---
+
 
 Font de referència per reprendre el treball des de qualsevol conversa.
 Branca candidata: `candidate/sap-platforms-audit-20261224`, PR #109 en esborrany.
@@ -35,7 +65,7 @@ L'informe d'iPad/Ull/Miralín no acredita cap funcionalitat SAP.
 2. Descarregar l'APK 0.3.5 existent de Còmput i obrir-la. Android ha d'oferir actualitzar. Si rebutja la instal·lació, aturar i comunicar el text exacte; no desinstal·lar per forçar-la.
 3. Confirmar que ara mostra 0.3.5. Obrir des de la icona i comprovar els tres botons, també amb la mida de lletra habitual: textos complets, mateixa altura i sense superposicions. Fora de Còmput pot indicar que cal obrir-la amb una operació autoritzada: és l'esperat.
 4. Aquesta fase **no consulta SAP ni importa cap any**. Róber ha de confirmar-ne el resultat.
-5. Després preparar una prova de consulta/retorn d'un sol mes: ja existeix `scope: october-test` per octubre 2026 al backend, extractor i receptor (magatzem `tests`, separat de `exports`). La interfície publicada només emet `scope: year`: no presentar-hi un selector mensual inexistent ni demanar a Róber manipular tiquets. Cal preparar una entrada pilot acotada abans de guiar aquesta segona fase. No es considera completada ara.
+5. Després preparar una prova de consulta/retorn d'un sol mes: ja existeix `scope: october-test` per octubre 2026 al backend, extractor i receptor (magatzem `tests`, separat de `exports`). La interfície publicada només emet `scope: year`: no presentar-hi un selector mensual inexistent ni demanar a Róber manipular tiquets. L'entrada pilot acotada ja és a la candidata (31/12), sense desplegar.
 6. Només després comprovar el flux anual, repetició, mesos buits, retards i restauració/anotacions. L'actualització de dades sobre un calendari existent no l'ha de substituir.
 
 ## Windows: distribució comprovada
@@ -60,7 +90,7 @@ Una instal·lació externa ordinària a Windows requereix Web Store i consentime
 
 ## Protecció de dades: què s'ha comprovat
 
-- Tiquets per usuari/any/operació, 15 minuts, emesos només a `computo_sap_admin`; extensió pot verificar però no emetre. No s'han ampliat permisos als companys.
+- Tiquets per usuari/any/operació, 15 minuts; extensió pot verificar però no emetre. (24/12: només `computo_sap_admin`; ampliat després a comptes aprovats, vegeu l'actualització.)
 - Receptor valida el perfil d'empleat, nonce, any, integritat, ordre i compte abans de desar. IndexedDB separa `uid:year`; consum del nonce i substitució són transaccionals.
 - Reimportació: substitueix una còpia anual, no concatena les valoracions. Nova prova executa la funció real `replaceSaved`: dues extraccions iguals mantenen un registre, zero canvis i una sola clau; historial d'extraccions sí que creix (fins a 12). Dues identitats mantenen còpies separades; extracció antiga rebutjada.
 - Anotacions manuals: actualitzar/contrastar no les modifica. La importació automàtica es limita a calendari i períodes buits i rebutja contingut manual encara que `calendarExists` estigui desactualitzat (nova prova). «Començar de zero» sí substitueix tot el calendari després d'una confirmació explícita; no fusiona notes. RPC crea una còpia privada recuperable abans de substituir i compara l'estat esperat. No afirmar que les notes es mantenen dins del calendari nou després d'aquest reemplaçament.

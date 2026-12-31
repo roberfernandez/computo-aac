@@ -22,3 +22,20 @@ test('Chrome extension can verify a signed ticket but cannot issue one',async()=
  assert.equal(preflight.status,204);
  assert.equal(preflight.headers.get('Access-Control-Allow-Origin'),origin);
 });
+
+test('historical SAP years 2020-current retain owner binding and period checks',async()=>{
+ const h=ticketHandler({secret:'synthetic-secret',authenticate:async()=>({id:OWNER}),authorize:async()=>true,now:()=>Date.UTC(2026,11,29)});
+ for(let year=2020;year<=2026;year++){
+  const r=await h(request({action:'issue',year,scope:'year',uid:'other'}));
+  assert.equal(r.status,200);
+  const {grant,ticket}=await r.json();
+  assert.equal(grant.year,year);assert.equal(grant.uid,OWNER);
+  assert.equal((await h(request({action:'verify',ticket},'',null))).status,200);
+ }
+ for(const year of [2019,2027,2023.5,'2023',null])assert.equal((await h(request({action:'issue',year,scope:'year'}))).status,400);
+ assert.equal((await h(request({action:'issue',year:2023,scope:'october-test'}))).status,400);
+ const denied=ticketHandler({secret:'synthetic-secret',authenticate:async()=>({id:OWNER}),authorize:async()=>false,now:()=>Date.UTC(2026,11,29)});
+ assert.equal((await denied(request({action:'issue',year:2023,scope:'year'}))).status,403);
+ const next=ticketHandler({secret:'synthetic-secret',authenticate:async()=>({id:OWNER}),authorize:async()=>true,now:()=>Date.UTC(2027,0,1)});
+ assert.equal((await next(request({action:'issue',year:2027,scope:'year'}))).status,200);
+});

@@ -1,0 +1,3 @@
+# Candidata: retorno SAP al ejercicio solicitado
+
+29/12/2026. Solicitado por Róber: tras descargar SAP en un año histórico, permanecer en ese año; una apertura normal sigue iniciando el ejercicio actual. Se añade el año del grant ya verificado a ambos enlaces de retorno tras guardado correcto. La pantalla consume el parámetro una sola vez. Se mantiene el mecanismo anterior de recuperación de sesión. No se cambian permisos, APK, datos ni cálculos. Pruebas de regresión añadidas al fichero existente; ejecución CI y prueba real pendientes. Rama candidata, no desplegada. El uso directo de horarios SAP es una corrección separada pendiente.
