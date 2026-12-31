@@ -1,4 +1,4 @@
-import { authenticatedUserId, readSharedSession, SUPABASE_PUBLIC_KEY, SUPABASE_URL } from "./tmb-session";
+import {accountStorage as localStorage, authenticatedUserId, readSharedSession, SUPABASE_PUBLIC_KEY, SUPABASE_URL } from "./tmb-session";
 
 export type SyncState = "local" | "syncing" | "synced" | "offline" | "error";
 const PREFIXES = ["metro-payroll-facts-v1-", "metro-year-", "metro-periods-", "metro-prior-", "metro-detector-version-", "metro-cycle-phase-", "metro-calendar-backup-"];

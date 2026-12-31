@@ -49,7 +49,7 @@ import { calendarDownloadPending, deleteStorageKeys, markStorageKeyPending, push
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
 import SapReviewPanel from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
-import {authenticatedUserId,readSharedSession} from "./tmb-session";
+import {accountStorage as localStorage,openAccount,accountCurrent,authenticatedUserId,readSharedSession} from "./tmb-session";
 import {applyAccountCorrections} from "./private-corrections";
 import {
   Table,
@@ -5529,6 +5529,24 @@ function modificationError(d: DayData, days: DayData[], year: number, month: num
 }
 
 export default function Home() {
+  const [state,setState]=useState("checking");
+  useEffect(()=>{
+    let active=true;
+    const check=()=>{if(active&&!accountCurrent())setState("locked")};
+    openAccount().then(()=>{if(active)setState("ready")},()=>{if(active)setState("locked")});
+    window.addEventListener("storage",check);
+    window.addEventListener("pageshow",check);
+    document.addEventListener("visibilitychange",check);
+    const timer=setInterval(check,2000);
+    return ()=>{active=false;clearInterval(timer);window.removeEventListener("storage",check);
+      window.removeEventListener("pageshow",check);document.removeEventListener("visibilitychange",check)};
+  },[]);
+  if(state==="checking")return <p>Comprovant la sessió…</p>;
+  if(state!=="ready")return <button onClick={()=>location.reload()}>Sessió canviada o sense verificar. Torna a carregar.</button>;
+  return <AccountHome/>;
+}
+
+function AccountHome() {
   const [sapPilot,setSapPilot]=useState(false);
   const [year, setYear] = useState(INITIAL_YEAR),
     [month, setMonth] = useState(1),

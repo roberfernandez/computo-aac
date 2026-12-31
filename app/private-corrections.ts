@@ -1,4 +1,4 @@
-import {authenticatedUserId,readSharedSession,SUPABASE_URL,SUPABASE_PUBLIC_KEY,type SharedSession} from "./tmb-session";
+import {accountStorage as localStorage,authenticatedUserId,readSharedSession,SUPABASE_URL,SUPABASE_PUBLIC_KEY,type SharedSession} from "./tmb-session";
 import {migratePrivateCorrection} from "../lib/private-corrections";
 import {markStorageKeyPending,pushStorageKey} from "./computo-sync";
 export async function applyAccountCorrections(uid:string,session:SharedSession){
