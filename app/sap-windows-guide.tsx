@@ -3,7 +3,7 @@
 const VERSION="0.2.1";
 const INSTALLER=`https://github.com/roberfernandez/computo-aac/releases/download/sap-windows-installer-v${VERSION}/PontSAP-Windows-Instalador-Prueba-v${VERSION}.exe`;
 export default function SapWindowsGuide({detected,chrome}:{detected:boolean;chrome:boolean}){
-  if(detected)return <p role="status" className="text-xs text-emerald-200">Pont de Chrome detectat. Pots actualitzar les dades des del portal oficial de TMB. Candidata pendent de prova real amb SAP a Windows.</p>;
+  if(detected)return <p role="status" className="text-xs text-emerald-200">Pont de Chrome detectat. La detecció no confirma la versió. Comprova a <code>chrome://extensions/</code> que hi consta la versió {VERSION} abans de consultar SAP. La 0.2.0 no admet anys anteriors a 2024. Pendent de prova real a Windows.</p>;
   return <div className="space-y-2 rounded border border-white/20 p-3 text-xs">
     <p role="status">No s’ha detectat el pont SAP en aquest navegador. Pots continuar consultant la còpia privada sincronitzada.</p>
     {!chrome&&<p className="text-amber-200">Per provar l’extracció a Windows, obre Còmput amb Google Chrome. Aquest instal·lador està preparat per a Chrome; altres navegadors no estan comprovats.</p>}

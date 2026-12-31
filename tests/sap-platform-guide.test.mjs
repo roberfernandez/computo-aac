@@ -44,3 +44,9 @@ test('October check is admin and Android only, and never requests or replaces a 
  assert.equal(panel.split('launchSap(true)').length,2);
  assert.match(receiver,/store=annual\?'exports':'tests'/);
 });
+test('a bridge ping cannot establish which Windows package is installed',()=>{
+ const copy=text(render({detected:true,chrome:true}));
+ assert.match(copy,/no confirma la versió/);
+ assert.match(copy,/chrome:\/\/extensions/);
+ assert.match(copy,/0.2.1/);
+});

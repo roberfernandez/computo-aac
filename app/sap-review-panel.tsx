@@ -183,7 +183,7 @@ function reviewStorageKey(year:number){return "metro-sap-reviewed-v1-"+year;}
 function reviewHeaders(token:string){return {apikey:SUPABASE_PUBLIC_KEY,Authorization:"Bearer "+token,"Content-Type":"application/json"};}
 async function reviewSession(uid:string){
  const session=readSharedSession();
- if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
+ if(!session||await verifiedOwner()!==uid||readSharedSession()?.access_token!==session.access_token)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
  return session;
 }
 async function annualTransfer(uid:string,doc:ExportDoc,send=false){
@@ -622,10 +622,12 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     setBusy(true);setNotice("");
     try{
       const session=readSharedSession();
-      if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
+      if(!session||await verifiedOwner()!==uid||readSharedSession()?.access_token!==session.access_token)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
       const response=await fetch("https://hhenkvendzengggrgook.supabase.co/functions/v1/sap-admin-ticket",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify(octoberTest?{action:"issue",year:2026,scope:"october-test"}:{action:"issue",year,scope:"year"}),signal:AbortSignal.timeout(15000)});
       const result=await response.json();if(!response.ok)throw Error(result.error||"No s’ha autoritzat el contrast.");
+      if(readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
       await storePending(result.grant);
+      if(readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
       if(desktopBridge){
         // Només viatja el tiquet HMAC, mai credencials ni registres SAP.
         window.postMessage({source:"computo-sap-web-v1",type:"start",ticket:result.ticket},window.location.origin);
@@ -736,6 +738,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     try{
       const session=await reviewSession(uid);
       if(automatic)await syncComputoStorage();
+      if(readSharedSession()?.access_token!==session.access_token)throw Error();
       const keys=["metro-year-"+year,"metro-periods-"+year];
       const prior=keys.map(k=>localStorage.getItem(k));
       const expected=JSON.parse(choice.before);
@@ -758,7 +761,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       if(!response.ok)throw Error();
       committed=true;
       const target=await response.json();
-      if(pending()||keys.some((k,i)=>localStorage.getItem(k)!==prior[i]))throw Error();
+      if(readSharedSession()?.access_token!==session.access_token||pending()||keys.some((k,i)=>localStorage.getItem(k)!==prior[i]))throw Error();
       try{
         localStorage.setItem(keys[0],JSON.stringify(target.plan));
         localStorage.setItem(keys[1],JSON.stringify(target.periods));
