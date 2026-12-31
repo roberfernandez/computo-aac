@@ -9,7 +9,7 @@ function setup(request,{quota=()=>false}={}){
  const context=vm.createContext({exports:{},DOMException,localStorage:storage,navigator:{onLine:true},readSharedSession:()=>({access_token:'synthetic'}),authenticatedUserId:async()=> 'synthetic-user',SUPABASE_URL:'https://example.invalid',SUPABASE_PUBLIC_KEY:'synthetic',fetch:request});
  const source=readFileSync(new URL('../app/computo-sync.ts',import.meta.url),'utf8').replace(/^import .*?;\s*/,'');
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,context);
- return {values,api:context.exports};
+ return {values,api:context.exports,context};
 }
 
 test('quota recovery releases only an equivalent cloud-backed payroll cache and preserves all calendars and backups',async()=>{
@@ -161,3 +161,40 @@ test('download gives calendars priority over verified derived caches',async()=>{
  assert.equal(values.get(target),'{"saved":true}');
  assert.equal(values.get('metro-year-2026'),'{}');
 });
+
+const yearKey='metro-year-2026',pending='computo-sync-pending-v1';
+for(const failure of ['empty','auth','network','http']){
+ test('calendar remains pending after '+failure,async()=>{
+  const {values,api,context}=setup(async()=>{
+   if(failure==='network') throw new Error('offline');
+   return {ok:false,status:503};
+  });
+  if(failure==='empty') context.authenticatedUserId=async()=>null;
+  if(failure==='auth') context.authenticatedUserId=async()=>{throw new Error('expired');};
+  values.set(yearKey,'{}');
+  if(failure==='empty') assert.equal(await api.pushStorageKey(yearKey),false);
+  else await assert.rejects(api.pushStorageKey(yearKey));
+  assert.deepEqual(JSON.parse(values.get(pending)),[yearKey]);
+ });
+}
+test('an acknowledgement cannot clear a newer edit',async()=>{
+ const {values,api}=setup(async()=>{values.set(yearKey,'{"new":1}');return {ok:true};});
+ values.set(yearKey,'{}');
+ assert.equal(await api.pushStorageKey(yearKey),false);
+ assert.deepEqual(JSON.parse(values.get(pending)),[yearKey]);
+});
+for(const payload of [{__deleted:true},{old:1}]){
+ test('late download preserves acknowledged edit '+JSON.stringify(payload),async()=>{
+  const {values,api}=setup(async(_,options)=>{
+   if(options.method==='POST') return {ok:true};
+   values.set(yearKey,'{"new":1}');
+   assert.equal(await api.pushStorageKey(yearKey),true);
+   return {ok:true,json:async()=>[{storage_key:yearKey,payload}]};
+  });
+  values.set(yearKey,'{}');
+  let state;
+  await api.syncComputoStorage(s=>state=s);
+  assert.equal(values.get(yearKey),'{"new":1}');
+  assert.equal(state,'error');
+ });
+}

@@ -100,31 +100,32 @@ async function pushStorageKeyNow(key:string){
   if(!isComputoStorageKey(key)) return false;
   const session=readSharedSession(), raw=localStorage.getItem(key);
   if(raw===null) return false;
-  clearPendingDelete(key);
-  if(!session){ markPending(key); return false; }
+  markPending(key);
+  if(!session) return false;
   const userId=await authenticatedUserId(session); if(!userId) return false;
   const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})});
-  if(!response.ok){ markPending(key); throw new Error(`sync push ${response.status}`); }
+  if(!response.ok) throw new Error(`sync push ${response.status}`);
+  if(localStorage.getItem(key)!==raw || pendingDeletes().includes(key)) return false;
   clearPending(key);
   return true;
 }
 
-// Payroll snapshots are whole-year replacements. Serialize their writes so an
-// older response cannot overwrite a later manual correction on another device.
-const payrollWrites = new Map<string, Promise<boolean>>();
-export function pushStorageKey(key:string): Promise<boolean> {
-  if (!key.startsWith("metro-payroll-facts-v1-")) return pushStorageKeyNow(key);
-  const previous = payrollWrites.get(key) || Promise.resolve(false);
+// Order writes per key within this tab. Other clients still need server revisions.
+const storageWrites = new Map<string, Promise<boolean>>();
+export async function pushStorageKey(key:string): Promise<boolean> {
+  if (!isComputoStorageKey(key)) return Promise.resolve(false);
+  if (localStorage.getItem(key)!==null) markPending(key);
+  const previous = storageWrites.get(key) || Promise.resolve(false);
   const next = previous.catch(() => false).then(() => pushStorageKeyNow(key));
-  payrollWrites.set(key, next);
-  void next.finally(() => { if (payrollWrites.get(key) === next) payrollWrites.delete(key); }).catch(() => {});
+  storageWrites.set(key, next);
+  void next.finally(() => { if (storageWrites.get(key) === next) storageWrites.delete(key); }).catch(() => {});
   return next;
 }
 
 // Upload a generated payroll snapshot without requiring another localStorage copy.
 export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
   if(!key.startsWith("metro-payroll-facts-v1-")) return Promise.resolve(false);
-  const previous = payrollWrites.get(key) || Promise.resolve(false);
+  const previous = storageWrites.get(key) || Promise.resolve(false);
   const next = previous.catch(() => false).then(async () => {
     const session = readSharedSession();
     if(!session) return false;
@@ -135,12 +136,12 @@ export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
       body: JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})
     });
     if(!response.ok) throw new Error(`sync payroll ${response.status}`);
-    clearPendingDelete(key);
-    clearPending(key);
+    if(pendingDeletes().includes(key)) return false;
+    if(localStorage.getItem(key)===raw) clearPending(key);
     return true;
   });
-  payrollWrites.set(key,next);
-  void next.finally(() => {if(payrollWrites.get(key)===next) payrollWrites.delete(key);}).catch(() => {});
+  storageWrites.set(key,next);
+  void next.finally(() => {if(storageWrites.get(key)===next) storageWrites.delete(key);}).catch(() => {});
   return next;
 }
 
@@ -161,7 +162,7 @@ export async function pushCalendarBackupSnapshot(key:string, raw:string): Promis
 export async function deleteStorageKeys(keys:string[]){
   const valid=keys.filter(isComputoStorageKey);
   valid.forEach(key=>{ localStorage.removeItem(key); markPendingDelete(key); });
-  await Promise.all(valid.map(key => payrollWrites.get(key)?.catch(() => false)));
+  await Promise.all(valid.map(key => storageWrites.get(key)?.catch(() => false)));
   const session=readSharedSession(); if(!session) return false;
   const userId=await authenticatedUserId(session); if(!userId) return false;
   for(const key of valid){
@@ -213,6 +214,12 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     }
     // Los cambios hechos sin conexión se suben antes de descargar la nube.
     for(const key of pendingKeys()) if(isComputoStorageKey(key)) await pushStorageKey(key);
+    // A GET may finish after a newer local POST has already cleared its marker.
+    const beforePull=new Map<string,string|null>();
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key && isComputoStorageKey(key)) beforePull.set(key,localStorage.getItem(key));
+    }
     const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload,updated_at&storage_key=not.like.private-*&user_id=eq.${encodeURIComponent(userId)}`,{headers:headers(session.access_token),cache:"no-store"});
     if(!response.ok) throw new Error(`sync pull ${response.status}`);
     const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
@@ -253,6 +260,12 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     missingCalendars.clear();
     const remoteKeys=new Set(remote.map(r=>r.storage_key));
     for(const row of remote) if(isComputoStorageKey(row.storage_key)) {
+      const key=row.storage_key;
+      if(pendingKeys().includes(key) || pendingDeletes().includes(key) ||
+         (beforePull.get(key)??null)!==localStorage.getItem(key)){
+        incomplete=true;
+        continue;
+      }
       if(isDeletedPayload(row.payload)) {
         localStorage.removeItem(row.storage_key);
         clearPending(row.storage_key);
@@ -284,7 +297,7 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
       }
     }
     const localKeys:string[]=[]; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&isComputoStorageKey(key)&&!remoteKeys.has(key))localKeys.push(key);}
-    for(const key of localKeys) await pushStorageKey(key);
+    for(const key of localKeys) if(!await pushStorageKey(key)) incomplete=true;
     onState?.(incomplete?"error":"synced");
   }catch{ onState?.(navigator.onLine ? "error":"offline"); }
 }
