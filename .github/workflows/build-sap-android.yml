@@ -70,24 +70,31 @@ jobs:
             echo "::error::Missing repository secret TMB_SAP_STORE_PASSWORD."
             exit 1
           fi
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           node build-return.mjs
 
       - name: Verify APK version and signing certificate
         working-directory: experiments/sap-admin/android
         run: |
           set -euo pipefail
-          apk="out/computo-pont-tmb-v0.3.5.apk"
+          apk="out/computo-pont-tmb-v0.3.6.apk"
           test -s "$apk"
-          grep -q 'android:versionCode="10"' AndroidManifest.xml
-          grep -q 'android:versionName="0.3.5"' AndroidManifest.xml
+          grep -q 'android:versionCode="11"' AndroidManifest.xml
+          grep -q 'android:versionName="0.3.6"' AndroidManifest.xml
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path not set}}"
+          analyzer="$sdk_root/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id "$apk")" = cat.tmbagent.sapwebviewprobe
+          test "$("$analyzer" manifest version-code "$apk")" = 11
+          test "$("$analyzer" manifest version-name "$apk")" = 0.3.6
+          unzip -p "$apk" assets/probe.js | cmp - assets/probe.js
+          sha256sum "$apk"
           "$sdk_root/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           grep -Fq '078c97340b7358c2272d74db0187a3aa38631eeb752d616f8a162e5c756b3c3f' "$RUNNER_TEMP/apk-signature.txt"
 
       - name: Publish APK as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: computo-pont-tmb-v0.3.5
-          path: experiments/sap-admin/android/out/computo-pont-tmb-v0.3.5.apk
+          name: computo-pont-tmb-v0.3.6
+          path: experiments/sap-admin/android/out/computo-pont-tmb-v0.3.6.apk
           if-no-files-found: error
           retention-days: 30

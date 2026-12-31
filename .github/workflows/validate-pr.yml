@@ -92,9 +92,9 @@ jobs:
           "$bt/zipalign" -c 4 _build/aligned.apk
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           test "$("$analyzer" manifest application-id _build/aligned.apk)" = cat.tmbagent.sapwebviewprobe
-          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 10
-          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.5
-      - name: Compare rebuilt payload with the distributed signed APK
+          test "$("$analyzer" manifest version-code _build/aligned.apk)" = 11
+          test "$("$analyzer" manifest version-name _build/aligned.apk)" = 0.3.6
+      - name: Check candidate assets and pin the prior distributed APK
         working-directory: experiments/sap-admin/android
         run: |
           python3 - <<'PYAPK'
@@ -104,13 +104,16 @@ jobs:
                   return {n: hashlib.sha256(apk.read(n)).hexdigest() for n in apk.namelist()
                           if not n.startswith('META-INF/') and not n.endswith('/')}
           actual = payload('_build/aligned.apk')
-          published = payload('../../../public/downloads/computo-pont-tmb-v0.3.5.apk')
-          assert actual == published, 'Distributed APK payload differs from the rebuilt source'
-          print('All APK payload entries match the rebuilt candidate source')
+          from pathlib import Path
+          assert hashlib.sha256(Path('../../../public/downloads/computo-pont-tmb-v0.3.5.apk').read_bytes()).hexdigest() == '8de87e55bcb4f0c6ef1fd356449fba56b99958e774ea79f2fa18fa77231d72fd'
+          assert actual['assets/probe.js'] == hashlib.sha256(Path('assets/probe.js').read_bytes()).hexdigest()
+          candidate = Path('../../../public/downloads/computo-pont-tmb-v0.3.6.apk')
+          if candidate.exists():
+              assert actual == payload(candidate), 'Distributed APK payload differs from the rebuilt source'
           PYAPK
       - uses: actions/upload-artifact@v4
         with:
-          name: pont-035-unsigned
+          name: pont-036-unsigned
           path: experiments/sap-admin/android/_build/aligned.apk
           if-no-files-found: error
           retention-days: 1

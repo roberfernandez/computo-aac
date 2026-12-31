@@ -42,6 +42,15 @@ final class ChromeReturn {
     if(!callback.equals("https://roberfernandez.github.io/computo-aac/sap-return/")||!operation.matches("[a-f0-9]{32}"))throw new IllegalArgumentException("invalid-callback");
     if(!"https".equals(origin.getScheme())||origin.getHost()==null||origin.getUserInfo()!=null||origin.getQuery()!=null||origin.getFragment()!=null||!("/".equals(origin.getPath())||"".equals(origin.getPath())))throw new IllegalArgumentException("invalid-return-origin");
   }
+  private void preparePayload(String payload) throws Exception {
+      chunks.clear();
+      length=payload.length();
+      if(length<2||length>6*1024*1024)throw new IllegalArgumentException();
+      byte[] digest=MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8));
+      StringBuilder encoded=new StringBuilder();for(byte b:digest)encoded.append(String.format(java.util.Locale.ROOT,"%02x",b&255));hash=encoded.toString();
+      for(int offset=0;offset<payload.length();){int end=Math.min(offset+24000,payload.length());if(end<payload.length()&&Character.isHighSurrogate(payload.charAt(end-1)))end--;chunks.add(payload.substring(offset,end));offset=end;}
+  }
+  private boolean handshakeDone,hasEvaluation;
   void begin(String payload){
     if(connection!=null)return;
     try{
@@ -49,9 +58,8 @@ final class ChromeReturn {
       period=doc.getString("period");count=doc.getJSONArray("rows").length();length=payload.length();
       if(length<2||length>6*1024*1024||count>10000)throw new IllegalArgumentException();
       id=operation;
-      byte[] digest=MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8));
-      StringBuilder encoded=new StringBuilder();for(byte b:digest)encoded.append(String.format(java.util.Locale.ROOT,"%02x",b&255));hash=encoded.toString();
-      for(int offset=0;offset<payload.length();){int end=Math.min(offset+24000,payload.length());if(end<payload.length()&&Character.isHighSurrogate(payload.charAt(end-1)))end--;chunks.add(payload.substring(offset,end));offset=end;}
+      hasEvaluation=doc.has("evaluatedThrough");
+      preparePayload(payload);
       String browser=CustomTabsClient.getPackageName(activity,Collections.singletonList("com.android.chrome"));
       if(browser==null){fail("chrome-unavailable");return;}
       connection=new CustomTabsServiceConnection(){
@@ -97,7 +105,17 @@ final class ChromeReturn {
         if(!id.equals(m.optString("id")))return;
         String type=m.optString("type");
         Log.i("TmbReturn","received="+type);
-        if(type.equals("ready"))send(new JSONObject().put("type","begin").put("id",id).put("length",length).put("count",count).put("period",period).put("sha256",hash));
+        if(type.equals("ready")){
+          if(handshakeDone)return;
+          handshakeDone=true;
+          // Old receivers reject unknown fields. Recompute the digest over exactly what we send.
+          if(hasEvaluation&&!m.optBoolean("acceptsEvaluationDate",false)){
+            JSONObject legacy=new JSONObject(String.join("",chunks));
+            legacy.remove("evaluatedThrough");
+            preparePayload(legacy.toString());
+          }
+          send(new JSONObject().put("type","begin").put("id",id).put("length",length).put("count",count).put("period",period).put("sha256",hash));
+        }
         else if(type.equals("begin-ack")&&next==0)sendNext();
         else if(type.equals("ack")&&m.optInt("seq",-1)==next-1)sendNext();
         else if(type.equals("complete")){

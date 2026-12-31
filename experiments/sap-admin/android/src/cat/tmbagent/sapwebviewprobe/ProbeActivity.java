@@ -103,7 +103,10 @@ public class ProbeActivity extends Activity {
         ScrollView statusScroll = new ScrollView(this);
         statusScroll.addView(status);
         root.addView(statusScroll,new LinearLayout.LayoutParams(-1,dp(102)));
-        address = text("Pont privat · v0.3.1",11,GOLD);
+        String version;
+        try { version=getPackageManager().getPackageInfo(getPackageName(),0).versionName; }
+        catch(android.content.pm.PackageManager.NameNotFoundException e){version="?";}
+        address = text("Pont privat · v"+version,11,GOLD);
         root.addView(address,new LinearLayout.LayoutParams(-1,dp(26)));
         web = new WebView(this);
         root.addView(web,new LinearLayout.LayoutParams(-1,0,1));
@@ -244,13 +247,15 @@ public class ProbeActivity extends Activity {
                 Object decoded=new JSONTokener(value).nextValue();
                 if(!(decoded instanceof String))throw new IllegalArgumentException();
                 String payload=(String)decoded;
+                String limit=new JSONObject(payload).optString("evaluatedThrough","");
+                final String evaluation=limit.isEmpty()?"Fecha de evaluación no disponible":"SAP evaluado hasta "+limit;
                 String config;
                 try(InputStream in=getAssets().open("return-config.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
                     byte[] b=new byte[1024];int n;while((n=in.read(b))!=-1)out.write(b,0,n);config=new String(out.toByteArray(),StandardCharsets.UTF_8);
                 }
                 returnBridge=new ChromeReturn(this,new JSONObject(config).getString("origin"),grant.getString("callback"),grant.getString("nonce"),new ChromeReturn.Listener(){
                     public void status(String text){runOnUiThread(()->status.setText(text));}
-                    public void complete(int count,String hash){status.setText("RETORNO CONFIRMADO · "+count+" registros guardados en Chrome\nIntegridad "+hash.substring(0,12)+" · Còmput actualizado.");}
+                    public void complete(int count,String hash){status.setText("RETORNO CONFIRMADO · "+count+" registros guardados en Chrome\nIntegridad "+hash.substring(0,12)+" · Còmput actualizado.\n"+evaluation);}
                     public void error(String code){status.setText("Retorno pendiente: "+code+"\nLa consulta SAP se ha conservado. La copia anterior de Còmput se conserva.");}
                 });
                 returnBridge.begin(payload);

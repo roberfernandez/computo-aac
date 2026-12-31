@@ -1,4 +1,4 @@
-import {Receiver,matchesProfile} from './protocol.mjs?v=pilot034';
+import {Receiver,matchesProfile} from './protocol.mjs?v=pilot036';
 import {verifiedOwner,verifiedSapIdentity,readPending,transaction} from './storage.mjs';
 const $=id=>document.getElementById(id),id=new URLSearchParams(location.hash.slice(1)).get('request')||'';
 let owner=null,port=null,queue=Promise.resolve(),grant=null,ready=false,adminPilot=false;
@@ -56,7 +56,7 @@ const acceptChannel=event=>{
   port.onmessage=e=>{queue=queue.then(async()=>{
     if(!ready||!checked(grant))throw Error('unauthorized-operation');
     const message=parse(e.data);
-    if(!handshaken){if(message.type!=='hello'||message.id!==id)throw Error('invalid-handshake');handshaken=true;port.postMessage(JSON.stringify({type:'ready',id}));return;}
+    if(!handshaken){if(message.type!=='hello'||message.id!==id)throw Error('invalid-handshake');handshaken=true;port.postMessage(JSON.stringify({type:'ready',id,acceptsEvaluationDate:true}));return;}
     if(message.type==='begin'&&message.period!==(grant.scope==='year'?String(grant.year):grant.year+'-10'))throw Error('wrong-period');
     const reply=await receiver.accept(message);port.postMessage(JSON.stringify(reply));
     if(reply.type==='complete'){$('state').textContent='Dades desades a Còmput';$('detail').textContent=reply.count+' registres · Integritat '+reply.sha256.slice(0,12);$('back').hidden=false;const returnUrl=adminPilot?'/computo-aac/?sap-return-year='+encodeURIComponent(String(grant.year)):'/computo-aac/';$('back').href=returnUrl;setTimeout(()=>location.replace(returnUrl),1200);}
