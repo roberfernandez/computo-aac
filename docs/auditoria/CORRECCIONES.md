@@ -72,3 +72,15 @@ Persisten los fallos previos. No se actualizaron las expectativas para hacerlos 
 ## Comprobaciones finales
 
 Next completó la compilación, incluidos los tipos. Una ejecución simultánea de tsc detectó archivos generados ausentes mientras Next reconstruía .next. Repetido al finalizar con tsc --noEmit terminó con código 0. En esa exportación se repitieron las pruebas móviles de WebKit y la revisión de conflictos en Chromium con una CSP de prueba y sin salida a red. Ambas opciones, la descarga y el rechazo de entradas inválidas funcionaron. vinext se compiló antes del último ajuste de colas. La suite ejecutó los casos nuevos contra el código fuente.
+
+## Continuación tras 91c4602 · Recuperación privada
+
+La presencia de claves antiguas se detecta por nombre. No se lee su contenido para decidir el titular. La interfaz avisa antes de abrir el editor. No borrar el almacenamiento antiguo. Ni la sesión actual ni un número de empleado escrito a mano acreditan propiedad.
+
+Herramienta opcional de revisión exclusivamente local para quien ya dispone de copias privadas y ha verificado su procedencia fuera de la aplicación. No enviar archivos personales al repositorio, a un chat ni a un servicio externo.
+
+    node experiments/audit-sync/recovery.mjs 2021 antiguo.json base.json remoto.json revision.json
+
+antiguo.json es un objeto con los valores originales de metro-year-2021 y metro-periods-2021 como cadenas JSON y la cola computo-sync-pending-delete-v1 si existe. No incluir credenciales. base.json debe representar la última copia común comprobada y remoto.json la copia actual del mismo titular. Ambas requieren year numérico, plan y periods. No inventar la base ni suponer que un valor ausente significa calendario vacío.
+
+La herramienta no identifica al propietario. No extrae archivos del navegador ni modifica copias o cuentas. Genera un archivo privado nuevo compatible con /computo-aac/revisio/ para revisar las diferencias. Los días pueden contener notas privadas. Si faltan copias, hay borrados o enlaces incompatibles, conservar los originales para revisión asistida. Dos pruebas sintéticas en recovery.test.mjs. Reversión mediante retirada de la herramienta y custodia privada de cualquier salida.
