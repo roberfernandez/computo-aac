@@ -1,0 +1,22 @@
+# Continuidad de auditoría — 2026-12-31
+
+Estado: desarrollo experimental, ninguna candidata validada. No desplegar ni modificar main o Supabase sin autorización expresa.
+
+## Material de referencia
+Los archivos originales están adjuntos a la conversación de ChatGPT: computo-ios-lab-y-auditoria-v3.zip (incluye v1/v2), computo-fase1-candidata.zip y computo-fase2-candidata.zip. Pendiente incorporar los archivos técnicos tras revisión de secretos y datos personales; este repositorio es público. No considerar este documento sustituto del código candidato.
+
+## Avances reportados
+Auditoría v3: 80 pruebas reportadas como superadas (56 previas + 24). Fase 1: 7 pruebas reportadas; protección de pendientes ante errores de autenticación/red y edición durante envío. Fase 2: 12 pruebas reportadas; sincronización conjunta experimental, sin fallback inseguro, referencias de periodos. Reproducir resultados antes de integrar. No se ha probado SQL candidato en PostgreSQL real.
+
+## Evidencia directa
+app/computo-sync.ts blob 566442ee44f510bc297d61f6c302a19e9c44f643: pushStorageKeyNow no marca pendiente si authenticatedUserId devuelve vacío o fetch lanza excepción; upsert sin revisión condicional. Serialización de hechos de nómina solo local. RLS de computo_sync consultada: SELECT/INSERT/UPDATE/DELETE restringidos a propietario aprobado; no impide conflictos entre dispositivos propios. page.tsx accesible por rangos mediante conector GitHub.
+
+## Siguiente trabajo
+1. Recuperar ZIP y comprobar hashes, reproducir pruebas, conservar históricos. Enumerar todos los llamantes de pushStorageKey y pushPayrollSnapshot, revisar restauración y borrados. Integrar fase 1 y 2 con pruebas reales y compilación.
+2. Diseñar protección de clientes antiguos, escritura condicional atómica, fusión por día y periodos, conflictos manuales explícitos, sin fallback inseguro. Probar PostgreSQL aislado, no producción. Proteger correcciones SAP 2020/2021/2022; confirmar resultados 2021/2022.
+3. Trazar HUELGA_PARCIAL desde SAP hasta hechos y Nòmina. Distinguir cero de desconocido. No cambiar fórmulas sin nóminas reales.
+4. Revisar origen compartido Còmput/Nòmina/Ull Safari, CSP y autenticación sin costes ni pérdida de comodidad. No hay explotación demostrada.
+5. Mantener laboratorio iOS 0.2.1 y protocolo E0–E3; prueba iPhone real pendiente. Sin Windows, cuotas ni servidores adicionales.
+6. Documentar avances, pruebas, riesgos, reversión y tareas en esta rama. No publicar datos personales, credenciales ni detalles sensibles. No declarar validación sin confirmación expresa del usuario.
+
+Continuar sin solicitar confirmación entre pasos de investigación y preparación local. Detenerse ante cambios en producción o impedimento real.
