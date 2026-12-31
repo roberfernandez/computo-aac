@@ -54,7 +54,7 @@ Android 0.3.5, consulta de octubre de 2026. El usuario confirmó apertura del pu
 
 ## Actualización anual de 2026 en Android
 
-Tras la actualización, la interfaz muestra una nueva extracción anual activa y diferencias pendientes. El contador suma fechas distintas por concepto y puede incluir diferencias temporales. No acredita errores de nómina. La recuperación del calendario aparece indicada en pantalla. La comprobación visual de los totales anuales antes y después pasó. Quedan pendientes las anotaciones manuales y la sincronización entre dispositivos. Sin sustitución solicitada ni validación global. No se incluyen imágenes ni detalles laborales.
+Tras la actualización, la interfaz muestra una nueva extracción anual activa y diferencias pendientes. El contador suma fechas distintas por concepto y puede incluir diferencias temporales. No acredita errores de nómina. La recuperación del calendario aparece indicada en pantalla. La comprobación visual de los totales anuales antes y después pasó. El usuario confirmó en el móvil que una anotación manual previa seguía visible tras la actualización anual. La comprobación se limita a ese caso. Queda pendiente la sincronización entre dispositivos. Sin sustitución solicitada ni validación global. No se incluyen imágenes ni detalles laborales.
 
 ## Contraste DCOM
 
