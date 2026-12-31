@@ -1,0 +1,72 @@
+--- a/src/economics-v2.js
++++ b/src/economics-v2.js
+@@ -30,3 +30,3 @@
+     if(activity){activity.calendarWorkingDay=typeof a.calendarWorkingDay==='boolean'?a.calendarWorkingDay:null;activity.calendarBaseStatus=['AGCG','DCOM','FEST','REVISAR'].includes(a.calendarBaseStatus)?a.calendarBaseStatus:null;activity.officialHolidayMode=['PROPORTIONAL','E'].includes(a.officialHolidayMode)?a.officialHolidayMode:null;activity.permissionKind=a.permissionKind==='FAMILY_MEDICAL_FULL_DAY'?a.permissionKind:null;}
+-    if(activity&&activity.status==='HUELGA_LEGAL'&&a.strike?.version===1){
++    if(activity&&['HUELGA_LEGAL','HUELGA_PARCIAL'].includes(activity.status)&&a.strike?.version===1){
+       const minutes=a.strike.minutes;
+--- a/src/strike-deductions.js
++++ b/src/strike-deductions.js
+@@ -7,3 +7,3 @@
+ 
+-// Whole-day strike only: Còmput supplies the missed shift, never worked hours.
++// For whole-day strikes: Còmput supplies the missed shift, never worked hours.
+ // Hourly prices are based on full-time components; the missed service already
+@@ -14,6 +14,10 @@
+  if(checked.period!==period)throw Error('Fets de vaga d’un altre període');
+- const strikes=checked.days.filter(d=>d.activity?.status==='HUELGA_LEGAL');
+- if(!strikes.length)return {visible:false,expected:0,state:'complete',rows:[],days:[]};
++ const strikes=checked.days.filter(d=>['HUELGA_LEGAL','HUELGA_PARCIAL'].includes(d.activity?.status));
++ const count=new Date(Date.UTC(+period.slice(0,4),+period.slice(5),0)).getUTCDate();
++ const incomplete=checked.days.length!==count||checked.days.some(d=>!d.activity||d.activity.status==='REVISAR');
++ if(!strikes.length)return {visible:false,expected:incomplete?null:0,state:incomplete?'partial':'complete',rows:[],days:[]};
+  const days=strikes.map(d=>{
+   const minutes=d.activity.strike?.minutes??null;
++  if(d.activity.status==='HUELGA_PARCIAL')
++    return {date:d.date,minutes,partial:true,schedule:null,units:null};
+   return {date:d.date,minutes,schedule:d.activity.strike?.schedule??null,units:minutes===null?null:round(minutes/60*STRIKE_RULE.factor)};
+@@ -22,4 +26,2 @@
+  const units=round(days.reduce((n,d)=>n+(d.units??0),0));
+- const count=new Date(Date.UTC(+period.slice(0,4),+period.slice(5),0)).getUTCDate();
+- const incomplete=checked.days.length!==count||checked.days.some(d=>!d.activity||d.activity.status==='REVISAR');
+  const rows=fixedConcepts.map(c=>{
+--- a/src/app-v3.js
++++ b/src/app-v3.js
+@@ -90,2 +90,6 @@
+  const duration=minutes=>minutes===null?'Pendent':`${Math.floor(minutes/60)} h ${String(minutes%60).padStart(2,'0')} min`;
++ if(r.days.some(d=>d.partial)){
++   const entries=r.days.map(d=>`<li>${esc(d.date)} · ${d.partial?'Vaga parcial':'Jornada completa'} · ${duration(d.minutes)}</li>`).join('');
++   return `<section class="strike-section"><h2>Descompte per vaga</h2><article class="pay-card"><h3>Vaga parcial</h3><strong class="amount pending">Pendent de calcular</strong><ul>${entries}</ul><p>Falta confirmar el criteri econòmic de la vaga parcial. El total del mes i la repercussió en les pagues extra queden pendents.</p></article></section>`;
++ }
+  const amount=r.expected===null?'Pendent de calcular':euros(-r.expected);
+--- a/tests/strike-deductions.test.mjs
++++ b/tests/strike-deductions.test.mjs
+@@ -61,3 +61,28 @@
+  f.days[16].activity.status='FEST';assert.equal(ctx.strikeSection({},f,f.period),'');
++ f.days[16].activity={version:1,status:'HUELGA_PARCIAL',strike:{version:1,minutes:315}};
++ const partial=ctx.strikeSection({},f,f.period);
++ assert.match(partial,/Vaga parcial/);assert.match(partial,/5 h 15 min/);assert.match(partial,/Pendent de calcular/);
+  assert.match(source,/strikeSection\(data,facts,period\)/);
+ });
++
++test('partial strike minutes survive parsing without applying the whole-day factor',async()=>{
++ const {forecastStrikeExtras}=await import('../src/strike-extra-forecast.js');
++ const f=month();
++ f.days[16].activity={version:1,status:'HUELGA_PARCIAL',strike:{version:1,minutes:315}};
++ const r=calc(f);
++ assert.equal(r.visible,true);
++ assert.equal(r.days[0].minutes,315);
++ assert.equal(r.days[0].units,null);
++ assert.equal(r.expected,null);
++ const extra=forecastStrikeExtras({facts:f,personal});
++ assert.ok(extra.length>0&&extra.every(x=>x.expected===null));
++ f.days[17].activity=month().days[16].activity;
++ assert.equal(calc(f).days.length,2);
++ assert.equal(calc(f).expected,null);
++ delete f.days[16].activity.strike;
++ assert.equal(calc(f).days[0].minutes,null);
++});
++test('an empty calendar is not evidence of zero strike deductions',()=>{
++ const f=month();f.days=[];
++ assert.equal(calc(f).expected,null);
++});
