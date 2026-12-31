@@ -1025,7 +1025,17 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               {completed>0 ? `${comparison.summary.match} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
               Cada comprovació correspon a un concepte laboral en un mes, no a un dia ni a una nòmina.
             </p>
-            <p className="mt-1 text-xs text-white/70">Només es comparen els dies que SAP ja ha valorat i amb dades comparables a Còmput. Si falta un concepte en un dia ja valorat i Còmput en calcula unitats, es mostra la diferència. Els dies encara sense valorar queden fora del contrast.</p>
+            <p className="mt-1 text-xs text-white/70">Només es comparen les anotacions del mateix dia i concepte amb dades comparables de Còmput. Una anotació explícita de zero sí que es compara; l’absència d’una anotació no és zero i no genera cap diferència.</p>
+            {!!comparison.coverage?.length&&<details className="mt-2 text-xs text-white/70">
+              <summary className="cursor-pointer">Última data amb anotació SAP: {comparison.coverage.map(r=>r.lastDate).sort().at(-1)}</summary>
+              <p className="mt-1">Dates de les últimes anotacions per concepte. No són dates de tancament ni de revisió de SAP.</p>
+              <ul className="mt-1 space-y-1">{comparison.coverage.map(r=><li key={r.concept}>{r.concept}: {r.lastDate}</li>)}</ul>
+            </details>}
+            {!!comparison.unrated?.length&&<details className="mt-2 text-xs text-white/70">
+              <summary className="cursor-pointer">Previsions sense anotació SAP · pendents de contrastar</summary>
+              <p className="mt-1">No es compten com a diferències. Es podran contrastar quan SAP publiqui el concepte.</p>
+              <ul className="mt-1 max-h-48 space-y-2 overflow-y-auto">{comparison.unrated.map(r=><li key={r.period+":"+r.id}>{r.period} · {r.concept}: {r.dates.length} dies<br/>{r.dates.join(", ")}</li>)}</ul>
+            </details>}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg border border-amber-400/25 bg-[#0b2029] p-3">
