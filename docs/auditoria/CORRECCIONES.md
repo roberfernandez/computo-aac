@@ -37,3 +37,9 @@ La compilación estática de Next y la de vinext finalizaron. Con Playwright y W
 El análisis de out/index.html y out/revisio/index.html detectó seis bloques inline por página, ningún manejador HTML y ninguna CSP meta. No se consultaron cabeceras reales. El mismo origen permite a otros scripts leer las claves pese al prefijo. Hace falta revisar todas las aplicaciones del origen, evaluar aislamiento y preparar hashes CSP para cada compilación antes de cualquier despliegue. No se cambió la política del servidor.
 
 Los arneses de ajustes por horas, calendario de letras y períodos ahora extraen las mismas funciones desde AccountHome. Home es el control previo de sesión. Se mantienen las aserciones. Las tres suites pasan por separado. Reversión de las pruebas mediante git revert de este commit, sin efectos sobre datos.
+
+## 8. Segunda revisión de la candidata
+
+Se reprodujeron dos casos adicionales tras los cambios. Una cola dañada se interpretaba como vacía. Un rechazo de la RPC del calendario interrumpía incluso la recepción del perfil independiente. Ahora se detiene la reconciliación ante una cola ilegible y se aísla el par rechazado durante la pasada. Un 403 deja error visible y conserva los dos pendientes sin repetir la petición por cada miembro. Pasan 34 pruebas en tests/payroll-sync.test.mjs. Para revertir, guardar una copia privada antes de retirar este cambio. Una cola ilegible necesita recuperación manual.
+
+La revisión la realiza el mismo asistente con casos separados y contraste con la auditoría externa de fba58ed. Falta un revisor independiente de esta nueva candidata.

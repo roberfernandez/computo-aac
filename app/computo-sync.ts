@@ -5,7 +5,13 @@ const PREFIXES = ["metro-payroll-facts-v1-", "metro-year-", "metro-periods-", "m
 const EXACT = new Set(["metro-profile-v1", "metro-profile-v2"]);
 const PENDING_KEY = "computo-sync-pending-v1";
 const PENDING_DELETE_KEY = "computo-sync-pending-delete-v1";
-function pendingKeys(){ try { const v=JSON.parse(localStorage.getItem(PENDING_KEY)||"[]"); return Array.isArray(v)?v.filter((x):x is string=>typeof x==="string"):[]; } catch { return []; } }
+function readQueue(name:string):string[]{
+  const entries:unknown=JSON.parse(localStorage.getItem(name)??"[]");
+  if(!Array.isArray(entries)||!entries.every(k=>typeof k==="string"&&isComputoStorageKey(k)))
+    throw Error("Invalid local sync queue");
+  return entries;
+}
+function pendingKeys(){return readQueue(PENDING_KEY)}
 function markPending(key:string){
   // A restored key supersedes any deletion queued while the calendar was absent.
   clearPendingDelete(key);
@@ -13,7 +19,7 @@ function markPending(key:string){
 }
 export function markStorageKeyPending(key:string){ if(isComputoStorageKey(key)) markPending(key); }
 function clearPending(key:string){ localStorage.setItem(PENDING_KEY, JSON.stringify(pendingKeys().filter(k=>k!==key))); }
-function pendingDeletes(){ try { const v=JSON.parse(localStorage.getItem(PENDING_DELETE_KEY)||"[]"); return Array.isArray(v)?v.filter((x):x is string=>typeof x==="string"):[]; } catch { return []; } }
+function pendingDeletes(){return readQueue(PENDING_DELETE_KEY)}
 const deleteEpoch=new Map<string,number>();
 function clearPendingDelete(key:string){ localStorage.setItem(PENDING_DELETE_KEY, JSON.stringify(pendingDeletes().filter(k=>k!==key))); }
 export function isComputoStorageKey(key:string){ return EXACT.has(key) || PREFIXES.some(prefix=>key.startsWith(prefix)); }
@@ -276,7 +282,10 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
   const session=readSharedSession(); if(!session){onState?.("local");return;}
   onState?.("syncing");
   try{
+    pendingKeys();
+    pendingDeletes();
     pruneIdenticalBackups();
+    const refused=new Set<string>();
     const userId=await authenticatedUserId(session); if(!userId){onState?.("local");return;}
     requireSession(session);
     // Los borrados pendientes se aplican antes de descargar para que la nube no resucite datos eliminados.
@@ -286,7 +295,13 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
       if(!pendingDeletes().includes(key))continue;
       const year=calendarYear(key);
       if(year){
-        if(!await commitPair(year,session,true))throw Error("Changed during delete");
+        if(refused.has(writeSlot(key)))continue;
+        try{
+          if(!await commitPair(year,session,true))refused.add(writeSlot(key));
+        }catch{
+          requireSession(session);
+          refused.add(writeSlot(key));
+        }
         continue;
       }
       if(localStorage.getItem(key)!==null) { clearPendingDelete(key); markPending(key); continue; }
@@ -299,7 +314,13 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     // Los cambios hechos sin conexión se suben antes de descargar la nube.
     for(const key of pendingKeys()) if(isComputoStorageKey(key)){
       requireSession(session);
-      if(pendingKeys().includes(key))await pushStorageKey(key);
+      if(!pendingKeys().includes(key)||refused.has(writeSlot(key)))continue;
+      try{
+        if(!await pushStorageKey(key))refused.add(writeSlot(key));
+      }catch{
+        requireSession(session);
+        refused.add(writeSlot(key));
+      }
     }
     requireSession(session);
     // A GET may finish after a newer local POST has already cleared its marker.
@@ -333,7 +354,7 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     const payroll=(k:string)=>/^metro-payroll-facts-v1-\d{4}$/.test(k);
     remote.sort((a,b)=>Number(payroll(a.storage_key))-Number(payroll(b.storage_key)));
     const releasable=remote.filter(r=>payroll(r.storage_key)&&!isDeletedPayload(r.payload));
-    let incomplete=false;
+    let incomplete=refused.size>0;
     function put(key:string,raw:string){
       for(;;){
         try{localStorage.setItem(key,raw);return;}
@@ -451,6 +472,7 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     const localKeys:string[]=[]; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&isComputoStorageKey(key)&&!remoteKeys.has(key)&&!blocked.has(key))localKeys.push(key);}
     for(const key of localKeys){
       requireSession(session);
+      if(refused.has(writeSlot(key)))continue;
       if(!await pushStorageKey(key)) incomplete=true;
     }
     requireSession(session);

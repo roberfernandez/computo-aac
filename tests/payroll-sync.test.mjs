@@ -333,3 +333,24 @@ test('a late GET cannot replace an acknowledged revision even for unchanged byte
  assert.equal(values.get(yearKey),'{}');
  assert.deepEqual(JSON.parse(values.get('computo-pair-rev:2026')),stamps);
 });
+test('a refused pair keeps its queue but does not prevent an unrelated profile download',async()=>{
+ const writes=[];
+ const {api,values}=setup(async(url,o)=>{
+  if(o.method==='POST'){writes.push(url);return {ok:false,status:403}}
+  return {ok:true,json:async()=>[{storage_key:'metro-profile-v2',payload:{fresh:true}}]};
+ });
+ values.set(yearKey,'{}');values.set(periodKey,'[]');
+ values.set(pending,JSON.stringify([yearKey,periodKey]));
+ let state;await api.syncComputoStorage(x=>state=x);
+ assert.equal(state,'error');
+ assert.equal(values.get('metro-profile-v2'),'{"fresh":true}');
+ assert.equal(writes.length,1);
+ assert.deepEqual(JSON.parse(values.get(pending)),[yearKey,periodKey]);
+});
+test('corrupt local queue prevents destructive reconciliation',async()=>{
+ const {api,values}=setup(async()=>({ok:true,json:async()=>pair}));
+ values.set(pending,'[');values.set(yearKey,'{"personal":1}');
+ let state;await api.syncComputoStorage(x=>state=x);
+ assert.equal(state,'error');assert.equal(values.get(yearKey),'{"personal":1}');
+ assert.equal(values.get(pending),'[');
+});
