@@ -596,3 +596,46 @@ test("keeps ambiguous surgical leave in review instead of overriding other activ
     assert.ok(proposal.provenance.find(r=>r.date===date).reviewFlags.length);
   }
 });
+
+test("selectively adds confirmed recovery, holiday and training details without replacing existing service",()=>{
+  for(const year of [2020,2028]){
+    const doc=makeDocument(year);
+    const date=n=>year+"-02-"+String(n).padStart(2,"0");
+    const seg=(n,from,to,description)=>({Campo1:activityDate(date(n)),Campo2:from,Campo3:to,Campo4:description});
+    doc.anuales.actividades=[
+      seg(1,"18:46","24:54","Trabajo"),seg(1,"24:50","24:54","Comp. Neg. Periodo Act"),
+      seg(2,"18:46","24:50","Trabajo"),
+      seg(3,"18:46","19:00","Formación Profesional"),seg(3,"19:00","24:50","Trabajo"),
+      seg(4,"18:46","24:54","Trabajo"),seg(4,"24:50","24:54","Comp. Neg. Periodo Act"),
+      seg(5,"18:46","24:54","Trabajo"),seg(5,"24:50","24:54","Comp. Neg. Periodo Act"),
+      seg(6,"18:46","24:50","Trabajo"),
+      seg(7,"18:46","19:00","Formación Profesional"),seg(7,"19:00","24:50","Trabajo"),
+    ];
+    doc.valoraciones={[year+"-02"]:[2,6].map(n=>({Date:odataDate(date(n)),LongText:"Plus Festivo Oficial",Number:"1"}))};
+    const p=buildSapCalendarProposal(doc);
+    const plan=structuredClone(p.yearPlan);
+    const days=plan[2].days;
+    for(const n of [1,4,5])delete days[n-1].sapRecoveryMinutes;
+    delete days[1].officialHolidayMode;
+    delete days[2].sapMixedService;
+    days[3].modificationAccount="ANTERIOR";
+    days[4].manualEdited=true;
+    days[5].officialHolidayMode="E";
+    days[6].sapMixedService=[{description:"Formación Profesional",start:"18:46",end:"19:10"}];
+    days[0].note="Original personal note";
+    const before=JSON.stringify(plan),periods=[];
+    const result=resolveSapReviewDays(p,plan,periods);
+    assert.deepEqual(result.dates,[date(1),date(2),date(3)]);
+    assert.equal(JSON.stringify(plan),before);
+    assert.equal(result.plan[2].original,plan[2].original);
+    assert.equal(result.periods,periods);
+    assert.deepEqual(result.plan[2].days[0],{...days[0],sapRecoveryMinutes:4});
+    assert.deepEqual(result.plan[2].days[1],{...days[1],officialHolidayMode:"PROPORTIONAL"});
+    assert.deepEqual(result.plan[2].days[2],{...days[2],sapMixedService:[{description:"Formación Profesional",start:"18:46",end:"19:00"}]});
+    for(const n of [4,5,6,7])assert.deepEqual(result.plan[2].days[n-1],days[n-1]);
+    assert.deepEqual(resolveSapReviewDays(p,result.plan,periods).dates,[]);
+    const rows=compareCalendarDays(p,result.plan);
+    for(const n of [1,2,3])assert.equal(rows.find(r=>r.date===date(n)).result,"Coincideix");
+    for(const n of [4,5,6,7])assert.equal(rows.find(r=>r.date===date(n)).result,"Diferència");
+  }
+});
