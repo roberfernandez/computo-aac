@@ -52,3 +52,9 @@ El flujo alternativo se ejecutó por error. La primera ejecución se detuvo al p
 Para continuar se necesita autorización para llevar solo la actualización del flujo controlado a main y verificar el entorno de firma del propietario. Revisar antes el despliegue de Pages asociado a main. No incorporar toda la PR para firmar. Confirmar huella del certificado, firmas v2 y v3 y contenido del binario antes de ofrecer la actualización. Mantener el enlace público de 0.3.5. Si Android rechaza la actualización, detener la prueba sin desinstalar. No se presupone que una instalación posterior permita volver a una versión inferior.
 
 La prueba corta se inicia desde Còmput. Mantener visible el aviso del portal y, tras el retorno, volver a la actividad del puente desde recientes para comprobar la fecha. Con el receptor nuevo comprobar también la fecha en la tarjeta de octubre. No es necesario importar el año. Prueba real pendiente.
+
+## Resultado del flujo controlado en main
+
+El cambio e12d40f actualiza solo el procedimiento de compilación y firma. Sustituye la variante de prueba anterior y restringe los dos trabajos a main. La [ejecución manual 53004706989](https://github.com/roberfernandez/computo-aac/actions/runs/53004706989) reprodujo la misma huella sin firma. El trabajo aislado se detuvo por ausencia de STORE antes de leer el certificado. El flujo no distribuye la APK firmada. Pages permaneció en 776ae5d.
+
+Antes de restaurar los secretos del entorno pont-tmb-signing, limitarlo a la rama main y configurar revisión del propietario. En esta revisión GitHub informó de que no había reglas de protección. Restaurar los secretos desde la copia privada siguiendo la guía anterior y repetir el trabajo fallido. Para entregar el binario se deberá acordar un canal privado.
