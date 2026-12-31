@@ -1481,7 +1481,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
             scheduledOrdinarySapDayHours: metric(scheduledOrdinary.dayHours,"h"),
             scheduledOrdinarySapNightHours: metric(scheduledOrdinary.nightHours,"h"),
           } : {}),
-          nightPayableMinutes: metric(schedulePending || c.nightReason ? NaN : c.nightPayableMinutes, "min"),
+          nightPayableMinutes: metric(schedulePending || c.nightReason ? NaN : c.nightPayableMinutes ?? NaN, "min"),
           nightPayableHours: metric(schedulePending || c.nightReason ? NaN : c.nightHours, "h"),
           horaNonaHours: metric(schedulePending ? NaN : c.horaNona, "h"),
           // This is the existing Plus Festiu counter, not an invented second economic entitlement.
@@ -1491,8 +1491,8 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
           workedHolidayDays: metric(NaN, "day"),
         } };
     });
-    const totals = Object.fromEntries(["ordinaryHours", "nightPayableMinutes", "nightPayableHours", "horaNonaHours", "plusFestiuDays", "specialRetributiveDays", "plusConveniDays", "workedHolidayDays"].map(key => {
-      const values = days.map(d => d.metrics[key as keyof typeof d.metrics]);
+    const totals = Object.fromEntries((["ordinaryHours", "nightPayableMinutes", "nightPayableHours", "horaNonaHours", "plusFestiuDays", "specialRetributiveDays", "plusConveniDays", "workedHolidayDays"] as const).map(key => {
+      const values = days.map(d => d.metrics[key]);
       const known = values.filter(v => v.state === "known"), missing = daysInMonth(year, month) - days.length;
       return [key, { unit: values[0]?.unit ?? (key === "nightPayableMinutes" ? "min" : key.endsWith("Days") ? "day" : "h"), value: known.length ? known.reduce((sum, v) => sum + (v.value ?? 0), 0) : null, known: known.length, pending: values.length - known.length, missing }];
     }));
@@ -6361,7 +6361,7 @@ export default function Home() {
         : { ...plan };
     for (let m = 1; m <= 12; m++) {
       if (!next[m]) continue;
-      const changed = next[m].days.map((d) => {
+      const changed = next[m].days.map((d): DayData => {
         const date = new Date(year, m - 1, d.day, 12),
           cycleBase =
             cyclePhase !== undefined
@@ -8511,7 +8511,7 @@ function MonthView({
             <span>Hores ordinàries</span>
             <strong>{computoText(formatHours(monthOrdinaryHours))}</strong>
           </div>}
-          {(!Number.isFinite(monthNightHours) || monthNightHours > 0 || calculations.some(({ c }) => c.scheduleReview || (c.nightReason && c.nightOverlapMinutes > 0))) && <div className="month-kpi night">
+          {(!Number.isFinite(monthNightHours) || monthNightHours > 0 || calculations.some(({ c }) => c.scheduleReview || (c.nightReason && (c.nightOverlapMinutes ?? 0) > 0))) && <div className="month-kpi night">
             <span>
               <Moon size={13} />
               Nocturnitat variable

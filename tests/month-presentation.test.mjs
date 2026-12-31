@@ -11,7 +11,7 @@ const ast=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.S
 const before=source.indexOf('export default function Home');
 const selected=ast.statements.filter(n=>!ts.isImportDeclaration(n)&&(n.end<before||(ts.isFunctionDeclaration(n)&&['AnnualView','AnnualStat'].includes(n.name.text))));
 const stub=({children})=>React.createElement('span',null,children);
-const c=vm.createContext({React,Badge:stub,Checkbox:stub,CheckCircle2:stub,PencilLine:stub,Moon:stub,CalendarDays:stub});
+const c=vm.createContext({process:{env:{}},React,Badge:stub,Checkbox:stub,CheckCircle2:stub,PencilLine:stub,Moon:stub,CalendarDays:stub});
 vm.runInContext(ts.transpileModule(selected.map(n=>n.getText(ast)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText,c);
 test('unrelated recognition, calculation and storage helpers remain byte-for-byte unchanged',()=>{
  const old=execFileSync('git',['show','babce34cc41512c5b33cdac58a8531f3e4843d8b:app/page.tsx'],{encoding:'utf8',cwd:new URL('../',import.meta.url)});

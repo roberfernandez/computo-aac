@@ -985,7 +985,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
           <div className="rounded-lg border border-emerald-400/20 bg-[#0b2029] p-3">
             <p className="font-semibold text-emerald-200">Contrast de les valoracions disponibles</p>
             <p className="mt-1 text-xs text-white/70">
-              {completed>0 ? `${comparison.summary.match} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
+              {completed>0 ? `${comparison.summary?.match ?? 0} de ${completed} comprovacions completades coincideixen.` : "El contrast es fa quan SAP i Còmput tenen dades comparables."}
               Cada comprovació correspon a un concepte laboral en un mes, no a un dia ni a una nòmina.
             </p>
             <p className="mt-1 text-xs text-white/70">Només es comparen els dies que SAP ja ha valorat i amb dades comparables a Còmput. Si falta un concepte en un dia ja valorat i Còmput en calcula unitats, es mostra la diferència. Els dies encara sense valorar queden fora del contrast.</p>
@@ -1065,7 +1065,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               })}
             </div>
           </details>}
-          {(comparison.summary?.temporal||0)>0&&<p className="text-xs text-sky-200">{comparison.summary.temporal} diferències atribuïbles a la data d&apos;imputació, amb les mateixes unitats totals.</p>}
+          {(comparison.summary?.temporal||0)>0&&<p className="text-xs text-sky-200">{comparison.summary?.temporal} diferències atribuïbles a la data d&apos;imputació, amb les mateixes unitats totals.</p>}
           {comparison.unmapped.length>0&&<details className="rounded border border-white/10 p-2 text-xs text-white/60">
             <summary className="cursor-pointer">Altres conceptes SAP sense equivalència validada</summary>
             <p className="mt-2">{comparison.unmapped.map((r:{category:string})=>r.category).join(", ")}.</p>

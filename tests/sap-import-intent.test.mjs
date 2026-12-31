@@ -20,7 +20,7 @@ function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,sta
   localStorage:storage,beginSapImportIntent,readSapImportIntent,clearSapImportIntent,
   useEffectEvent:fn=>fn,setSwapError:v=>result.error=v,setDirectImport:v=>result.waiting=v,
   setImportTick:fn=>result.ticks=fn(result.ticks),setSapSyncRetry:()=>{},
-  buildSapCalendarProposal:doc=>({year:doc.ano,yearPlan:{},periods:[]}),autumnShift:undefined,
+  buildSapCalendarProposal:doc=>({year:doc.ano,yearPlan:{},periods:[]}),autumnShift:undefined,adminPilot:false,
   commitChange:async value=>result.commits.push(value),
   launchSap:async()=>{result.launches++;return true;}
  });
