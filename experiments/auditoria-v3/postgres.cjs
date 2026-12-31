@@ -91,6 +91,21 @@ async function check(){
  await db.query(fs.readFileSync(__dirname+'/legacy-guard.lab.sql','utf8'));
  await db.query('set local role authenticated');
  const current=(await read()).stamps;
+ const args={p_year:2028,p_expected:current,p_plan:local.plan,p_periods:local.periods};
+ for(const invalid of [
+   {...args,p_periods:[]},
+   {...args,p_plan:{}},
+   {...args,p_periods:[...local.periods,...local.periods]},
+   {...args,p_periods:[{...local.periods[0],kind:'MINI'}]},
+   {...args,p_periods:[{...local.periods[0],start:'2028-01-02',end:'2028-01-02'}]},
+   {...args,p_plan:{1:{days:[...local.plan[1].days,...local.plan[1].days]}}}
+ ]){
+   await db.query('savepoint invalidpair');
+   await assert.rejects(commit(invalid),{code:'22023'});
+   await db.query('rollback to invalidpair');
+   assert.deepEqual((await read()).stamps,current);
+ }
+ console.log('Server rejected six invalid calendar pairs without changing revisions.');
  await save(current);
  assert.equal((await db.query("delete from computo_sync where storage_key like 'metro-year-%'")).rowCount,0);
  assert.equal((await db.query("update computo_sync set payload='[]' where storage_key like 'metro-periods-%'")).rowCount,0);

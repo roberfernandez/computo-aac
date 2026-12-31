@@ -16,6 +16,43 @@ begin
   end if;
   if p_year is null or p_year not between 2000 and 2100 or jsonb_typeof(p_plan) is distinct from 'object'
      or jsonb_typeof(p_periods) is distinct from 'array' then raise exception 'invalid request'; end if;
+  -- Reject inconsistent references even when a caller skips the client checks.
+  if exists (
+    select 1 from jsonb_array_elements(p_periods) p
+    where jsonb_typeof(p->'id') is distinct from 'string' or p->>'id'=''
+       or coalesce(p->>'kind','') not in ('RJ','MINI','VACACIONES','PATERNIDAD','VAC_ANTERIOR')
+       or coalesce(p->>'start','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+       or coalesce(p->>'end','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+       or (p->>'start')::date > (p->>'end')::date
+  ) or jsonb_array_length(p_periods) <> (select count(distinct p->>'id') from jsonb_array_elements(p_periods) p)
+  then raise exception 'invalid periods' using errcode='22023'; end if;
+
+  if exists (
+    select 1 from jsonb_each(p_plan) m
+    where m.key !~ '^([1-9]|1[0-2])$' or jsonb_typeof(m.value->'days') is distinct from 'array'
+  ) then raise exception 'invalid month' using errcode='22023'; end if;
+
+  if exists (
+    with days as (
+      select m.key, d, make_date(p_year,m.key::int,(d->>'day')::int) as dt
+      from jsonb_each(p_plan) m cross join lateral jsonb_array_elements(m.value->'days') d
+    ), periods as (select value as p from jsonb_array_elements(p_periods))
+    select 1 from days full join periods on d->>'periodId'=p->>'id'
+    where d is null or dt is null or jsonb_typeof(d->'day') is distinct from 'number'
+       or (d ? 'periodId' and (
+         jsonb_typeof(d->'periodId') is distinct from 'string' or p is null
+         or dt not between (p->>'start')::date and (p->>'end')::date
+         or not coalesce(case
+           when p->>'periodYear'='ANTERIOR' and p->>'kind' in ('MINI','VACACIONES')
+             then d->>'status'='VAC_ANTERIOR' and d->>'priorOrigin'=p->>'kind'
+           when p->>'kind'='MINI' then d->>'status' in ('LAUDO','MINI')
+           when p->>'kind'='VAC_ANTERIOR' and p ? 'priorOrigin'
+             then d->>'status'='VAC_ANTERIOR' and d->>'priorOrigin'=p->>'priorOrigin'
+           else d->>'status'=p->>'kind' end,false)))
+    union all select 1 from days group by dt having count(*)>1
+    union all select 1 from days where d->>'status'='LAUDO' and d ? 'periodId'
+      group by d->>'periodId' having count(*)>1
+  ) then raise exception 'invalid links' using errcode='22023'; end if;
   -- crea filas vacías si faltan (igual que la RPC actual) y bloquea ambas en orden fijo
   with added as (insert into public.computo_sync(user_id,storage_key,payload,updated_at)
     values(owner_id,ykey,'{}',now()),(owner_id,pkey,'[]',now()) on conflict(user_id,storage_key) do nothing returning storage_key)
