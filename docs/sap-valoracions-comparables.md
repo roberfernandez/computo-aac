@@ -1,3 +1,11 @@
+## Criterio candidato para la PR 109
+
+Se sustituye la inferencia histórica de cero por ausencia. Si falta un concepto esperado en un día con otras valoraciones, se muestra pendiente fuera del contador y de las sumas comparables. Los ceros explícitos sí se comparan. Las revisiones antiguas de ceros pueden reabrirse porque antes no distinguían su origen. Sin plazos ni excepciones personales.
+
+El comparador admite una fecha oficial opcional `evaluatedThrough` (ISO, inclusiva). Las filas posteriores quedan aparte. Los receptores actuales de Android y Windows no transmiten ese campo. Falta identificar la fuente oficial en el portal y probar su transporte. La fecha de descarga y la última fila no acreditan el cierre. Sin fecha oficial, una fila explícita aún podría ser provisional.
+
+Pruebas sintéticas de ausencia, cero, revisión y avance del límite. Reversión mediante git revert del cambio, sin migración. El historial siguiente describe el criterio anterior.
+
 # Contraste de días ya calificados por SAP
 
 **Actualització 15/12/2026:** la fitxa I-53 i la resposta d’Administració de

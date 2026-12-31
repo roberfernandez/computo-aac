@@ -178,14 +178,14 @@ test("an annual calendar and successful extraction without valuations create no 
  assert.equal(JSON.stringify({doc,f}),before);
 });
 
-test("a rated day reveals an omitted concept while another unrated day is excluded",()=>{
+test("an omitted concept stays pending on a rated day and an unrated day is excluded",()=>{
  const doc=fixture(),f=facts();
  doc.valoraciones['2026-10']=doc.valoraciones['2026-10'].filter(r=>r.LongText==='Plus Convenio');
  f.months[10].days[1].metrics.plusConveniDays.value=1;
  const report=compareSapToComputo(validateSapExport(doc),f);
  const nona=report.rows.find(r=>r.id==='horaNonaHours');
- assert.equal(nona.status,'diff');assert.equal(nona.pendingDays,0);
- assert.deepEqual(nona.days,[{date:'2026-10-01',sap:0,computed:.5,difference:.5,sapMissing:true}]);
+ assert.equal(nona.status,'pending');assert.equal(nona.pendingDays,1);
+ assert.deepEqual(nona.days,[]);assert.deepEqual(nona.missingSapDates,['2026-10-01']);assert.equal(nona.sap,null);
  const row=report.rows.find(r=>r.id==='plusConveniDays');
  assert.equal(row.status,'match');assert.equal(row.pendingDays,0);
  assert.equal(row.sap,1);assert.equal(row.computed,1);
@@ -244,8 +244,8 @@ test("qualification is per day for every directly comparable concept, without mo
    }
    const before=JSON.stringify(doc),report=compareSapToComputo(validateSapExport(doc),f);
    const row=report.rows.find(r=>r.id===id);
-   assert.equal(row.status,'diff',id);assert.equal(row.pendingDays,0,id);
-   assert.deepEqual(row.days,[{date:rated.date,sap:0,computed:value,difference:value,sapMissing:true}],id);
+   assert.equal(row.status,'pending',id);assert.equal(row.pendingDays,1,id);
+   assert.deepEqual(row.days,[],id);assert.deepEqual(row.missingSapDates,[rated.date],id);
    assert.equal(JSON.stringify(doc),before);
    // Calendar, past date and a rated neighbour never qualify the other date.
    assert.equal(report.rows.some(r=>r.days.some(d=>d.date===unrated.date)),false,id);
@@ -264,32 +264,33 @@ test("eligible Hora Nona omissions remain visible by the general SAP qualified-d
      if(dates.includes(date))doc.valoraciones[period].push({Date:date,LongText:'Plus Convenio',Number:'1'});
    }
    const rows=compareSapToComputo(validateSapExport(doc),f).rows.filter(r=>r.id==='horaNonaHours');
-   assert.deepEqual(rows.flatMap(r=>r.days.map(d=>d.date)),dates,`${letter} ${turn} ${percent}`);
-   assert.equal(rows.every(r=>r.status==='diff'&&r.pendingDays===0),true);
-   assert.equal(rows.flatMap(r=>r.days).every(d=>d.sapMissing&&d.sap===0&&d.computed===.25),true);
+   assert.deepEqual(rows.flatMap(r=>r.missingSapDates),dates,`${letter} ${turn} ${percent}`);
+   assert.equal(rows.every(r=>r.status==='pending'&&r.pendingDays>0),true);
+   assert.equal(rows.every(r=>!r.days.length&&r.sap===null),true);
  }
 });
 
-test("a newly qualified day exposes its missing concept and reopens the relevant accepted review",()=>{
+test("only explicit contradiction reopens a review when another concept arrives first",()=>{
  const doc=fixture(),f=facts();
  const compare=()=>compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='horaNonaHours');
  const entry={fingerprint:comparisonFingerprint(compare()),note:'Reviewed'};
  f.months[10].days[1].metrics.horaNonaHours.value=.75;
  assert.equal(isAcceptedReview(compare(),entry),true);
  doc.valoraciones['2026-10'].push({Date:'2026-10-02',LongText:'Plus Convenio',Number:'1'});
- assert.equal(isAcceptedReview(compare(),entry),false);
- assert.deepEqual(compare().days[1],{date:'2026-10-02',sap:0,computed:.75,difference:.75,sapMissing:true});
+ assert.equal(isAcceptedReview(compare(),entry),true);assert.deepEqual(compare().missingSapDates,['2026-10-02']);
+ doc.valoraciones['2026-10'].push({Date:'2026-10-02',LongText:'Prima Hora Nona',Number:'0'});
+ assert.equal(isAcceptedReview(compare(),entry),false);assert.deepEqual(compare().days[1],{date:'2026-10-02',sap:0,computed:.75,difference:.75});
 });
 
-test("a known economic entitlement omitted on a rated day is compared even if SAP never uses that concept",()=>{
+test("an omitted economic entitlement stays visible as pending",()=>{
  const doc=fixture(),f=facts(),m=f.months[10];
  m.period='2026-10';m.profile={percent:85.81};
  for(const d of m.days)d.activity={...d.activity,working:false,scheduleResolved:true,officialHolidayMode:null};
  const d=m.days[0];d.schedule='08:00–14:00';
  d.activity={...d.activity,working:true,ordinary:true,officialHolidayMode:'E'};
  const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='official-holiday-e');
- assert.equal(row.status,'diff');
- assert.deepEqual(row.days,[{date:d.date,sap:0,computed:1,difference:1,sapMissing:true}]);
+ assert.equal(row.status,'pending');
+ assert.deepEqual(row.days,[]);assert.deepEqual(row.missingSapDates,[d.date]);
 });
 
 test("the late-finish exception cannot conceal a missing nonzero scheduled ordinary-hours part",()=>{
@@ -303,13 +304,14 @@ test("the late-finish exception cannot conceal a missing nonzero scheduled ordin
  assert.equal(compare().status,'match');assert.equal(compare().computed,3.23);
 });
 
-test("temporal allocation still recognises a missing concept on another qualified day",()=>{
+test("temporal allocation needs explicit evidence on both dates",()=>{
  const doc=fixture(),f=facts();
  doc.valoraciones['2026-10']=[{Date:'2026-10-19',LongText:'Plus Convenio',Number:'1'},{Date:'2026-10-20',LongText:'Nocturnidad Variable',Number:'1'}];
  f.months[10].days[18].metrics.nightPayableHours.value=1;
  const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='nightPayableHours');
- assert.equal(row.status,'temporal');assert.equal(row.difference,0);
- assert.equal(row.days[0].date,'2026-10-19');assert.equal(row.days[0].sapMissing,true);
+ assert.equal(row.status,'diff');assert.deepEqual(row.missingSapDates,['2026-10-19']);assert.equal(row.days[0].date,'2026-10-20');
+ doc.valoraciones['2026-10'].push({Date:'2026-10-19',LongText:'Nocturnidad Variable',Number:'0'});
+ assert.equal(compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==='nightPayableHours').status,'temporal');
 });
 
 test("a special-day forecast with unreconciled SAP allocation is not turned into a missing-payment difference",()=>{
@@ -348,9 +350,26 @@ test("DCOM distinguishes a missing concept from explicit zero and unrated dates"
    {Date:zero.date,LongText:"DCOMs",Number:"0"}
  ];
  const row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==="dcom");
- assert.deepEqual([row.sap,row.computed,row.difference],[1,3,2]);
+ assert.deepEqual([row.sap,row.computed,row.difference],[1,2,1]);
+ assert.deepEqual(row.missingSapDates,[missing.date]);
+ const legacy=JSON.stringify([row.period,row.id,row.status,row.sap,row.computed,[[zero.date,0,1,1]]]);
+ assert.equal(isAcceptedReview(row,{fingerprint:legacy}),false);
+ assert.equal(isAcceptedReview(row,{fingerprint:comparisonFingerprint(row)}),true);
  assert.deepEqual(row.days,[
-   {date:missing.date,sap:0,computed:1,difference:1,sapMissing:true},
    {date:zero.date,sap:0,computed:1,difference:1}
  ]);
+});
+
+test("official evaluation date includes its own day and defers later explicit zeroes",()=>{
+ const doc=fixture(),f=facts();
+ doc.evaluatedThrough="2026-10-01";
+ doc.valoraciones["2026-10"]=["2026-10-01","2026-10-02"].map(Date=>({Date,LongText:"DCOMs",Number:"0"}));
+ for(const day of f.months[10].days.slice(0,2))day.activity.calendarBaseStatus="DCOM";
+ const report=()=>compareSapToComputo(validateSapExport(doc),f);
+ assert.deepEqual(report().rows.find(r=>r.id==="dcom").days.map(d=>d.date),["2026-10-01"]);
+ assert.deepEqual(report().provisionalDates,["2026-10-02"]);
+ doc.evaluatedThrough="2026-10-02";
+ assert.equal(report().rows.find(r=>r.id==="dcom").days.length,2);
+ doc.evaluatedThrough="2026-02-31";
+ assert.throws(()=>validateSapExport(doc));
 });
