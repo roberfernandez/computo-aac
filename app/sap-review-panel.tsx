@@ -29,6 +29,7 @@ type LocalExportEntry={record:StoredDoc|null;status:LocalExportStatus;message:st
 // Fixed entries for the real SAP exercises currently supported (extend when a new year is available).
 const SAP_EXPORT_YEARS=[2020,2021,2022,2023,2024,2025,2026] as const;
 const SAP_BRIDGE_ANDROID_APK="/computo-aac/downloads/computo-pont-tmb-v0.3.5.apk";
+const SAP_BRIDGE_ANDROID_CANDIDATE_APK="/computo-aac/downloads/computo-pont-tmb-v0.3.6.apk";
 const dayFmt=(date:string)=>new Date(date).toLocaleString("es-ES",{dateStyle:"medium",timeStyle:"short"});
 function openPrivateDb():Promise<IDBDatabase>{
   return new Promise((resolve,reject)=>{
@@ -866,8 +867,8 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
             <p className="text-xs text-white/70">Android · El pont TMB s&apos;obrirà en la seva aplicació. Inicia sessió al portal oficial quan ho demani.</p>
             {androidGuide&&<div className="space-y-2 rounded border border-white/15 p-3">
               <p role="status" className="text-sm text-amber-200">No s’ha pogut obrir el pont TMB. Si ja el tens, torna-ho a provar. Si no, descarrega’l aquí.</p>
-              <a download="computo-pont-tmb-v0.3.5.apk" href={SAP_BRIDGE_ANDROID_APK} className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
-                Descarregar pont TMB · Android 0.3.5 (APK)
+              <a download={adminPilot?"computo-pont-tmb-v0.3.6.apk":"computo-pont-tmb-v0.3.5.apk"} href={adminPilot?SAP_BRIDGE_ANDROID_CANDIDATE_APK:SAP_BRIDGE_ANDROID_APK} className="block rounded-lg bg-[#f7ca6e] px-3 py-2.5 text-center text-sm font-semibold text-[#10212a]">
+                {adminPilot?"Descarregar pont TMB · Android 0.3.6 (APK · candidata)":"Descarregar pont TMB · Android 0.3.5 (APK)"}
               </a>
               <ol className="list-decimal space-y-1.5 pl-5 text-xs text-white/80">
                 <li>Descarrega l&apos;APK des de l&apos;enllaç anterior.</li>
