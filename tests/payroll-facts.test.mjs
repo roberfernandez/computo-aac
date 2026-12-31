@@ -120,6 +120,7 @@ function partialFacts(strike,observed,manualEdited=false){
 test('partial strike exports only the recorded intervals, including overnight minutes',()=>{
  const facts=partialFacts([[1175,1490]]);
  assert.equal(facts.activity.strike.minutes,315);
+ assert.equal(facts.activity.strike.kind,'partial');
  assert.equal(facts.metrics.plusConveniDays.state,'pending');
  assert.equal(facts.metrics.plusFestiuDays.value,null);
 });

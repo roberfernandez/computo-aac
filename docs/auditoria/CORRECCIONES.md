@@ -19,3 +19,7 @@ El cliente candidato necesita computo_calendar_commit con revisiones para ambos 
 ## 4. Laboratorio SQL y SAP
 
 En PostgreSQL 19 local vacío con pg, ejecutar node experiments/auditoria-v3/swap.cjs /tmp/directorio-socket y postgres.cjs en las mismas condiciones. Ambos revierten la transacción. La prueba de control reproducía 42501. La variante usa una función de propietario sin inicio de sesión, restringe las copias SAP, conserva aprobación y titular, devuelve dos revisiones e impide llamadas directas al auxiliar. La interfaz exige sellos tras el intercambio. Sin ellos avisa de recarga tras un posible cambio ya guardado. Quedan por revisar la RLS efectiva, límites del histórico y que SAP aplique todas las comprobaciones semánticas de la RPC conjunta. El rol y las políticas de ensayo no son una migración. Descartar el clúster de pruebas y revertir este commit para deshacer la variante.
+
+## 5. Contrato económico
+
+El productor conserva versión 1 y añade kind partial. Ejecutar node experiments/nomina/contrato.cjs /ruta/original /ruta/parcheada sobre 61abe85 y la misma revisión con parcial.patch. Ambos módulos son reales. El antiguo sigue mostrando cero, el candidato conserva 315 minutos e importe desconocido. Pasan 14 pruebas del productor y 137 del consumidor parcheado. No liberar con consumidor antiguo. Revertir el commit del productor y descartar la copia temporal de Nòmina. No se modificó su repositorio.

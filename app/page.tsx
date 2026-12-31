@@ -1443,7 +1443,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const missingUnit = (observed: boolean | undefined, value: number | null | undefined) =>
         partial && (d.manualEdited || !Number.isFinite(value) || observed === false ||
           (value === 0 && observed !== true));
-      const strike = partial ? {version:1,minutes:partialStrikeMinutes(d),schedule:null}
+      const strike = partial ? {version:1,kind:"partial",minutes:partialStrikeMinutes(d),schedule:null}
         : d.status === "HUELGA_LEGAL" ? {
         version: 1,
         minutes: ["FEST", "DCOM"].includes(calendarBase || "") ? 0
