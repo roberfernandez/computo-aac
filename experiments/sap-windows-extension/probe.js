@@ -72,6 +72,31 @@
     if (!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date) throw new Error("invalid-activity-date");
     return date;
   }
+  var evaluatedThrough;
+  function evaluationNotice() {
+    try {
+      var docs=[document], dates=new Set();
+      Array.prototype.forEach.call(document.querySelectorAll("iframe"),function(frame){
+        try {
+          if(frame.contentDocument && frame.contentWindow.location.origin===location.origin)docs.push(frame.contentDocument);
+        } catch (_) {}
+      });
+      for(var doc of docs){
+        var text=(doc.body && doc.body.innerText || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ");
+        var ids=Array.from(text.matchAll(/(?:n[º°o] empleado|num(?:ero)?\.? (?:d['’]empleat|empleat)) *: *(\d{8})\b/g));
+        if(ids.some(function(m){return m[1]!==identity;}))return;
+        if(!ids.length)continue;
+        var pattern=/la informacion de tiempos presentada ha sido evaluada hasta el (domingo|lunes|martes|miercoles|jueves|viernes|sabado),? (\d{1,2}) de ([a-z]+) de (20\d\d)\b/g;
+        for(var match of text.matchAll(pattern)){
+          var month="enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ").indexOf(match[3]);
+          var date=new Date(Date.UTC(+match[4],month,+match[2]));
+          if(month<0||date.getUTCMonth()!==month||"domingo lunes martes miercoles jueves viernes sabado".split(" ")[date.getUTCDay()]!==match[1])return;
+          dates.add(date.toISOString().slice(0,10));
+        }
+      }
+      if(dates.size===1)return Array.from(dates)[0];
+    }catch(_){}
+  }
   async function query() {
     if(disabled||!identity||running||done)return;
     running=true;var currentGeneration=++generation,started=Date.now(),pages=0,all=[];
@@ -144,6 +169,7 @@
         var part=await read("ValorActividadSet","Aaaamm eq '"+PERIOD+mm+"' and Pernr eq '"+identity+"' and Screen eq 'PAN1'",period);
         all=all.concat(part);completedPeriods.push(period);
       }
+      evaluatedThrough=evaluationNotice();
       values=all;done=true;var dates=all.map(function(r){return dateOf(r.Date);}).sort();
       set("success",{http:200,records:all.length,pages:pages,period:targetPeriod,matchesReference:null,firstDate:dates[0]||null,lastDate:dates[dates.length-1]||null,elapsedMs:Date.now()-started,capturedAt:new Date().toISOString()});
     }catch(e){if(currentGeneration===generation)set("error",{error:e&&e.name==="AbortError"?"timeout":String(e&&e.message||"network-error").slice(0,70)});}
@@ -239,8 +265,8 @@
     exportResult: function () {
       if (!done || state.phase !== "success") return null;
       return grant.scope==="year"
-        ?{schema:"tmb-computo-bridge-v2",period:targetPeriod,extractedAt:state.capturedAt,employeeNumber:identity,rows:values,anuales:annual,completedPeriods:completedPeriods}
-        :{schema:"tmb-computo-bridge-v1",period:targetPeriod,extractedAt:state.capturedAt,employeeNumber:identity,rows:values,completedPeriods:completedPeriods};
+        ?{schema:"tmb-computo-bridge-v2",period:targetPeriod,extractedAt:state.capturedAt,...(evaluatedThrough?{evaluatedThrough}:{}),employeeNumber:identity,rows:values,anuales:annual,completedPeriods:completedPeriods}
+        :{schema:"tmb-computo-bridge-v1",period:targetPeriod,extractedAt:state.capturedAt,...(evaluatedThrough?{evaluatedThrough}:{}),employeeNumber:identity,rows:values,completedPeriods:completedPeriods};
     },
     snapshot: function () { identifyFromPage(); identifyFromModels(); openCalendar(false); return Object.assign({}, state); },
     retry: function () { disabled = false; openCalendar(true); return "requested"; },
@@ -248,7 +274,7 @@
       ++generation;
       disabled = true;
       if (controller) controller.abort();
-      values = []; annual={calendario:[],actividades:[],contingentes:[],leyenda:[]}; identity = null; done = false; running = false;
+      evaluatedThrough=undefined;values = []; annual={calendario:[],actividades:[],contingentes:[],leyenda:[]}; identity = null; done = false; running = false;
       set("cleared", {records: null, http: null});
     }
   };

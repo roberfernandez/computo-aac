@@ -19,7 +19,7 @@ type SapAnnualData = {
   contingentes:Record<string,unknown>[];
   leyenda:Record<string,unknown>[];
 };
-type ExportDoc = {ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>;anuales?:SapAnnualData};
+type ExportDoc = {evaluatedThrough?:string;ano:number;extraido:string;valoraciones:Record<string,ValueRow[]>;anuales?:SapAnnualData};
 type StoredDoc = {remoteAnnual?:boolean;key:string;doc:ExportDoc;history:{extraido:string;cambios:number}[];sha256?:string};
 type Difference = {period:string;id:string;concept:string;unit:string;sap:number|null;computed:number|null;difference:number|null;days:{date:string;sap:number;computed:number;difference:number}[];note:string;status:string;reason:string;missingSapDates:string[];pendingDates:string[]};
 type Reviewed = {fingerprint:string;note:string;reviewedAt:string};
@@ -48,14 +48,14 @@ async function getSaved(uid:string,year:number):Promise<StoredDoc|null>{
   });}finally{db.close();}
 }
 // The one-month check lives in its own store, never in the annual copy.
-async function readOctoberTest(uid:string):Promise<null|{records:number;extracted:string}>{
+async function readOctoberTest(uid:string):Promise<null|{records:number;extracted:string;evaluatedThrough?:string}>{
   const db=await openPrivateDb();
   try{
     return await new Promise((resolve,reject)=>{
       const request=db.transaction("tests","readonly").objectStore("tests").get(uid+":2026-10");
       request.onsuccess=()=>{
         const doc=request.result?.doc,rows=doc?.valoraciones?.["2026-10"];
-        resolve(Array.isArray(rows)?{records:rows.length,extracted:doc.extraido}:null);
+        resolve(Array.isArray(rows)?{records:rows.length,extracted:doc.extraido,evaluatedThrough:doc.evaluatedThrough}:null);
       };
       request.onerror=()=>reject(request.error);
     });
@@ -321,7 +321,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
     return()=>{active=false;};
   },[auth,uid,year,onPilot]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
-  const [octoberResult,setOctoberResult]=useState<null|{records:number;extracted:string}>(null);
+  const [octoberResult,setOctoberResult]=useState<null|{records:number;extracted:string;evaluatedThrough?:string}>(null);
   useEffect(()=>{
     let active=true;
     void (auth==="owner"&&uid&&adminPilot?readOctoberTest(uid):Promise.resolve(null))
@@ -655,7 +655,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
       if(verified.ano!==year)throw Error("Este archivo corresponde a "+verified.ano+". Selecciona ese año en Còmput antes de importarlo.");
       // Almacenamos sólo las unidades necesarias para comparar, nunca el calendario
       // completo de actividades, contingentes ni campos SAP ajenos al cálculo.
-      const doc:ExportDoc={ano:verified.ano,extraido:verified.extraido,
+      const doc:ExportDoc={ano:verified.ano,extraido:verified.extraido,...(verified.evaluatedThrough?{evaluatedThrough:verified.evaluatedThrough}:{}),
         valoraciones:Object.fromEntries(Object.entries(verified.valoraciones).map(([key,rows])=>[
           key,(rows as ValueRow[]).map((row:{Date:string;LongText:string;Number:string;Wagetype?:string})=>({
             Date:row.Date,LongText:row.LongText,Number:row.Number,Wagetype:row.Wagetype
@@ -875,7 +875,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
               <button type="button" disabled={busy||changing||directImport} onClick={()=>void launchSap(true)}
                 className="min-h-11 w-full rounded-lg border border-[#71d7cc]/50 p-2 text-sm font-semibold text-[#71d7cc] disabled:opacity-50">Prova curta · només octubre de 2026</button>
               <p className="text-xs text-white/70">Consulta un sol mes i el desa a part. No canvia el calendari, les anotacions ni la còpia anual.</p>
-              {octoberResult&&<p role="status" className="text-xs text-emerald-200">Última prova rebuda: {octoberResult.records} registres · {dayFmt(octoberResult.extracted)}</p>}
+              {octoberResult&&<p role="status" className="text-xs text-emerald-200">Última prova rebuda: {octoberResult.records} registres · {dayFmt(octoberResult.extracted)} · {octoberResult.evaluatedThrough ? "Temps avaluats per SAP fins al "+octoberResult.evaluatedThrough.split("-").reverse().join("/") : "Data d’avaluació de SAP no disponible"}</p>}
             </div>}
           </div>}
       </div>
@@ -975,6 +975,7 @@ export default function SapReviewPanel({year,facts,currentPlan,autumnShift,calen
         <div className="rounded-lg border border-white/10 bg-[#0b2029] p-3 text-xs">
           <p>Última extracció: <b>{dayFmt(saved.doc.extraido)}</b></p>
           <details><summary className="cursor-pointer py-1">Detalls de l’extracció</summary>
+          <p>{saved.doc.evaluatedThrough ? "Temps avaluats per SAP fins al "+saved.doc.evaluatedThrough.split("-").reverse().join("/") : "Data d’avaluació de SAP no disponible"}</p>
           <p className="mt-1">Còpia activa: {year} · {Object.values(saved.doc.valoraciones).reduce((sum,rows)=>sum+rows.length,0)} registres SAP.</p>
           <p className="mt-1 text-white/60">Cada importació vàlida més recent actualitza la còpia activa del mateix any. Pots tornar a importar dades quan vulguis.</p>
           </details>

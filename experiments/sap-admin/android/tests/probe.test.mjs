@@ -165,3 +165,15 @@ test('rejects a different employee identifier in annual activity rows',async()=>
  const p=setup({annual:true,responses:response});p.observe();for(let i=0;i<20;i++)await settle();
  assert.equal(p.state().phase,'error');assert.match(p.state().error,/identity-mismatch:ActividadCalSet/);
 });
+
+test("employee notice supplies only the evaluation date, never the current heading or a different employee",async()=>{
+ const message="La información de tiempos presentada ha\nsido evaluada hasta el Miércoles, 1 de Enero de 2025.";
+ for(const [id,body,expected] of [[EMP,message,"2025-01-01"],["00000002",message],[EMP,""],[EMP,message.replace("Miércoles","Viernes")],[EMP,message+" "+message.replace("1 de","8 de")]]){
+   const p=setup();
+   p.context.document.body.innerText="jueves, 2 de enero de 2025 Nº Empleado: "+id+" "+body;
+   p.observe();await settle();
+   const doc=p.context.__tmbWebviewProbe.exportResult();
+   assert.equal(doc.evaluatedThrough,expected);
+   assert.ok(!JSON.stringify(doc).includes("Empleado"));
+ }
+});

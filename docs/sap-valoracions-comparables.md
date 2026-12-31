@@ -2,7 +2,7 @@
 
 Se sustituye la inferencia histórica de cero por ausencia. Si falta un concepto esperado en un día con otras valoraciones, se muestra pendiente fuera del contador y de las sumas comparables. Los ceros explícitos sí se comparan. Las revisiones antiguas de ceros pueden reabrirse porque antes no distinguían su origen. Sin plazos ni excepciones personales.
 
-El comparador admite una fecha oficial opcional `evaluatedThrough` (ISO, inclusiva). Las filas posteriores quedan aparte. Los receptores actuales de Android y Windows no transmiten ese campo. Falta identificar la fuente oficial en el portal y probar su transporte. La fecha de descarga y la última fila no acreditan el cierre. Sin fecha oficial, una fila explícita aún podría ser provisional.
+El comparador admite una fecha oficial opcional `evaluatedThrough` (ISO, inclusiva). Las filas posteriores quedan aparte. Los puentes instalados anteriores a este cambio carecen de ese campo. El código candidato lo recoge del aviso de evaluación en castellano de la pantalla inicial de Consultes bàsiques del empleat. Al terminar la consulta requiere una fecha inequívoca, con día de la semana coherente y empleado coincidente en el mismo documento. Solo añade la fecha ISO a la extracción. Si el aviso se ha cerrado, aún no aparece o cambia el idioma o formato, la fecha puede quedar ausente. La fecha de descarga y la última fila no acreditan el cierre. Sin fecha oficial, una fila explícita aún podría ser provisional.
 
 Pruebas sintéticas de ausencia, cero, revisión y avance del límite. Reversión mediante git revert del cambio, sin migración. El historial siguiente describe el criterio anterior.
 
@@ -100,3 +100,9 @@ Los cuatro días de Hora Nona y la exclusión de días sin calificar se conserva
 Verificación local de esta revisión: 54 pruebas superadas y ESLint sin
 diagnósticos en los tres módulos modificados. CI y publicación pendientes;
 la confirmación funcional del usuario se registra por separado.
+
+## Prueba pendiente del aviso de evaluación
+
+Primero se necesita un receptor compatible. El receptor Android anterior rechaza campos desconocidos. No distribuir un puente nuevo antes de actualizarlo. Los binarios existentes siguen sin esta función. Preparar versiones nuevas antes de empaquetar.
+
+Con los candidatos compatibles, usar la prueba corta de Android dejando visible el aviso. Comparar la fecha de evaluación mostrada en el resultado con el aviso del portal. Verificar que se conserva la copia anual. En Windows, comprobar los detalles de la extracción cuando se pruebe la extensión candidata. Ninguna de estas comprobaciones se ha realizado en SAP real con este cambio.

@@ -82,3 +82,11 @@ test("web panel reconciles cloud and local copies after Android return or Window
   assert.match(panel,/computo_sync\?on_conflict=user_id,storage_key/);
   assert.doesNotMatch(panel,/localStorage\.clear\(/);
 });
+
+test("the minimal snapshot keeps only a valid evaluation date alongside valuations",()=>{
+ const input=record("2025-02-01T10:00:00Z");
+ input.doc.evaluatedThrough="2025-01-30";
+ assert.equal(minimalSapRecord(input,2026).doc.evaluatedThrough,"2025-01-30");
+ input.doc.evaluatedThrough="2025-02-30";
+ assert.throws(()=>minimalSapRecord(input,2026));
+});

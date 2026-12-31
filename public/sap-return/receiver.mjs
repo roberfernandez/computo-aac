@@ -31,7 +31,7 @@ async function save(record){
         const old=req.result;
         if(old&&Date.parse(old.doc.extraido)>Date.parse(doc.extractedAt)){tx.abort();return;}
         const valoraciones=Object.fromEntries(doc.completedPeriods.map(period=>[period,doc.rows.filter(r=>new Date(Number(/^\/Date\((-?\d+)/.exec(r.Date)[1])).toISOString().startsWith(period))]));
-        const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.anuales?{anuales:doc.anuales}:{})};
+        const normalized={ano:grant.year,extraido:doc.extractedAt,valoraciones,...(doc.evaluatedThrough?{evaluatedThrough:doc.evaluatedThrough}:{}),...(doc.anuales?{anuales:doc.anuales}:{})};
         const history=[...(old?.history||[]),{extraido:doc.extractedAt,cambios:0,records:doc.rows.length,sha256:record.sha256}].slice(-12);
         tx.objectStore(store).put({key,doc:normalized,history,sha256:record.sha256});
         tx.objectStore('pending').delete(id);done(true);
