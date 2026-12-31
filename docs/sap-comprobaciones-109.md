@@ -47,3 +47,7 @@ Cuatro escenarios automáticos en Chromium con la exportación local. El piloto 
 Las capturas del usuario muestran 0.3.5 en Ajustes y la pantalla inicial sin ticket. Los tres botones tienen la misma altura y se leen sus etiquetas. Iniciar y reintentar aparecen deshabilitados, como prevé ProbeActivity al abrir sin autorización de Còmput. El pie sigue indicando v0.3.1. El usuario confirma que el recorte izquierdo se debe a la captura y que en el teléfono se ve completo. Se registra únicamente esta descripción.
 
 El usuario confirma que actualizó directamente a 0.3.5 sin desinstalar la versión anterior. Se desconoce el número de la versión de origen. Esta prueba solo cubre la instalación y la apertura inicial. Sigue pendiente la consulta limitada de octubre de 2026 y el retorno a Còmput. Sin validación de la plataforma.
+
+## Prueba real posterior al despliegue limitado 776ae5d
+
+Android 0.3.5, consulta de octubre de 2026. El usuario confirmó apertura del puente, consulta SAP y retorno automático a Còmput. Las capturas del 31/12/2026 muestran 127 registros a las 17:17 y 127 a las 17:20. Sin acumulación visible. El receptor sustituye la instantánea de tests por titular y período, con historial separado del contenido anual. No se compararon filas individuales ni se inspeccionaron los datos del teléfono. Pendiente comprobar la conservación de anotaciones y el flujo anual. Sin validación global. No se adjuntan capturas.
