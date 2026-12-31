@@ -41,3 +41,9 @@ No fusionar para ensayar. La fusión en main activaría Pages y puede reemplazar
 La exportación de Next terminó. La configuración omite errores de tipos durante el build. El chequeo separado con tsc --noEmit pasó de 15 a 9 errores, seis en app/page.tsx y tres en db y worker. Ninguno en el panel SAP. ESLint limpio en los archivos JS y TS modificados.
 
 Cuatro escenarios automáticos en Chromium con la exportación local. El piloto Android emitió solo una petición de octubre de 2026 y el usuario aprobado sin rol piloto no vio el botón. Windows mostró el enlace antes de la detección y la advertencia de versión al recibir ready. En el perfil iPad de escritorio con cinco puntos táctiles simulados no se ofreció puente ni ante una señal ready. Son simulaciones de interfaz, sin dispositivos ni cuentas reales. iPhone/iPad quedan como investigación pendiente. Ninguna plataforma validada.
+
+## Observación en teléfono Android
+
+Las capturas del usuario muestran 0.3.5 en Ajustes y la pantalla inicial sin ticket. Los tres botones tienen la misma altura y se leen sus etiquetas. Iniciar y reintentar aparecen deshabilitados, como prevé ProbeActivity al abrir sin autorización de Còmput. El pie sigue indicando v0.3.1. El margen izquierdo aparece recortado en la imagen, pendiente de distinguir entre captura y pantalla real. Se registra únicamente esta descripción.
+
+No queda acreditada la actualización sin desinstalar ni la comunicación con SAP. Sigue pendiente la consulta limitada de octubre de 2026 y el retorno a Còmput. Sin validación de la plataforma.
