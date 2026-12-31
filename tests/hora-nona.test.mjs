@@ -103,8 +103,12 @@ test('daily/monthly exports remove the false alerts while real eligible discrepa
   for(const date of [...dates,'2026-04-03'])valoraciones[date.slice(0,7)].push({Date:date,LongText:'Plus Convenio',Number:'1'});
   const doc={origen:'Consultes Bàsiques TMB - SAP',ano:2026,extraido:'2026-12-15T12:00:00Z',anuales:{actividades:[],contingentes:[],leyenda:[],calendario:Array.from({length:365},(_,i)=>({Date:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10),Phtd:'AGCG'}))},valoraciones};
   const before=JSON.stringify(doc),report=compareSapToComputo(validateSapExport(doc),facts);
-  assert.deepEqual(report.rows.filter(r=>r.id==='horaNonaHours').flatMap(r=>r.days.map(d=>d.date)),['2026-04-03']);
+  assert.deepEqual(report.rows.filter(r=>r.id==='horaNonaHours').flatMap(r=>r.days.map(d=>d.date)),[]);
+  assert.deepEqual(report.unrated.filter(r=>r.id==='horaNonaHours').flatMap(r=>r.dates),['2026-04-03']);
   assert.equal(JSON.stringify(doc),before);
+  valoraciones['2026-04'].push({Date:'2026-04-03',LongText:'Prima Hora Nona',Number:'0'});
+  const explicit=compareSapToComputo(validateSapExport(doc),facts);
+  assert.deepEqual(explicit.rows.filter(r=>r.id==='horaNonaHours').flatMap(r=>r.days.map(d=>d.date)),['2026-04-03']);
 });
 
 test('historical imported SAP shifts use the verified Barcelona holiday list',()=>{
