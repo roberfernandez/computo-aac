@@ -557,3 +557,42 @@ test("applies only resolved review dates and preserves notes, month originals an
   assert.equal(resolved.periods,periods);
   assert.deepEqual(resolveSapReviewDays(proposal,resolved.plan,periods).dates,[]);
 });
+
+test("classifies unambiguous family surgical leave across years without inventing payroll valuations",()=>{
+  for (const year of [2020,2022,2023,2028]) {
+    const doc=makeDocument(year);
+    const date=year+"-11-15";
+    doc.anuales.actividades=[{Campo1:activityDate(date),Campo2:"",Campo3:"",Campo4:"Intervención"}];
+    const proposal=buildSapCalendarProposal(doc);
+    assert.equal(day(proposal,date).status,"PERMISO");
+    assert.equal(day(proposal,date).permissionKind,undefined);
+    assert.match(day(proposal,date).note,/Intervención SAP/);
+    const source=proposal.provenance.find(row=>row.date===date);
+    assert.deepEqual(source.reviewFlags,[]);
+    assert.deepEqual(source.activityDescriptions,["Intervención"]);
+    assert.equal(source.valuationCovered,false);
+    assert.deepEqual(source.valuations,{});
+    const plan=structuredClone(proposal.yearPlan);
+    plan[11].days.find(d=>d.day===15).status="REVISAR";
+    const result=resolveSapReviewDays(proposal,plan,[]);
+    assert.deepEqual(result.dates,[date]);
+    assert.equal(result.plan[11].days.find(d=>d.day===15).status,"PERMISO");
+    assert.deepEqual(resolveSapReviewDays(proposal,result.plan,[]).dates,[]);
+  }
+});
+
+test("keeps ambiguous surgical leave in review instead of overriding other activities",()=>{
+  const date="2026-01-02";
+  for (const scenario of ["rest","partial","mixed","ordinary"]) {
+    const doc=makeDocument();
+    const row={Campo1:activityDate(date),Campo2:"",Campo3:"",Campo4:"Intervención"};
+    doc.anuales.actividades=[row];
+    if(scenario==="rest")doc.anuales.calendario[1].Phtd="DCOM";
+    if(scenario==="partial")Object.assign(row,{Campo2:"18:46",Campo3:"20:00"});
+    if(scenario==="mixed")doc.anuales.actividades.push({Campo1:activityDate(date),Campo2:"20:00",Campo3:"24:50",Campo4:"Trabajo"});
+    if(scenario==="ordinary")doc.valoraciones={"2026-01":[{Date:odataDate(date),LongText:"Horas Ordinarias Diurnas",Number:"1.00",Wagetype:"8798"}]};
+    const proposal=buildSapCalendarProposal(doc);
+    assert.equal(day(proposal,date).status,"REVISAR",scenario);
+    assert.ok(proposal.provenance.find(r=>r.date===date).reviewFlags.length);
+  }
+});
