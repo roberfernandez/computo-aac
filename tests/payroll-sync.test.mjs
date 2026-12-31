@@ -178,7 +178,7 @@ for(const failure of ['empty','auth','network','http']){
  });
 }
 test('an acknowledgement cannot clear a newer edit',async()=>{
- const {values,api}=setup(async()=>{values.set(yearKey,'{"new":1}');return {ok:true};});
+ const {values,api}=setup(async()=>{values.set(yearKey,'{"new":1}');return {ok:true,json:async()=>({plan:'2026-01-01T00:00:00Z',periods:'2026-01-01T00:00:00Z'})};});
  values.set(yearKey,'{}');
  assert.equal(await api.pushStorageKey(yearKey),false);
  assert.deepEqual(JSON.parse(values.get(pending)),[yearKey]);
@@ -186,7 +186,7 @@ test('an acknowledgement cannot clear a newer edit',async()=>{
 for(const payload of [{__deleted:true},{old:1}]){
  test('late download preserves acknowledged edit '+JSON.stringify(payload),async()=>{
   const {values,api}=setup(async(_,options)=>{
-   if(options.method==='POST') return {ok:true};
+   if(options.method==='POST') return {ok:true,json:async()=>({plan:'2026-01-01T00:00:00Z',periods:'2026-01-01T00:00:00Z'})};
    values.set(yearKey,'{"new":1}');
    assert.equal(await api.pushStorageKey(yearKey),true);
    return {ok:true,json:async()=>[{storage_key:yearKey,payload}]};
@@ -271,8 +271,8 @@ test('a late acknowledgement cannot clear deletion after sign-out',async()=>{
   return {ok:true};
  });
  values.set(yearKey,'{}');
- await assert.rejects(api.deleteStorageKeys([yearKey]),/Session changed/);
- assert.deepEqual(JSON.parse(values.get('computo-sync-pending-delete-v1')),[yearKey]);
+ await assert.rejects(api.deleteStorageKeys([yearKey,periodKey]),/Session changed/);
+ assert.deepEqual(JSON.parse(values.get('computo-sync-pending-delete-v1')),[yearKey,periodKey]);
 });
 test('a direct payroll snapshot supersedes an earlier queued delete',async()=>{
  const sent=[];
@@ -300,4 +300,36 @@ test('a lone tombstone cannot detach or republish local periods',async()=>{
  values.set(yearKey,'{}');values.set('metro-periods-2026','[{}]');
  let state;await api.syncComputoStorage(x=>state=x);
  assert.equal(state,'error');assert.equal(values.get(yearKey),'{}');assert.equal(sent.length,0);
+});
+test('calendar conflict keeps both edits without legacy upsert',async()=>{
+ const requests=[];
+ const {api,values}=setup(async(url,o)=>{requests.push([url,JSON.parse(o.body)]);return {ok:false,status:409}});
+ values.set(yearKey,'{}');values.set(periodKey,'[]');
+ api.markStorageKeyPending(periodKey);
+ await assert.rejects(api.pushStorageKey(yearKey));
+ assert.equal(requests.length,1);
+ assert.match(requests[0][0],/rpc\/computo_calendar_commit$/);
+ assert.deepEqual(requests[0][1],{p_year:2026,p_plan:{},p_periods:[],p_expected:{plan:null,periods:null}});
+ assert.deepEqual(new Set(JSON.parse(values.get(pending))),new Set([yearKey,periodKey]));
+});
+test('joint deletion carries both downloaded revisions',async()=>{
+ const sent=[];
+ const {api,values}=setup(async(url,o)=>{
+  if(o.method!=='POST')return {ok:true,json:async()=>pair.map((r,i)=>({...r,updated_at:'2026-01-0'+(i+1)+'T00:00:00Z'}))};
+  sent.push(JSON.parse(o.body));return {ok:true,json:async()=>({plan:'2026-01-03T00:00:00Z',periods:'2026-01-03T00:00:00Z'})};
+ });
+ await api.syncComputoStorage();
+ await api.deleteStorageKeys([yearKey,periodKey]);
+ assert.deepEqual(sent,[{p_year:2026,p_plan:null,p_periods:null,p_expected:{plan:'2026-01-01T00:00:00Z',periods:'2026-01-02T00:00:00Z'}}]);
+});
+test('a late GET cannot replace an acknowledged revision even for unchanged bytes',async()=>{
+ const stamps={plan:'2027-01-02T00:00:00Z',periods:'2027-01-02T00:00:00Z'};
+ const {api,values}=setup(async(_,o)=>{
+  if(o.method==='POST')return {ok:true,json:async()=>stamps};
+  await api.pushStorageKey(yearKey);
+  return {ok:true,json:async()=>pair};
+ });
+ values.set(yearKey,'{}');await api.syncComputoStorage();
+ assert.equal(values.get(yearKey),'{}');
+ assert.deepEqual(JSON.parse(values.get('computo-pair-rev:2026')),stamps);
 });

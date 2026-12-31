@@ -78,7 +78,7 @@ export function storeCalendarYearSnapshot(year:number, raw:string, metadata:Reco
       });
       requireSession(session);
       if(!response.ok)throw error;
-      const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
+      const remote=await response.json() as Array<{storage_key:string,payload:unknown,updated_at?:string}>;
       requireSession(session);
       if(localStorage.getItem(yearKey)!==previousYear)throw new Error("Calendar changed while recovering storage");
       const candidates=remote.flatMap(row=>{
@@ -103,6 +103,42 @@ function requireSession(session:{access_token:string}){
   if(readSharedSession()?.access_token!==session.access_token) throw new Error("Session changed");
 }
 
+const calendarYear=(key:string)=>/^metro-(?:year|periods)-(\d{4})$/.exec(key)?.[1];
+const revisionKey=(year:string)=>"computo-pair-rev:"+year;
+const writeSlot=(key:string)=>calendarYear(key)?'calendar:'+calendarYear(key):key;
+
+async function commitPair(year:string,session:{access_token:string},remove=false){
+  const keys=['metro-year-'+year,'metro-periods-'+year];
+  const snapshot=()=>keys.map(k=>localStorage.getItem(k));
+  const raw=snapshot();
+  const deleting=()=>keys.map(k=>pendingDeletes().includes(k));
+  if(remove ? (raw.some(x=>x!==null)||!deleting().every(Boolean)) : deleting().some(Boolean))
+    throw Error("Incomplete calendar operation");
+  const rev=revisionKey(year), before=localStorage.getItem(rev);
+  const expected=before===null?{plan:null,periods:null}:JSON.parse(before);
+  requireSession(session);
+  const response=await fetch(SUPABASE_URL+'/rest/v1/rpc/computo_calendar_commit',{
+    method:'POST',headers:headers(session.access_token),body:JSON.stringify({
+      p_year:Number(year),p_expected:expected,
+      p_plan:remove?null:JSON.parse(raw[0]??'{}'),
+      p_periods:remove?null:JSON.parse(raw[1]??'[]')
+    })
+  });
+  requireSession(session);
+  if(!response.ok)throw Error('Calendar conflict or unavailable RPC '+response.status);
+  const stamps=await response.json();
+  requireSession(session);
+  if(!stamps||![stamps.plan,stamps.periods].every(v=>typeof v==='string'&&Number.isFinite(Date.parse(v))))
+    throw Error("Missing calendar revisions");
+  if(localStorage.getItem(rev)!==before)return false;
+  localStorage.setItem(rev,JSON.stringify(stamps));
+  if(!sameJson(snapshot(),raw)||deleting().some(v=>v!==remove))return false;
+  const queue=remove?PENDING_DELETE_KEY:PENDING_KEY;
+  const entries=remove?pendingDeletes():pendingKeys();
+  localStorage.setItem(queue,JSON.stringify(entries.filter(k=>!keys.includes(k))));
+  return true;
+}
+
 async function pushStorageKeyNow(key:string,session:ReturnType<typeof readSharedSession>){
   if(!isComputoStorageKey(key)) return false;
   if(session) requireSession(session);
@@ -112,6 +148,8 @@ async function pushStorageKeyNow(key:string,session:ReturnType<typeof readShared
   if(!session) return false;
   const userId=await authenticatedUserId(session); if(!userId) return false;
   requireSession(session);
+  const year=calendarYear(key);
+  if(year)return commitPair(year,session);
   const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:encodePayload(raw),updated_at:new Date().toISOString()})});
   requireSession(session);
   if(!response.ok) throw new Error(`sync push ${response.status}`);
@@ -126,10 +164,10 @@ export async function pushStorageKey(key:string): Promise<boolean> {
   if (!isComputoStorageKey(key)) return Promise.resolve(false);
   if (localStorage.getItem(key)!==null) markPending(key);
   const session=readSharedSession();
-  const previous = storageWrites.get(key) || Promise.resolve(false);
+  const previous = storageWrites.get(writeSlot(key)) || Promise.resolve(false);
   const next = previous.catch(() => false).then(() => pushStorageKeyNow(key,session));
-  storageWrites.set(key, next);
-  void next.finally(() => { if (storageWrites.get(key) === next) storageWrites.delete(key); }).catch(() => {});
+  storageWrites.set(writeSlot(key), next);
+  void next.finally(() => { if (storageWrites.get(writeSlot(key)) === next) storageWrites.delete(writeSlot(key)); }).catch(() => {});
   return next;
 }
 
@@ -139,7 +177,7 @@ export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
   const epoch=deleteEpoch.get(key);
   const replacesDelete=pendingDeletes().includes(key);
   const session=readSharedSession();
-  const previous = storageWrites.get(key) || Promise.resolve(false);
+  const previous = storageWrites.get(writeSlot(key)) || Promise.resolve(false);
   const next = previous.catch(() => false).then(async () => {
     if(!session||deleteEpoch.get(key)!==epoch) return false;
     requireSession(session);
@@ -158,8 +196,8 @@ export function pushPayrollSnapshot(key:string, raw:string): Promise<boolean> {
     if(localStorage.getItem(key)===raw) clearPending(key);
     return true;
   });
-  storageWrites.set(key,next);
-  void next.finally(() => {if(storageWrites.get(key)===next) storageWrites.delete(key);}).catch(() => {});
+  storageWrites.set(writeSlot(key),next);
+  void next.finally(() => {if(storageWrites.get(writeSlot(key))===next) storageWrites.delete(writeSlot(key));}).catch(() => {});
   return next;
 }
 
@@ -190,12 +228,17 @@ export async function deleteStorageKeys(keys:string[],onLocalDelete?:()=>void){
   }
   onLocalDelete?.();
   const session=readSharedSession();
-  await Promise.all(valid.map(key => storageWrites.get(key)?.catch(() => false)));
+  await Promise.all(valid.map(key => storageWrites.get(writeSlot(key))?.catch(() => false)));
   if(!session) return false;
   requireSession(session);
   const userId=await authenticatedUserId(session); if(!userId) return false;
   for(const key of valid){
     requireSession(session);
+    const year=calendarYear(key);
+    if(year){
+      if(pendingDeletes().includes(key)&&!await commitPair(year,session,true))return false;
+      continue;
+    }
     // A calendar restored while the deletion was waiting must not be deleted.
     if(localStorage.getItem(key)!==null || !pendingDeletes().includes(key)) {
       clearPendingDelete(key);
@@ -238,9 +281,14 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     requireSession(session);
     // Los borrados pendientes se aplican antes de descargar para que la nube no resucite datos eliminados.
     for(const key of pendingDeletes()) if(isComputoStorageKey(key)) {
-      await storageWrites.get(key)?.catch(()=>false);
+      await storageWrites.get(writeSlot(key))?.catch(()=>false);
       requireSession(session);
       if(!pendingDeletes().includes(key))continue;
+      const year=calendarYear(key);
+      if(year){
+        if(!await commitPair(year,session,true))throw Error("Changed during delete");
+        continue;
+      }
       if(localStorage.getItem(key)!==null) { clearPendingDelete(key); markPending(key); continue; }
       const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?on_conflict=user_id,storage_key`,{method:"POST",headers:headers(session.access_token),body:JSON.stringify({user_id:userId,storage_key:key,payload:{__deleted:true},updated_at:new Date().toISOString()})});
       requireSession(session);
@@ -251,19 +299,19 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     // Los cambios hechos sin conexión se suben antes de descargar la nube.
     for(const key of pendingKeys()) if(isComputoStorageKey(key)){
       requireSession(session);
-      await pushStorageKey(key);
+      if(pendingKeys().includes(key))await pushStorageKey(key);
     }
     requireSession(session);
     // A GET may finish after a newer local POST has already cleared its marker.
     const beforePull=new Map<string,string|null>();
     for(let i=0;i<localStorage.length;i++){
       const key=localStorage.key(i);
-      if(key && isComputoStorageKey(key)) beforePull.set(key,localStorage.getItem(key));
+      if(key && (isComputoStorageKey(key)||key.startsWith("computo-pair-rev:"))) beforePull.set(key,localStorage.getItem(key));
     }
     const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload,updated_at&storage_key=not.like.private-*&user_id=eq.${encodeURIComponent(userId)}`,{headers:headers(session.access_token),cache:"no-store"});
     requireSession(session);
     if(!response.ok) throw new Error(`sync pull ${response.status}`);
-    const remote=await response.json() as Array<{storage_key:string,payload:unknown}>;
+    const remote=await response.json() as Array<{storage_key:string,payload:unknown,updated_at?:string}>;
     requireSession(session);
     // Conservative first migration: remote wins for keys already in cloud; otherwise upload local keys.
     // Payroll exports are derived data. Remove only backups confirmed equal to
@@ -314,7 +362,7 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
     const blocked=new Set<string>();
     for(const [year,rows] of groups){
       const keys=[`metro-year-${year}`,`metro-periods-${year}`];
-      const stale=()=>keys.some(k=>pendingKeys().includes(k)||pendingDeletes().includes(k)||
+      const stale=()=>(beforePull.get(revisionKey(year))??null)!==localStorage.getItem(revisionKey(year))||keys.some(k=>pendingKeys().includes(k)||pendingDeletes().includes(k)||
         (beforePull.get(k)??null)!==localStorage.getItem(k));
       const undo:Array<[string,string|null]>=[];
       try{
@@ -350,6 +398,8 @@ export async function syncComputoStorage(onState?:(s:SyncState)=>void){
           else put(k,raw);
           undo.push([k,old]);
         }
+        const stamp=(k:string)=>rows.find(row=>row.storage_key===k)?.updated_at??null;
+        localStorage.setItem(revisionKey(year),JSON.stringify({plan:stamp(keys[0]),periods:stamp(keys[1])}));
       }catch{
         incomplete=true;
         keys.forEach(k=>blocked.add(k));

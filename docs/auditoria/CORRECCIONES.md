@@ -11,3 +11,7 @@ Prueba con node tests/account-scope.test.mjs. Para revertir, conservar las clave
 ## 2. Borrados y espacio
 
 Se reserva la cola antes de borrar, incluso antes de vaciar la interfaz. Una confirmación de nómina directa sustituye un borrado anterior de la misma pestaña y conserva uno más reciente. Un borrado remoto incompleto con contraparte local bloquea el par. Los 29 casos de payroll-sync pasan localmente. localStorage no ofrece transacciones entre pestañas ni garantiza supervivencia ante cierre forzado. Conservar copias divergentes hasta disponer de recuperación y retención acordadas. Revertir el commit aislado solo con las colas preservadas.
+
+## 3. Concurrencia
+
+El cliente candidato necesita computo_calendar_commit con revisiones para ambos registros y borrado conjunto. Sin RPC o ante conflicto mantiene pendientes y falla sin upsert individual. La comparación del GET incluye revisiones aunque los bytes no cambien. Los dobles de prueba ahora responden con dos sellos y la baja anual prueba las dos claves. Repetir node tests/payroll-sync.test.mjs. No desplegar antes de coordinar servicio, migración y retirada de clientes antiguos. Los conflictos aún necesitan resolución asistida, sin sustituir el contenido local a ciegas. El control de revisiones cubre el par, no perfiles ni hechos derivados. Reversión solo en copia offline mediante git revert del commit, conservando los pendientes.
