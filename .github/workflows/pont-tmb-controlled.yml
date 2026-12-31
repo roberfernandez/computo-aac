@@ -3,9 +3,14 @@ on:
   workflow_dispatch:
     inputs:
       sign:
-        description: Verify signing with the original certificate without distributing the APK
+        description: Verify signing with the original certificate
         type: boolean
         default: false
+      delivery_certificate:
+        description: Optional recipient X.509 RSA certificate (base64 DER); only encrypted APK is uploaded
+        type: string
+        required: false
+        default: ''
   push:
     branches: [main]
     paths: ['.github/workflows/pont-tmb-controlled.yml']
@@ -75,6 +80,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.TMB_SAP_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.TMB_SAP_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.TMB_SAP_KEY_ALIAS }}
+          DELIVERY_CERTIFICATE: ${{ inputs.delivery_certificate }}
         run: |
           set -euo pipefail
           umask 077
@@ -97,3 +103,24 @@ jobs:
           grep -Eq '^Verified using v2 scheme .*: true$' "$dir/verification"
           grep -Eq '^Verified using v3 scheme .*: true$' "$dir/verification"
           sha256sum "$apk"
+          # The Android signing identity is unchanged. The optional certificate
+          # below is a public transport recipient, never a signing certificate.
+          unset STORE_PASSWORD KEY_PASSWORD
+          if [[ -n "$DELIVERY_CERTIFICATE" ]]; then
+            [[ ${#DELIVERY_CERTIFICATE} -le 4096 && "$DELIVERY_CERTIFICATE" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]
+            printf '%s' "$DELIVERY_CERTIFICATE" | base64 --decode > "$dir/delivery.der"
+            openssl x509 -inform DER -in "$dir/delivery.der" -out "$dir/delivery.pem"
+            openssl x509 -in "$dir/delivery.pem" -checkend 0 -noout
+            mkdir -m 700 "$RUNNER_TEMP/pont-tmb-delivery"
+            encrypted="$RUNNER_TEMP/pont-tmb-delivery/computo-pont-tmb-v0.3.6.apk.cms"
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$apk" -out "$encrypted" -recip "$dir/delivery.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+            test -s "$encrypted"
+          fi
+      - name: Upload encrypted candidate only
+        if: inputs.delivery_certificate != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: pont-tmb-0.3.6-encrypted
+          path: ${{ runner.temp }}/pont-tmb-delivery/computo-pont-tmb-v0.3.6.apk.cms
+          if-no-files-found: error
+          retention-days: 1
