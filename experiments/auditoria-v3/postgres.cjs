@@ -46,6 +46,48 @@ async function check(){
  await conflict(empty);
  assert.equal((await db.query('select * from computo_sync')).rowCount,1);
  await save({...base,periods:null});
+ await db.query('delete from computo_sync');
+ const {publish}=await import('../audit-sync/bundle.mjs');
+ const {FakeLS}=await import('./v3/real/harness.mjs');
+ const storage=new FakeLS(), key='audit-bundle:demo:2028';
+ const initial={plan:{},periods:[]};
+ const local={plan:{1:{original:[],confirmed:true,days:[{day:1,status:'RJ',periodId:'p'}]}},
+   periods:[{id:'p',kind:'RJ',start:'2028-01-01',end:'2028-01-01'}]};
+ storage.setItem(key,JSON.stringify({local,base:initial,pending:true}));
+ async function read(){
+   const data={...initial,year:2028,owner:'demo',stamps:{plan:null,periods:null}};
+   const {rows}=await db.query("select storage_key,payload,updated_at::text as stamp from computo_sync where storage_key like 'metro-%'");
+   for (const row of rows){
+     const field=row.storage_key==='metro-year-2028'?'plan':'periods';
+     data[field]=row.payload;
+     data.stamps[field]=row.stamp;
+   }
+   return data;
+ }
+ async function commit(p){
+   const {rows}=await db.query('select computo_calendar_commit($1,$2,$3,$4) as stamps',
+     [p.p_year,p.p_expected,p.p_plan,JSON.stringify(p.p_periods)]);
+   return rows[0].stamps;
+ }
+ const opts={storage,year:2028,owner:'demo',activeOwner:()=>'demo',read,commit};
+ assert.equal((await publish(opts)).state,'saved');
+ const firstRead=await read();
+ assert.deepEqual(firstRead.plan,local.plan);
+ assert.deepEqual(firstRead.periods,local.periods);
+ const prior=(await db.query("select payload from computo_sync where storage_key like 'private-%'")).rows[0].payload;
+ assert.equal(prior.plan,null);
+ assert.equal(prior.periods,null);
+ const edit=structuredClone(local);
+ edit.plan[1].days[0].manualEdited=true;
+ storage.setItem(key,JSON.stringify({base:local,local:edit,pending:true}));
+ await save(firstRead.stamps);
+ await db.query('savepoint stale');
+ await assert.rejects(publish({...opts,read:async()=>firstRead}),{code:'P0001'});
+ await db.query('rollback to stale');
+ assert.equal(JSON.parse(storage.getItem(key)).pending,true);
+ assert.equal((await publish(opts)).state,'conflict');
+ assert.deepEqual((await read()).plan,{});
+ console.log('Bundle RPC, absence history, stale write and manual conflict OK.');
  console.log('Lab first write, duplicate, update, one absent row and rollback OK.');
  console.log('Reproduced first-write rollback twice. Existing pair, history and stale rejection OK.');
 }

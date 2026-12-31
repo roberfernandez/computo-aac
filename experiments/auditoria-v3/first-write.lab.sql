@@ -34,7 +34,7 @@ begin
     then raise exception 'calendar changed' using errcode = 'P0001'; end if;
   insert into public.computo_sync(user_id,storage_key,payload,updated_at)
     values(owner_id,'private-sync-history-v1-' || p_year || '-' || gen_random_uuid(),
-      (select jsonb_build_object('plan',a.payload,'periods',b.payload,'replacedAt',stamp)
+      (select jsonb_build_object('plan',case when ykey=any(created_keys) then null else a.payload end,'periods',case when pkey=any(created_keys) then null else b.payload end,'replacedAt',stamp)
          from public.computo_sync a, public.computo_sync b
         where a.user_id=owner_id and a.storage_key=ykey and b.user_id=owner_id and b.storage_key=pkey), stamp);
   update public.computo_sync set payload=case when storage_key=ykey then p_plan else p_periods end, updated_at=stamp
