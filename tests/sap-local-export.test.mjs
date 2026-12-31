@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareLocalSapExport } from '../lib/sap-local-export.js';
+import { prepareLocalSapExport, prepareManualSapImport } from '../lib/sap-local-export.js';
+import { minimalSapRecord } from '../lib/sap-cloud-sync.js';
 
 test('local SAP export downloads only the original document, not IndexedDB metadata', () => {
   const doc = {
@@ -58,4 +59,39 @@ test('local SAP export uses the selected historical year and leap-year calendar 
     assert.equal(result.hasAnnualData, true);
     assert.deepEqual(JSON.parse(result.json), doc);
   }
+});
+
+function fullExport(year) {
+  const days = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1 ? 366 : 365;
+  const valoraciones = Object.fromEntries(Array.from({length:12},(_,i)=>[`${year}-${String(i+1).padStart(2,"0")}`,[]]));
+  valoraciones[`${year}-01`].push({Date:`/Date(${Date.UTC(year,0,1)})/`,LongText:"Trabajo",Number:"1",Wagetype:"TEST",Tmtype:"TEST"});
+  return {ano:year,extraido:"2020-01-01T00:00:00.000Z",valoraciones,
+    anuales:{calendario:Array.from({length:days},(_,i)=>({Date:`/Date(${Date.UTC(year,0,i+1)})/`,DayType:"",Teorico:"",Phtd:"",Type:""})),
+      actividades:[{Campo1:`01.01.${year}`,Campo2:"18:46",Campo3:"24:50",Campo4:"Trabajo",Campo5:"",Campo6:"",Campo7:"",Extra1:""}],contingentes:[],leyenda:[]}};
+}
+
+test("manual import round trips own local exports without dropping annual data",()=>{
+  for (const year of [2020,2021,2022,2023,2024,2025,2026]) {
+    const input=fullExport(year);
+    const saved=prepareManualSapImport(JSON.parse(prepareLocalSapExport({doc:input},year).json),year);
+    assert.deepEqual(saved,input);
+    assert.equal(prepareLocalSapExport({doc:saved},year).hasAnnualData,true);
+    assert.deepEqual(prepareManualSapImport({...input,origen:"Consultes Bàsiques TMB - SAP"},year),saved);
+    const cloud=minimalSapRecord({doc:saved,history:[]},year);
+    assert.equal(Object.hasOwn(cloud.doc,"anuales"),false);
+    assert.equal(Object.hasOwn(cloud.doc,"origen"),false);
+  }
+});
+
+test("manual recovery rejects other years, incomplete calendars, and unexpected annual fields",()=>{
+  const input=fullExport(2020);
+  assert.throws(()=>prepareManualSapImport(input,2021),/corresponde a 2020/);
+  assert.throws(()=>prepareManualSapImport({...input,origen:"otro"},2020));
+  assert.throws(()=>prepareManualSapImport({...input,token:"PRIVATE"},2020));
+  const bad=structuredClone(input);
+  bad.anuales.calendario.pop();
+  assert.throws(()=>prepareManualSapImport(bad,2020));
+  const privateField=structuredClone(input);
+  privateField.anuales.actividades[0].Pernr="PRIVATE";
+  assert.throws(()=>prepareManualSapImport(privateField,2020),/unexpected-field/);
 });

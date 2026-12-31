@@ -33,7 +33,7 @@ function validateRows(input,expectedPeriod){
   });
 }
 
-function validateAnnual(raw,year){
+export function validateAnnual(raw,year){
   if(!isObject(raw)||!ownKeys(raw,["calendario","actividades","contingentes","leyenda"]))throw Error("invalid-annual");
   const expectedDays=new Date(Date.UTC(year,1,29)).getUTCMonth()===1?366:365;
   if(!Array.isArray(raw.calendario)||raw.calendario.length!==expectedDays)throw Error("incomplete-calendar");
