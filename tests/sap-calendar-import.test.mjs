@@ -861,3 +861,37 @@ test("an unknown code with a defined but unclassified legend label keeps the lab
  assert.equal(day(p,date).status,"REVISAR");
  assert.deepEqual(day(p,date).sapExplicitValuations,{plusConvenioDays:0.5});
 });
+
+
+test("partially overlapping early recovery is accepted only with independent matching valuations",()=>{
+ const doc=makeDocument(2028),date="2028-04-03",reference="2028-04-04";
+ doc.anuales.actividades=[
+  segment(activityDate(date),"18:20","18:46","Comp. Neg. Periodo Act"),
+  segment(activityDate(date),"18:36","19:14"),segment(activityDate(date),"19:14","24:50"),
+  segment(activityDate(reference),"18:46","24:50")
+ ];
+ const rows=(d,balance)=>[
+  {Date:odataDate(d),LongText:"Cómputo periodo actual",Wagetype:"8798",Tmtype:"ZAC",Number:balance},
+  {Date:odataDate(d),LongText:"Horas Ordinarias Diurnas",Wagetype:"8798",Tmtype:"DIUR",Number:"3.23"},
+  {Date:odataDate(d),LongText:"Horas Ordinarias Nocturna",Wagetype:"8798",Tmtype:"NOCT",Number:"2.83"}
+ ];
+ doc.valoraciones={"2028-04":[...rows(date,"-0.21"),...rows(reference,"-0.64")]};
+ const p=buildSapCalendarProposal(doc),d=day(p,date);
+ assert.equal(d.status,"AGCG");assert.equal(d.modificationPlacement,"INICIO");
+ assert.equal(d.modificationAccount,"ACTUAL");assert.equal(d.sapRecoveryMinutes,26);
+ assert.equal(Math.round(d.extraHours*60),26);
+ const old=structuredClone(p.yearPlan);Object.assign(day({yearPlan:old},date),{status:"REVISAR",special:"NINGUNA",extraHours:0});
+ assert.deepEqual(resolveSapReviewDays(p,old,[]).dates,[date]);
+ for(const scenario of ["missing","wrongBalance","gap","referenceConflict","prior"]){
+  const copy=structuredClone(doc);
+  if(scenario==="missing")copy.valoraciones={};
+  if(scenario==="wrongBalance")copy.valoraciones["2028-04"][0].Number="-0.47";
+  if(scenario==="gap")copy.anuales.actividades[2].Campo2="19:15";
+  if(scenario==="referenceConflict"){
+   copy.anuales.actividades.push(segment("05.04.2028","18:46","24:50"));
+   copy.valoraciones["2028-04"].push(...rows("2028-04-05","-0.50"));
+  }
+  if(scenario==="prior")copy.anuales.actividades[0].Campo4="Comp. Neg. Per. Anteri";
+  assert.equal(day(buildSapCalendarProposal(copy),date).status,"REVISAR",scenario);
+ }
+});
