@@ -3,7 +3,7 @@
 import {useEffect,useEffectEvent,useRef,useState} from "react";
 import {sapBatchYears,createSapBatch,nextSapBatchYear,completeSapBatchYear,saveSapBatch,readSapBatch,clearSapBatch} from "../lib/sap-batch-import.js";
 import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent,sapImportExtractionReady} from "../lib/sap-import-intent.js";
-import {sameJson,syncComputoStorage} from "./computo-sync";
+import {sameJson,syncComputoStorage,cacheCommittedSapCalendar} from "./computo-sync";
 import {storePending,verifiedOwner,verifiedSapIdentity} from "../public/sap-return/storage.mjs";
 import {readSharedSession,SUPABASE_PUBLIC_KEY,SUPABASE_URL} from "./tmb-session";
 import {comparisonReviewKey,comparisonFingerprint,isAcceptedReview,differenceDaySummary} from "@/lib/sap-difference-reviews";
@@ -871,14 +871,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
       if(!response.ok)throw Error();
       committed=true;
       const target=await response.json();
-      if(pending()||keys.some((k,i)=>localStorage.getItem(k)!==prior[i]))throw Error();
-      try{
-        localStorage.setItem(keys[0],JSON.stringify(target.plan));
-        localStorage.setItem(keys[1],JSON.stringify(target.periods));
-      }catch{
-        if(prior[0]===null)localStorage.removeItem(keys[0]);else localStorage.setItem(keys[0],prior[0]);
-        throw Error();
-      }
+      await cacheCommittedSapCalendar(year,uid,session.access_token,prior,target);
       if(onImported){
         onImported(target);
         setConfirm(null);

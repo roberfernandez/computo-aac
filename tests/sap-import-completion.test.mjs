@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,selective=false,stale=false,admin=true}={}){
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,selective=false,stale=false,admin=true,postCommitFailure=false}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
  let applied=null,error="",draft=true,closed=false,scrolled=false,scrollTarget="",calls=0,body=null;
@@ -22,6 +22,7 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
   sameJson:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
+  cacheCommittedSapCalendar:async(year,uid,token,prior,target)=>{if(postCommitFailure)throw Error("cache conflict");storage.set("metro-year-"+year,JSON.stringify(target.plan));storage.set("metro-periods-"+year,JSON.stringify(target.periods));},
   SUPABASE_URL:"https://example.invalid",AbortSignal,
   fetch:async(_url,opts)=>{calls++;body=JSON.parse(opts.body);return {ok,json:async()=>target};},
   setChanging:()=>{},setConfirm:()=>{},setSwapError:v=>error=v,
@@ -85,4 +86,9 @@ test("selective update refuses stale proposals, concurrent changes and pending w
 
 test("selective update cannot create a missing calendar",async()=>{
  await assert.rejects(execute(true,{existing:false,selective:true}),/invalid selective update/);
+});
+
+test("postcommit cache failure does not repeat the RPC or report the year complete",async()=>{
+ const r=await execute(true,{automatic:true,postCommitFailure:true});
+ assert.equal(r.calls,1);assert.equal(r.applied,null);assert.match(r.error,/Canvi desat al compte/);
 });
