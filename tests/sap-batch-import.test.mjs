@@ -36,3 +36,16 @@ test("invalid stored checkpoint cannot skip years",()=>{
   saveSapBatch(s,"a",{years:[2020,2021],completed:[2021]});
   assert.equal(readSapBatch(s,"a",2027),null);
 });
+
+import {beginSapImportIntent,readSapImportIntent,sapImportExtractionReady} from "../lib/sap-import-intent.js";
+test("batch create requires a new extraction, unlike a single create",()=>{
+  const s=storage(),stamp="2027-01-01T18:00:00.000Z",now=Date.parse(stamp);
+  beginSapImportIntent(s,"a",2020,stamp,now,"create",true);
+  const intent=readSapImportIntent(s,"a",2020,now);
+  assert.equal(intent.batch,true);
+  assert.equal(sapImportExtractionReady(intent,"2026-12-31T18:00:00.000Z"),false);
+  assert.equal(sapImportExtractionReady(intent,stamp),false);
+  assert.equal(sapImportExtractionReady(intent,"2027-01-01T18:01:00.000Z"),true);
+  beginSapImportIntent(s,"a",2020,"",now,"create");
+  assert.equal(readSapImportIntent(s,"a",2020,now).batch,undefined);
+});
