@@ -5,15 +5,17 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false}={}){
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,selective=false,stale=false,admin=true}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
- let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0;
+ let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0,body=null;
  if(pending)storage.set("computo-sync-pending-delete-v1",JSON.stringify(["metro-year-2026"]));
  const c=vm.createContext({
   confirm:automatic?null:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
   calendarExists:existing,
   changing:false,uid:"synthetic",year:2026,currentPlan:{},currentPeriods:[],
+  proposalReady:!stale,adminPilot:admin,
+  resolveSapReviewDays:()=>({plan:target.plan,periods:target.periods,dates:["2026-01-01"]}),
   calendarProposal:automatic?null:{year:2026,yearPlan:target.plan,periods:[]},
   saved:{doc:{ano:2026,extraido:"fresh"},sha256:"hash"},
   calendarProposalSource:automatic?null:{extraido:"fresh",sha256:"hash"},
@@ -21,7 +23,7 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
   reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
   sameJson:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   SUPABASE_URL:"https://example.invalid",AbortSignal,
-  fetch:async()=>{calls++;return {ok,json:async()=>target};},
+  fetch:async(_url,opts)=>{calls++;body=JSON.parse(opts.body);return {ok,json:async()=>target};},
   setChanging:()=>{},setConfirm:()=>{},setSwapError:v=>error=v,
   setCalendarProposal:()=>draft=false,setCalendarProposalSource:()=>{},setNotice:()=>{},
   onImported:v=>applied=v,requestAnimationFrame:fn=>fn(),
@@ -31,8 +33,9 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
  });
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
  await c.commitChange(automatic?{proposal:{year:2026,yearPlan:target.plan,periods:[]},
- source:{year:2026,extraido:"fresh",sha256:"hash"},before:JSON.stringify({plan:{},periods:[]})}:undefined);
- return {applied,error,draft,closed,scrolled,storage,target,calls};
+ source:{year:2026,extraido:"fresh",sha256:"hash"},before:JSON.stringify({plan:{},periods:[]})}:undefined,
+ selective?{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh",resolvedCount:1}:undefined);
+ return {applied,error,draft,closed,scrolled,storage,target,calls,body};
 }
 test("a confirmed import applies the server result and opens the live calendar",async()=>{
  const r=await execute(true);
@@ -67,4 +70,16 @@ test("a calendar changed during synchronization prevents automatic replacement",
  const r=await execute(true,{automatic:true,concurrent:true});
  assert.equal(r.calls,0);assert.equal(r.applied,null);
  assert.equal(JSON.parse(r.storage.get("metro-year-2026")).changed,true);
+});
+
+test("explicit selective action saves only the resolver result and keeps the contrast open",async()=>{
+ const r=await execute(true,{existing:true,selective:true});
+ assert.equal(r.calls,1);assert.deepEqual(r.body.p_next,r.target);
+ assert.deepEqual(r.applied,r.target);assert.equal(r.draft,true);assert.equal(r.closed,false);assert.equal(r.scrolled,true);
+});
+test("selective action refuses stale proposals, non-admin use and pending changes",async()=>{
+ for(const condition of [{stale:true},{admin:false},{pending:true}]){
+   const r=await execute(true,{existing:true,selective:true,...condition});
+   assert.equal(r.calls,0);assert.equal(r.applied,null);
+ }
 });

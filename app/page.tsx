@@ -6913,6 +6913,7 @@ export default function Home() {
             setMessage("Calendari importat correctament des de SAP TMB.");
             setSyncState("synced");
           }} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
+            proposalContext={JSON.stringify([officialRevision,profile.turn,profile.contract,profile.subturn,profile.fiestaLetter,profile.summer?.[String(year)]])}
             autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
               ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
               : undefined} facts={payrollFactsFor(plan,year,profile)}
