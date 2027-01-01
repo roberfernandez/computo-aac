@@ -664,3 +664,35 @@ test("calendar contrast ignores JSON object key order after storage, but not cha
   stored.sapMixedService.reverse();
   assert.equal(contrast(),"Diferència");
 });
+
+// Older personal calendars may have no holiday mode at all. The SAP daily
+// unit is a separate fact, not a change to the work/formation or schedule.
+test("selective update adds all unambiguous holiday modes to existing working and training days",()=>{
+ for(const year of [2020,2025,2028]){
+  const doc=makeDocument(year);
+  const date=n=>year+"-09-"+String(n).padStart(2,"0");
+  doc.anuales.actividades=Array.from({length:10},(_,i)=>({Campo1:activityDate(date(i+1)),Campo2:"18:46",Campo3:"24:50",Campo4:i===1?"Formación Profesional":"Trabajo"}));
+  doc.valoraciones={[year+"-09"]:Array.from({length:10},(_,i)=>({Date:odataDate(date(i+1)),LongText:i===2?"P.Festivo Oficial E":"Plus Festivo Oficial",Number:"1.00",Wagetype:i===2?"8799":"8719"}))};
+  doc.valoraciones[year+"-09"].push({Date:odataDate(date(10)),LongText:"P.Festivo Oficial E",Number:"1.00",Wagetype:"8799"});
+  const proposal=buildSapCalendarProposal(doc);
+  const plan=structuredClone(proposal.yearPlan),days=plan[9].days;
+  for(let n=0;n<10;n++){delete days[n].officialHolidayMode;days[n].note="Conservar nota "+(n+1);}
+  days[3].special="MODIFICACION";days[3].extraHours=0.25;
+  days[4].manualEdited=true;
+  days[5].officialHolidayMode="E";
+  days[6].status="FEST";
+  days[7].periodId="local";
+  days[8].baseStatus="DCOM";
+  assert.equal(days[1].status,"FORMACION");
+  const original=JSON.stringify(plan);
+  const result=resolveSapReviewDays(proposal,plan,[]);
+  assert.deepEqual(result.dates,[date(1),date(2),date(3),date(4)]);
+  for(let n=0;n<4;n++)assert.deepEqual(result.plan[9].days[n],{...days[n],officialHolidayMode:n===2?"E":"PROPORTIONAL"});
+  for(let n=4;n<10;n++)assert.deepEqual(result.plan[9].days[n],days[n]);
+  assert.equal(JSON.stringify(plan),original);
+  assert.deepEqual(resolveSapReviewDays(proposal,result.plan,[]).dates,[]);
+  const rows=compareCalendarDays(proposal,result.plan);
+  for(let n=1;n<=3;n++)assert.equal(rows.find(r=>r.date===date(n)).result,"Coincideix");
+  assert.equal(rows.find(r=>r.date===date(4)).result,"Diferència");
+ }
+});
