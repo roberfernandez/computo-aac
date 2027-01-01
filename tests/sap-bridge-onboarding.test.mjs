@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import ts from "typescript";
 
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 test("desktop retrieves the private snapshot without offering an installer",()=>{
@@ -14,6 +15,10 @@ test("empty years prepare a draft and existing calendars compare without overwri
  assert.match(panel,/saved\?\.key===uid\+":"\+year/);
  assert.match(panel,/busy\|\|changing\|\|directImport\|\|!annualReady/);
  assert.ok(panel.indexOf("Opcions avançades")<panel.lastIndexOf("Contrastar calendari amb SAP"));
+ assert.match(panel,/<details id="sap-details" open=\{showDetails\}/);
+ assert.ok(panel.indexOf('id="sap-details"')<panel.indexOf('id="sap-annual-result"'));
+ assert.ok(panel.indexOf('id="sap-details"')<panel.indexOf("Dades per a Nòmina"));
+ assert.match(panel,/const showDetails=welcomeMode==="create"\|\|status.kind==="attention"\|\|status.kind==="error"/);
  assert.doesNotMatch(panel,/onClick=\{requestResolvedChange\}/);
  assert.match(panel,/resolvedCount:resolved\.dates\.length/);
  assert.match(panel,/const update=intent\.mode==="update"/);
@@ -98,7 +103,7 @@ test("pilot welcome follows verified access and late session changes",()=>{
 });
 
 test("welcome uses the normal import/update action and an optional read-only contrast",()=>{
- const action=panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")).replace("compare:boolean","compare").replace(" as HTMLDetailsElement|null","");
+ const action=panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")).replace("compare:boolean","compare").replaceAll(" as HTMLDetailsElement|null","");
  const request=panel.slice(panel.indexOf("function requestChange"),panel.indexOf("async function commitChange"));
  const run=new Function("compare","ready","annualReady","calendarExists=true",`
    let result=null;
@@ -120,4 +125,18 @@ test("welcome uses the normal import/update action and an optional read-only con
  assert.equal(run(false,false,false,false),"direct");
  assert.match(panel,/setCalendarProposalError\(""\);\s*return true;/);
  assert.match(panel,/Veure la proposta completa/);
+});
+
+test("compact summary distinguishes successful comparison from pending or failed data",()=>{
+ const source=panel.slice(panel.indexOf("function compactSapStatus("),panel.indexOf("type CalendarChangeChoice="));
+ const run=new Function(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+"\nreturn compactSapStatus;")();
+ const base={working:false,error:false,saved:true,calendarReady:true,comparableDays:352,labourReady:true,completed:86,calendarIssues:0,labourIssues:0,labourPending:0,theoreticalDays:13,resolvedCount:0};
+ assert.equal(run(base).kind,"ok");
+ assert.match(run(base).detail,/13 dies només teòrics/);
+ for(const patch of [{calendarIssues:1},{labourIssues:2},{resolvedCount:1}])assert.equal(run({...base,...patch}).kind,"attention");
+ for(const patch of [{calendarReady:false},{labourReady:false},{comparableDays:0},{completed:0}])assert.equal(run({...base,...patch}).kind,"pending");
+ assert.equal(run({...base,error:true}).kind,"error");
+ assert.equal(run({...base,working:true}).kind,"working");
+ assert.equal(run({...base,saved:false}).kind,"empty");
+ assert.match(run({...base,labourPending:2}).detail,/2 comprovacions laborals pendents/);
 });
