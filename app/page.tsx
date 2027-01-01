@@ -6909,7 +6909,7 @@ export default function Home() {
       </div>
       <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 sm:grid-cols-[280px_minmax(0,1fr)] md:grid-cols-[320px_minmax(0,1fr)] md:px-8 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside className="space-y-4">
-          <SapReviewPanel key={year} onImported={target=>{
+          <SapReviewPanel key={year} onNavigateYear={next=>void loadYear(next)} onImported={target=>{
             const next=target.plan as YearPlan;
             ++yearLoadRequest.current;
             setPlan(next);
