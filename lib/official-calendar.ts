@@ -18,6 +18,7 @@ export const CATEGORY_RULES = {
   FEINER_FINS_23H: { kind: "NORMAL", weekday: 1 },
   FESTIU: { kind: "NORMAL", weekday: 6 },
   FESTIU_ESPECIAL: { kind: "FRIDAY_EVE", weekday: 4 },
+  FESTIU_ESPECIAL_CANVI_HORA: { kind: "FRIDAY_EVE", weekday: 4 },
   VIGILIA_NON_STOP: { kind: "NON_STOP", weekday: 1 },
 } as const;
 export type OfficialCategory = keyof typeof CATEGORY_RULES;
@@ -48,16 +49,48 @@ export function validateOfficialYear(year: number, input: unknown): OfficialYear
   return result;
 }
 
+// Verified official TMB workbook 2027 (3).xlsx, SHA-256:
+// 975150846bdb5a974e7587314e6c8950bec21b6b0096b8a5e4ed77cea85de036.
+// Compact, month-by-month transcription of all 365 official categories.
+// Remote complete categories take precedence; this copy also works offline.
+const OFFICIAL_2027_CODES = ["DISSABTE","DISSABTE_CANVI_HORA","DIUMENGE","DIVENDRES","DIVENDRES_NO_LECTIU","DIVENDRES_NO_LECTIU_FINS_23H","DIVENDRES_VIG_FESTIU","DIVENDRES_VIG_FESTIU","FEINER","FEINER_NO_LECTIU","FESTIU","FESTIU_ESPECIAL_CANVI_HORA","FESTIU_ESPECIAL","VIGILIA_NON_STOP"] as const;
+const OFFICIAL_2027_MONTHS = [
+  "MACJEKJDACIIIIDACIIIIDACIIIIDAC",
+  "IIIIDACIIIIDACIIIIDACIIIIDAC",
+  "IIIIDACIIIIDACIIIIDACJJJEMAMKII",
+  "IDACIIIIDACIIIIDACIIIIDACIIIID",
+  "ACIIIIDACIIIIDAMKIIIDACIIIIDACI",
+  "IIIDACIIIIDACIIIIDACIINCDACIII",
+  "IDACIIIIDACIIIIDACIIIIDACIIIIDA",
+  "CIIIIDACIIIIDACIIIIDACIIIIDACII",
+  "IIDACIIIIDACIIIIDACIIIIMACIIII",
+  "DACIIIIDACGKIIDACIIIIDACIIIIDBL",
+  "KIIIDACIIIIDACIIIIDACIIIIDACII",
+  "IIDAMKHKIDACIIIIDACIIIIFACIIIIN",
+] as const;
+const OFFICIAL_2027 = validateOfficialYear(2027, OFFICIAL_2027_MONTHS.flatMap((month, m) =>
+  [...month].map((letter, d) => ({
+    fecha: dateKey(2027, m + 1, d + 1),
+    categoria_codigo: OFFICIAL_2027_CODES[letter.charCodeAt(0) - 65],
+  }))
+));
+function bundledOfficialYear(year: number) {
+  return year === 2027 ? OFFICIAL_2027 : undefined;
+}
+
 // One complete request per year/session, shared also by concurrent analyses.
 // Never hydrate this cache from a saved personal plan or an inferred holiday list.
 export function createOfficialCalendarClient(request: typeof fetch = (...args) => fetch(...args)) {
   const years = new Map<number, OfficialYear>();
   const pending = new Map<number, Promise<OfficialYear>>();
   function load(year: number): Promise<OfficialYear> {
-    const cached = years.get(year);
-    if (cached) return Promise.resolve(cached);
     const active = pending.get(year);
     if (active) return active;
+    const cached = years.get(year);
+    if (cached) return Promise.resolve(cached);
+    const bundled = bundledOfficialYear(year);
+    // Make the verified workbook available while the remote request is in flight.
+    if (bundled) years.set(year, bundled);
     const task = (async () => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12000);
@@ -68,9 +101,21 @@ export function createOfficialCalendarClient(request: typeof fetch = (...args) =
           cache: "no-store",
         });
         if (!response.ok) throw new Error(`Calendario oficial no disponible (${response.status}).`);
-        const calendar = validateOfficialYear(year, await response.json());
+        let calendar = validateOfficialYear(year, await response.json());
+        if (bundled) {
+          calendar = new Map([...calendar].map(([date, code]) => {
+            const local = bundled.get(date);
+            // Preserve the workbook's combined eve / clock-change category
+            // if the remote registry still uses its legacy eve-only code.
+            return [date, code === "FESTIU_ESPECIAL" && local === "FESTIU_ESPECIAL_CANVI_HORA"
+              ? local : code ?? local ?? null] as const;
+          }));
+        }
         years.set(year, calendar);
         return calendar;
+      } catch (error) {
+        if (bundled) return bundled;
+        throw error;
       } finally { clearTimeout(timer); }
     })();
     pending.set(year, task);
@@ -97,7 +142,9 @@ export function calendarCategory(year: number, month: number, day: number) {
       weekday(year, month, day) === 6 && isLastSunday(year, 10, day + 1) &&
       !officialHolidayFor(year, month, day))
     return { code: "DISSABTE_CANVI_HORA" as const, source: "derived" as const };
-  if (year > new Date().getFullYear())
+  // Keep the existing forecast when the calendar year rolls over.
+  // Official categories always win; closed historical years remain strict.
+  if (year >= new Date().getFullYear())
     return { code: estimatedCategory(year, month, day), source: "estimated" as const };
   return { code: null, source: "unavailable" as const };
 }
@@ -136,7 +183,10 @@ function isLastSunday(year: number, month: number, day: number) {
 export function calendarClockChange(year: number, month: number, day: number) {
   const category = calendarCategory(year, month, day);
   if (category.code?.includes("CANVI_HORA")) return true;
-  if (category.source !== "estimated" || (month !== 3 && month !== 10)) return false;
+  // The 2027 workbook omits the spring clock-change marker; derive only
+  // the deterministic civil-date marker, not a different schedule category.
+  if ((category.source !== "estimated" && !(year === 2027 && month === 3 && category.source === "official")) ||
+      (month !== 3 && month !== 10)) return false;
   return isLastSunday(year, month, day) ||
     (weekday(year, month, day) === 6 && isLastSunday(year, month, day + 1));
 }
@@ -148,7 +198,7 @@ export function calendarServiceClockChange(year: number, month: number, day: num
 }
 
 export function calendarServiceLabel(value: string) {
-  return typeof value === "string" ? value.replace(/\b(DIUMENGE|DISSABTE)[ _]CANVI[ _]HORA\b/g, "$1") : value;
+  return typeof value === "string" ? value.replace(/\b(DIUMENGE|DISSABTE|FESTIU[ _]ESPECIAL)[ _]CANVI[ _]HORA\b/g, "$1") : value;
 }
 
 function estimatedCategory(year: number, month: number, day: number): OfficialCategory {

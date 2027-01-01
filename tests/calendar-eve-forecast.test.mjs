@@ -11,8 +11,8 @@ class ForecastDate extends Date {
   constructor(...args){super(...(args.length?args:['2026-12-12T12:00:00Z']));}
   static now(){return Date.parse('2026-12-12T12:00:00Z');}
 }
-function calendar(rows=fixtures){
-  const c=vm.createContext({exports:{},Date:ForecastDate,AbortController,setTimeout,clearTimeout,URL,
+function calendar(rows=fixtures,Clock=ForecastDate){
+  const c=vm.createContext({exports:{},Date:Clock,AbortController,setTimeout,clearTimeout,URL,
     fetch:async url=>({ok:true,json:async()=>rows.filter(r=>r.fecha.startsWith(new URL(url).searchParams.get('anio').slice(3)))})});
   vm.runInContext(ts.transpileModule(calendarSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,c);
   return c.exports;
@@ -142,4 +142,84 @@ test('corrected weekdays use the normal schedule, preserve rests and yield to of
       assert.equal(rest.value,0);
     }
   }
+});
+
+// Regression: 2027 forecasts must not disappear at midnight on 1 January.
+function frozenDate(iso){
+ return class extends Date{
+   constructor(...args){super(...(args.length?args:[iso]));}
+   static now(){return Date.parse(iso);}
+ };
+}
+test('current year retains every forecast category and T8 balance across New Year',async()=>{
+ const current=calendar(fixtures,frozenDate('2027-01-01T12:00:00Z'));
+ // Compare pre-load forecasts; the verified workbook takes over on load.
+ const before=mod;
+ for(let i=0;i<365;i++){
+   const date=new Date(Date.UTC(2027,0,i+1)),m=date.getUTCMonth()+1,d=date.getUTCDate();
+   assert.deepEqual(JSON.parse(JSON.stringify(current.calendarCategory(2027,m,d))),JSON.parse(JSON.stringify(before.calendarCategory(2027,m,d))),date.toISOString());
+   assert.equal(current.calendarClockChange(2027,m,d),before.calendarClockChange(2027,m,d));
+ }
+ const plan=c.makeCycleYearPlan(2027,c.cyclePhaseForLetter(2027,'M'),'M');
+ const totals=()=>Object.entries(plan).map(([m,part])=>c.totalFor(part.days,2027,Number(m),profiles[0]));
+ const expected=totals();
+ try{
+   Object.assign(c,current);
+   assert.ok(expected.every(Number.isFinite));
+   assert.deepEqual(totals(),expected);
+ }finally{Object.assign(c,mod);}
+ assert.equal(current.calendarCategory(2023,1,2).source,'unavailable');
+ const nextYear=calendar(fixtures,frozenDate('2028-01-01T12:00:00Z'));
+ assert.equal(nextYear.calendarCategory(2027,1,5).source,'unavailable');
+ assert.equal(nextYear.calendarCategory(2028,1,5).source,'estimated');
+});
+test('loaded official categories replace current-year estimates; nulls use the verified workbook',async()=>{
+ const rows=Array.from({length:365},(_,i)=>({fecha:new Date(Date.UTC(2027,0,i+1)).toISOString().slice(0,10),categoria_codigo:i===4?null:'FEINER'}));
+ const current=calendar(rows,frozenDate('2027-01-01T12:00:00Z'));
+ assert.equal(current.calendarCategory(2027,1,1).source,'estimated');
+ await current.officialCalendar.load(2027);
+ assert.equal(current.calendarCategory(2027,1,1).source,'official');
+ assert.equal(current.calendarCategory(2027,1,1).code,'FEINER');
+ assert.equal(current.calendarCategory(2027,1,5).source,'official');
+ assert.equal(current.calendarCategory(2027,1,5).code,'DIVENDRES_NO_LECTIU');
+ assert.match(pageSource,/calendarCategory\(y,m,d\)\.source==="estimated"/);
+ assert.match(pageSource,/dates amb categoria estimada/);
+});
+
+test('verified 2027 workbook is usable without remote access and covers all dates',async()=>{
+ const expected=JSON.parse(readFileSync(new URL('./fixtures/official-calendar-2027.json',import.meta.url),'utf8'));
+ const current=calendar([],frozenDate('2027-01-01T12:00:00Z'));
+ const loading=current.officialCalendar.load(2027);
+ assert.equal(current.calendarCategory(2027,1,1).code,'FESTIU_ESPECIAL');
+ const loaded=await loading;
+ assert.equal(loaded.size,365);
+ for(const row of expected){
+  assert.equal(loaded.get(row.fecha),row.categoria_codigo,row.fecha);
+  assert.equal(current.calendarCategory(...row.fecha.split('-').map(Number)).source,'official');
+ }
+ assert.equal(current.calendarCategory(2027,9,23).code,'FEINER');
+ assert.equal(current.calendarCategory(2027,9,24).code,'FESTIU_ESPECIAL');
+ assert.equal(current.calendarCategory(2027,10,31).code,'FESTIU_ESPECIAL_CANVI_HORA');
+ assert.equal(current.calendarClockChange(2027,10,31),true);
+ assert.equal(current.calendarServiceClockChange(2027,10,30),true);
+ assert.equal(current.calendarClockChange(2027,3,28),true);
+ assert.equal(current.calendarCategory(2027,3,27).code,'DISSABTE');
+ assert.equal(current.calendarServiceLabel('FESTIU ESPECIAL CANVI HORA'),'FESTIU ESPECIAL');
+ try{
+  Object.assign(c,current);
+  assert.equal(calculate(1,1).workedMinutes,484);
+  assert.equal(calculate(9,23).workedMinutes,364);
+  assert.equal(calculate(10,31).workedMinutes,484);
+  for(const letter of 'KLMN')for(const p of profiles){
+   const plan=c.makeCycleYearPlan(2027,c.cyclePhaseForLetter(2027,letter),letter);
+   assert.ok(Object.entries(plan).every(([m,part])=>Number.isFinite(c.totalFor(part.days,2027,Number(m),{...p,fiestaLetter:letter}))),letter);
+  }
+ }finally{Object.assign(c,mod);}
+});
+test('remote complete official data still overrides the workbook and legacy eve retains its clock-change marker',async()=>{
+ const rows=JSON.parse(readFileSync(new URL('./fixtures/official-calendar-2027.json',import.meta.url),'utf8')).map(row=>({...row,categoria_codigo:row.fecha==='2027-10-31'?'FESTIU_ESPECIAL':row.fecha==='2027-01-01'?'FESTIU':row.categoria_codigo}));
+ const current=calendar(rows,frozenDate('2027-01-01T12:00:00Z'));
+ await current.officialCalendar.load(2027);
+ assert.equal(current.calendarCategory(2027,1,1).code,'FESTIU');
+ assert.equal(current.calendarCategory(2027,10,31).code,'FESTIU_ESPECIAL_CANVI_HORA');
 });
