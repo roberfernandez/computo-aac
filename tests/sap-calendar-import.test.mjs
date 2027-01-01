@@ -779,3 +779,53 @@ test("unresolved days retain explicit typed SAP quantities, never missing or con
  existing.sapExplicitValuations={balanceHours:1};
  assert.deepEqual(resolveSapReviewDays(p,plan,[]).dates,[]);
 });
+
+test("masked known activities recover through the same export legend without changing the existing rules",()=>{
+ const date="2026-04-02";
+ const cases=[
+  ["####","TRABAJO","Trabajo","18:46","24:50","AGCG"],
+  ["FM14","VACACIONES","Vacaciones","","","VACACIONES"],
+  ["FM54","VACACIÓN PERIOD. ANTE.","Vacación Period. ante.","","","VAC_ANTERIOR"],
+  ["FM0K","LAUDO","Laudo","","","LAUDO"],
+  ["FM77","R.J.","R.J.","","","RJ"],
+  ["FM79","R.J. ANY ANTERIOR","R.J. ANY ANTERIOR","","","VAC_ANTERIOR"],
+  ["FM31","FORMACIÓN PROFESIONAL","Formación Profesional","18:46","24:50","FORMACION"],
+  ["FMCP","COMP. POS. PERIODO ACTUAL","Comp. Pos. Periodo Act","18:46","24:50","COMPUTO_POSITIVO_ACTUAL"]
+ ];
+ for(const [code,legend,label,from,to,status] of cases){
+  const literal=makeDocument();
+  literal.anuales.actividades=[segment("02.04.2026",from,to,label)];
+  const baseline=buildSapCalendarProposal(literal);
+  assert.equal(day(baseline,date).status,status,label);
+  for(const masked of [code,"NEW-"+code]){
+   const doc=structuredClone(literal);
+   doc.anuales.leyenda=doc.anuales.leyenda.filter(x=>x.Awart!==masked);
+   doc.anuales.leyenda.push({Awart:masked,Atext:legend,Type:"Type01"});
+   doc.anuales.actividades[0].Campo4=masked;
+   const proposal=buildSapCalendarProposal(doc);
+   assert.deepEqual(day(proposal,date),day(baseline,date),masked);
+   assert.deepEqual(proposal.periods,baseline.periods,masked);
+   assert.equal(proposal.provenance.find(x=>x.date===date).activitySegments[0].literalDescription,masked);
+   doc.anuales.leyenda=doc.anuales.leyenda.filter(x=>x.Awart!==masked);
+   assert.equal(day(buildSapCalendarProposal(doc),date).status,"REVISAR",masked);
+  }
+ }
+});
+
+test("unknown activity preserves an explicit half Plus Convenio but does not add ambiguous valuations",()=>{
+ const date="2026-04-02";
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","Nueva circunstancia")];
+ const row=(LongText,Wagetype,Tmtype,Number)=>({Date:odataDate(date),LongText,Wagetype,Tmtype,Number});
+ const plus=n=>row("Plus Convenio","8716","",n);
+ const read=()=>day(buildSapCalendarProposal(doc),date).sapExplicitValuations;
+ for(const n of ["0","0.50","1"]){
+  doc.valoraciones={"2026-04":[plus(n)]};
+  assert.deepEqual(read(),{plusConvenioDays:Number(n)});
+ }
+ for(const values of [[plus("0.25")],[plus("0"),plus("1")],[plus("0.5"),plus("0.5")],[plus("-0.5")],
+  [row("Cómputo periodo actual","8754","ZAC","-0.64"),row("Cómputo periodo actual","8799","ZAC","0.64")]]){
+  doc.valoraciones={"2026-04":values};
+  assert.equal(read(),undefined);
+ }
+});
