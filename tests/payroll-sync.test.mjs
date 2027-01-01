@@ -161,3 +161,53 @@ test('download gives calendars priority over verified derived caches',async()=>{
  assert.equal(values.get(target),'{"saved":true}');
  assert.equal(values.get('metro-year-2026'),'{}');
 });
+
+test('SAP postcommit cache tolerates concurrent identical cloud download and object key ordering',async()=>{
+ const {values,api}=setup(async()=>assert.fail("no network needed"));
+ const target={plan:{1:{days:[{day:1,status:"AGCG"}]}},periods:[]};
+ values.set("metro-year-2023",JSON.stringify({1:{days:[{status:"AGCG",day:1}]}}));
+ await api.cacheCommittedSapCalendar(2023,"synthetic-user","synthetic",[null,null],target);
+ assert.deepEqual(JSON.parse(values.get("metro-year-2023")),target.plan);
+ assert.equal(values.get("metro-periods-2023"),"[]");
+ assert.equal(values.has("computo-sync-pending-v1"),false);
+});
+
+test('SAP postcommit cache recovers quota across eight sequential years without losing calendars or pending edits',async()=>{
+ const payload={derived:true},requests=[];
+ const {values,api}=setup(async(url,opts)=>{requests.push({url,opts});return {ok:true,json:async()=>Array.from({length:8},(_,i)=>({storage_key:"metro-payroll-facts-v1-"+(2020+i),payload}))};},
+ {quota:(k,v,m)=>/^metro-year-202[1-7]$/.test(k)&&m.has("metro-payroll-facts-v1-"+(Number(k.slice(-4))-1))});
+ values.set("metro-calendar-backup-2020-original","{\"saved\":true}");
+ values.set("metro-payroll-facts-v1-2019","{\"pending\":true}");
+ values.set("computo-sync-pending-v1",'["metro-payroll-facts-v1-2019"]');
+ for(let y=2020;y<=2027;y++){
+   const target={plan:{1:{days:[{day:1,year:y}]}},periods:[{id:"p"+y}]};
+   await api.cacheCommittedSapCalendar(y,"synthetic-user","synthetic",[null,null],target);
+   assert.deepEqual(JSON.parse(values.get("metro-year-"+y)),target.plan);
+   assert.deepEqual(JSON.parse(values.get("metro-periods-"+y)),target.periods);
+   values.set("metro-payroll-facts-v1-"+y,JSON.stringify(payload));
+ }
+ assert.equal(requests.length,7);
+ assert.ok(requests.every(r=>r.opts.cache==="no-store"&&r.url.includes("user_id=eq.synthetic-user")));
+ for(let y=2020;y<=2027;y++)assert.ok(values.has("metro-year-"+y)&&values.has("metro-periods-"+y));
+ assert.equal(values.get("metro-calendar-backup-2020-original"),'{"saved":true}');
+ assert.equal(values.get("metro-payroll-facts-v1-2019"),'{"pending":true}');
+ assert.equal(values.get("computo-sync-pending-v1"),'["metro-payroll-facts-v1-2019"]');
+});
+
+test('SAP postcommit cache preserves conflicting local changes and pending deletion',async()=>{
+ for(const mode of ["divergent","pending","delete","changed-during-recovery","no-space"]){
+   let values;const payload={derived:true},target={plan:{saved:true},periods:[{id:"p"}]};
+   const setupResult=setup(async()=>{if(mode==="changed-during-recovery")values.set("metro-year-2023",'{"edited":true}');return {ok:true,json:async()=>[{storage_key:key,payload}]};},
+     {quota:k=>k==="metro-year-2023"&&["changed-during-recovery","no-space"].includes(mode)});
+   values=setupResult.values;
+   values.set(key,JSON.stringify(payload));values.set("metro-year-2026","{}");
+   if(mode==="divergent")values.set("metro-year-2023",'{"edited":true}');
+   if(mode==="pending")values.set("computo-sync-pending-v1",'["metro-year-2023"]');
+   if(mode==="delete")values.set("computo-sync-pending-delete-v1",'["metro-periods-2023"]');
+   if(mode==="no-space")values.set(key,'{"different":true}');
+   await assert.rejects(setupResult.api.cacheCommittedSapCalendar(2023,"synthetic-user","synthetic",[null,null],target));
+   assert.equal(values.has("metro-periods-2023"),false,mode);
+   assert.equal(values.get("metro-year-2023"),["divergent","changed-during-recovery"].includes(mode)?'{"edited":true}':undefined,mode);
+   assert.ok(values.has(key),mode);
+ }
+});

@@ -96,6 +96,65 @@ export function storeCalendarYearSnapshot(year:number, raw:string, metadata:Reco
   }
 }
 
+// The RPC has already committed calendar and periods together. Cache its result
+// without marking it as a new local edit or sending another write to the server.
+export async function cacheCommittedSapCalendar(year:number, uid:string, token:string, prior:(string|null)[], target:{plan:unknown;periods:unknown}){
+  const keys=[`metro-year-${year}`,`metro-periods-${year}`];
+  if(!Number.isInteger(year)||!target.plan||typeof target.plan!=="object"||Array.isArray(target.plan)||!Array.isArray(target.periods))throw Error("Invalid committed calendar");
+  const values=[target.plan,target.periods];
+  const matches=(raw:string|null,value:unknown)=>raw!==null&&sameJson(JSON.parse(raw),value);
+  const check=()=>{
+    if(readSharedSession()?.access_token!==token)throw Error("Session changed");
+    if([...pendingKeys(),...pendingDeletes()].some(k=>keys.includes(k)))throw Error("Calendar has pending edits");
+    const now=keys.map(k=>localStorage.getItem(k));
+    for(let i=0;i<keys.length;i++){
+      if(now[i]===prior[i]||matches(now[i],values[i]))continue;
+      if(prior[i]!==null&&matches(now[i],JSON.parse(prior[i]!)))continue;
+      throw Error("Calendar changed after commit");
+    }
+    return now;
+  };
+  const write=()=>{
+    const now=check(),written:number[]=[];
+    try{
+      // Periods first; never leave a new calendar linked to stale periods.
+      for(const i of [1,0]){
+        if(matches(now[i],values[i]))continue;
+        localStorage.setItem(keys[i],JSON.stringify(values[i]));written.push(i);
+      }
+    }catch(error){
+      for(const i of written)localStorage.removeItem(keys[i]);
+      for(const i of written)if(now[i]!==null)localStorage.setItem(keys[i],now[i]!);
+      throw error;
+    }
+  };
+  try{write();return;}
+  catch(error){
+    if(!(error instanceof DOMException&&error.name==="QuotaExceededError"))throw error;
+    const session=readSharedSession();
+    if(!session||session.access_token!==token||await authenticatedUserId(session)!==uid)throw error;
+    const response=await fetch(`${SUPABASE_URL}/rest/v1/computo_sync?select=storage_key,payload&storage_key=like.metro-payroll-facts-v1-*&user_id=eq.${encodeURIComponent(uid)}`,{headers:headers(token),cache:"no-store"});
+    if(!response.ok)throw error;
+    const remote=await response.json() as Array<{storage_key:string;payload:unknown}>;
+    check();
+    const candidates=remote.flatMap(row=>{
+      if(!/^metro-payroll-facts-v1-\d{4}$/.test(row.storage_key)||isDeletedPayload(row.payload)||[...pendingKeys(),...pendingDeletes()].includes(row.storage_key)||!localStorage.getItem("metro-year-"+row.storage_key.slice(-4)))return [];
+      return [row.storage_key,`computo-sync-backup-v1:${row.storage_key}`].flatMap(key=>{
+        const raw=localStorage.getItem(key);
+        try{return raw!==null&&matches(raw,row.payload)?[{key,raw,source:row.storage_key}]:[];}catch{return [];}
+      });
+    }).sort((a,b)=>b.raw.length-a.raw.length);
+    for(const c of candidates){
+      check();
+      if([...pendingKeys(),...pendingDeletes()].includes(c.source)||localStorage.getItem(c.key)!==c.raw||!localStorage.getItem("metro-year-"+c.source.slice(-4)))continue;
+      localStorage.removeItem(c.key);
+      try{write();return;}
+      catch(retry){if(!(retry instanceof DOMException&&retry.name==="QuotaExceededError"))throw retry;}
+    }
+    throw error;
+  }
+}
+
 async function pushStorageKeyNow(key:string){
   if(!isComputoStorageKey(key)) return false;
   const session=readSharedSession(), raw=localStorage.getItem(key);
