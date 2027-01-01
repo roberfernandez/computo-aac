@@ -25,7 +25,7 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
   SUPABASE_URL:"https://example.invalid",AbortSignal,
   fetch:async(_url,opts)=>{calls++;body=JSON.parse(opts.body);return {ok,json:async()=>target};},
   setChanging:()=>{},setConfirm:()=>{},setSwapError:v=>error=v,
-  setCalendarProposal:()=>draft=false,setCalendarProposalSource:()=>{},setNotice:()=>{},
+  setCalendarProposal:v=>draft=v!==null,setCalendarProposalSource:()=>{},setNotice:()=>{},
   onImported:v=>applied=v,requestAnimationFrame:fn=>fn(),
   document:{getElementById:id=>id==="sap-pilot"?{set open(v){closed=!v;}}:{scrollIntoView:()=>scrolled=true}},
   sessionStorage:{setItem:()=>assert.fail("should update the live calendar")},
