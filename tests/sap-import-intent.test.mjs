@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent,SAP_IMPORT_INTENT_KEY} from "../lib/sap-import-intent.js";
+import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent,SAP_IMPORT_INTENT_KEY,sapImportExtractionReady} from "../lib/sap-import-intent.js";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import vm from "node:vm";
@@ -11,15 +11,17 @@ const store=()=>{
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const resume=panel.slice(panel.indexOf("  const resumeDirectImport="),panel.indexOf("  useEffect(",panel.indexOf("  const resumeDirectImport=")));
 const start=panel.slice(panel.indexOf("  function cancelDirectImport"),panel.indexOf('  const [welcomeMode,'));
-function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true}={}){
+function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true,hydrated=true,count=1,admin=false}={}){
  const result={commits:[],launches:0,ticks:0,waiting:false,error:""};
  const c=vm.createContext({
   uid,year,auth:"owner",calendarExists:existing,currentPlan:{},currentPeriods:[],sapSyncState:synced,
-  saved:ready?{doc:{ano:year,extraido:stamp,anuales:{},valoraciones:{}},sha256:"hash"}:null,
+  calendarReady:hydrated,busy:false,changing:false,directImport:false,adminPilot:admin,
+  saved:ready?{key:uid+":"+year,doc:{ano:year,extraido:stamp,anuales:{},valoraciones:{}},sha256:"hash"}:null,
   annualReady:ready,canExtract:android,importInFlight:{current:false},
-  localStorage:storage,beginSapImportIntent,readSapImportIntent,clearSapImportIntent,
+  localStorage:storage,beginSapImportIntent,readSapImportIntent,clearSapImportIntent,sapImportExtractionReady,
   useEffectEvent:fn=>fn,setSwapError:v=>result.error=v,setDirectImport:v=>result.waiting=v,
-  setImportTick:fn=>result.ticks=fn(result.ticks),setSapSyncRetry:()=>{},
+  setImportTick:fn=>result.ticks=fn(result.ticks),setSapSyncRetry:()=>{},setSapSyncState:()=>{},setWelcomeMode:()=>{},setNotice:()=>{},
+  resolveSapReviewDays:()=>({dates:Array.from({length:count},(_,n)=>String(n))}),
   buildSapCalendarProposal:doc=>({year:doc.ano,yearPlan:{},periods:[]}),autumnShift:undefined,
   commitChange:async value=>result.commits.push(value),
   launchSap:async()=>{result.launches++;return true;}
@@ -61,9 +63,51 @@ test("a calendar created while waiting is preserved; cancellation prevents later
  const canceled=screen(storage,{ready:false});await canceled.c.importCalendar();canceled.c.cancelDirectImport();
  const returned=screen(storage);await returned.c.resume();assert.equal(returned.result.commits.length,0);
 });
-test("existing-year update never registers permission to replace",async()=>{
- const storage=store(),{c,result}=screen(storage,{existing:true});
- await c.importCalendar();assert.equal(result.launches,1);assert.equal(readSapImportIntent(storage,"synthetic",2026),null);
+test("existing-year update resumes once with a fresh extraction and only a safe subset, including non-admins",async()=>{
+ const storage=store(),old="2026-12-30T00:00:00Z",fresh="2026-12-31T00:00:00Z";
+ const first=screen(storage,{existing:true,stamp:old});
+ await first.c.importCalendar();assert.equal(first.result.launches,1);
+ assert.equal(readSapImportIntent(storage,"synthetic",2026).mode,"update");
+ await first.c.resume();assert.equal(first.result.commits.length,0);
+ const earlier=screen(storage,{existing:true,stamp:"2026-12-29T00:00:00Z"});
+ await earlier.c.resume();assert.equal(earlier.result.commits.length,0);
+ const loading=screen(storage,{existing:false,stamp:fresh,hydrated:false});
+ await loading.c.resume();assert.equal(loading.result.commits.length,0);
+ assert.notEqual(storage.getItem(SAP_IMPORT_INTENT_KEY),null);
+ const returned=screen(storage,{existing:true,stamp:fresh,admin:false,count:3});
+ await returned.c.resume();await returned.c.resume();
+ assert.equal(returned.result.commits.length,1);
+ assert.equal(returned.result.commits[0].resolvedCount,3);
+ assert.equal(storage.getItem(SAP_IMPORT_INTENT_KEY),null);
+});
+test("no safe changes means no write; an update cannot create a missing calendar",async()=>{
+ const storage=store(),stamp="2026-12-31T00:00:00Z";
+ beginSapImportIntent(storage,"synthetic",2026,"",Date.now(),"update");
+ const noChanges=screen(storage,{existing:true,stamp,count:0});
+ await noChanges.c.resume();assert.equal(noChanges.result.commits.length,0);
+ assert.equal(storage.getItem(SAP_IMPORT_INTENT_KEY),null);
+ beginSapImportIntent(storage,"synthetic",2026,"",Date.now(),"update");
+ const deleted=screen(storage,{existing:false,stamp});
+ await deleted.c.resume();assert.equal(deleted.result.commits.length,0);
+ assert.notEqual(deleted.result.error,"");
+});
+test("passive contrast, canceled update and wrong-account update cannot write",async()=>{
+ const storage=store(),stamp="2026-12-31T00:00:00Z";
+ const passive=screen(storage,{existing:true,stamp});
+ await passive.c.resume();assert.equal(passive.result.commits.length,0);
+ beginSapImportIntent(storage,"synthetic",2026,"",Date.now(),"update");
+ const other=screen(storage,{existing:true,stamp,uid:"other"});
+ await other.c.resume();assert.equal(other.result.commits.length,0);
+ passive.c.cancelDirectImport();await passive.c.resume();assert.equal(passive.result.commits.length,0);
+});
+test("device without bridge uses explicitly requested synced private data only",async()=>{
+ const storage=store(),stamp="2026-12-31T00:00:00Z";
+ const first=screen(storage,{existing:true,android:false,stamp});
+ await first.c.importCalendar();assert.equal(first.result.launches,1);
+ const pending=screen(storage,{existing:true,android:false,stamp,synced:"checking"});
+ await pending.c.resume();assert.equal(pending.result.commits.length,0);
+ const synced=screen(storage,{existing:true,android:false,stamp});
+ await synced.c.resume();assert.equal(synced.result.commits.length,1);
 });
 test("malformed intent metadata fails closed",()=>{
  const storage=store();

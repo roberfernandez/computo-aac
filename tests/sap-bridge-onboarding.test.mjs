@@ -12,10 +12,12 @@ test("empty years prepare a draft and existing calendars compare without overwri
  assert.match(panel,/Contrastar calendari amb SAP/);
  assert.match(panel,/if\(annualReady\)prepareAvailableYear\(\)/);
  assert.match(panel,/saved\?\.key===uid\+":"\+year/);
- assert.match(panel,/busy\|\|changing\|\|!annualReady/);
+ assert.match(panel,/busy\|\|changing\|\|directImport\|\|!annualReady/);
  assert.ok(panel.indexOf("Opcions avançades")<panel.lastIndexOf("Contrastar calendari amb SAP"));
- assert.match(panel,/Crear còpia i aplicar \$\{resolvedCount\} dies resolts/);
- assert.match(panel,/void commitChange\(undefined,\{key:"",before:/);
+ assert.doesNotMatch(panel,/onClick=\{requestResolvedChange\}/);
+ assert.match(panel,/resolvedCount:resolved\.dates\.length/);
+ assert.match(panel,/const update=intent\.mode==="update"/);
+ assert.match(panel,/const resolvedCount = calendarExists/);
  assert.match(panel,/if\(auth!=="owner"\)return null/);
  assert.match(panel,/onClick=\{\(\)=>void commitChange\(\)\}/);
 });
