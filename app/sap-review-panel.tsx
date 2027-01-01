@@ -384,7 +384,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   const importInFlight=useRef(false);
   const currentExercise=new Date().getFullYear();
   const availableBatchYears=sapBatchYears(currentExercise);
-  const [selectedYears,setSelectedYears]=useState<number[]>([year]);
+  const [selectedYears,setSelectedYears]=useState<number[]>([Math.min(currentExercise,Math.max(2020,year))]);
   const [batch,setBatch]=useState<ReturnType<typeof createSapBatch>|null>(null);
   const batchNavigationKey="computo-sap-batch-next-v1:"+uid;
   const batchNext=batch?nextSapBatchYear(batch):null;
@@ -563,6 +563,14 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     if(auth!=="owner"||!uid||!calendarReady||importInFlight.current||changing)return;
     const intent=readSapImportIntent(localStorage,uid,year);
     if(!intent){setDirectImport(false);return;}
+    if(intent.batch){
+      const checkpoint=readSapBatch(localStorage,uid,currentExercise);
+      if(!checkpoint||nextSapBatchYear(checkpoint)!==year){
+        clearSapImportIntent(localStorage,uid,year);
+        setDirectImport(false);
+        return;
+      }
+    }
     const update=intent.mode==="update";
     if(calendarExists!==update){
       clearSapImportIntent(localStorage,uid,year);
@@ -637,7 +645,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     }
   }
   function startBatch(){
-    if(!canExtract||!onNavigateYear||!selectedYears.length||busy||changing||directImport||!calendarReady)return;
+    if(!canExtract||!onNavigateYear||!selectedYears.length||busy||changing||directImport||!calendarReady||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error")return;
     try{
       const checkpoint=createSapBatch(selectedYears,currentExercise);
       saveSapBatch(localStorage,uid,checkpoint);
@@ -649,7 +657,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     }catch{setSwapError("No s’ha pogut iniciar la importació de diversos anys.");}
   }
   function resumeBatch(){
-    if(batchNext===null||busy||changing||directImport||!calendarReady)return;
+    if(batchNext===null||busy||changing||directImport||!calendarReady||!canExtract||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error")return;
     if(batchNext===year)void importCalendar(true);
     else navigateBatch(batchNext);
   }
@@ -934,7 +942,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
             </label>)}
           </div>
         </fieldset>}
-        <button type="button" disabled={busy||changing||directImport||!calendarReady||batchNext!==null||(canExtract&&!!onNavigateYear&&!selectedYears.length)} onClick={()=>canExtract&&onNavigateYear?startBatch():welcomeAction(false)} className="mt-5 block w-full rounded-2xl bg-[#f7ca6e] p-4 text-left text-[#09232b]">
+        <button type="button" disabled={busy||changing||directImport||!calendarReady||batchNext!==null||(canExtract&&!!onNavigateYear&&(!selectedYears.length||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error"))} onClick={()=>canExtract&&onNavigateYear?startBatch():welcomeAction(false)} className="mt-5 block w-full rounded-2xl bg-[#f7ca6e] p-4 text-left text-[#09232b]">
           <strong className="block text-lg leading-tight">{canExtract&&onNavigateYear&&selectedYears.length>1?"Importar "+selectedYears.length+" anys de SAP TMB":calendarExists?(canExtract?"Actualitzar calendari amb SAP TMB":"Recuperar dades SAP"):"Crear el calendari amb SAP"}</strong>
           <span className="mt-2 block text-sm">{canExtract&&onNavigateYear?"Importa els anys seleccionats, un rere l’altre, i conserva els calendaris existents.":calendarExists?"Actualitza i contrasta les dades sense substituir el teu calendari.":annualReady?"Utilitza la darrera extracció i crea el calendari.":canExtract?"Obté les dades de TMB i crea el calendari.":"Recupera la còpia privada i crea el calendari."}</span>
         </button>
@@ -960,7 +968,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
           <p role="status" className="text-sm text-white/80">{batchNext===null?"Tots els anys seleccionats s’han processat.":year===batchNext&&changing?"Important "+year+"…":year===batchNext&&(busy||directImport)?"Obtenint dades SAP de "+year+"…":"Pendent: "+batchNext}</p>
           <div className="flex flex-wrap gap-1.5">{batch.years.map(y=><span key={y} className={"rounded-full border px-2 py-1 text-xs "+(batch.completed.includes(y)?"border-emerald-400/40 text-emerald-200":y===batchNext?"border-[#f7ca6e]/60 text-[#f7ca6e]":"border-white/15 text-white/65")}>{batch.completed.includes(y)?"✓ ":""}{y}</span>)}</div>
           <div className="flex flex-wrap gap-3 text-sm">
-            {batchNext!==null&&!directImport&&<button type="button" disabled={busy||changing||!calendarReady||!canExtract} onClick={resumeBatch} className="min-h-10 font-semibold underline disabled:opacity-50">Reprendre</button>}
+            {batchNext!==null&&!directImport&&<button type="button" disabled={busy||changing||!calendarReady||!canExtract||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error"} onClick={resumeBatch} className="min-h-10 font-semibold underline disabled:opacity-50">Reprendre</button>}
             <button type="button" disabled={busy||changing} onClick={abandonBatch} className="min-h-10 underline disabled:opacity-50">{batchNext===null?"Tancar":"Cancel·lar la cua"}</button>
           </div>
         </div>}
