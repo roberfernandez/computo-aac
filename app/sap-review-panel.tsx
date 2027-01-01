@@ -10,6 +10,7 @@ import {compareSapToComputo,sapChangeCount} from "@/lib/sap-comparison";
 import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize,sapCloudKey,MAX_SAP_CLOUD_BYTES} from "@/lib/sap-cloud-sync";
 import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
 import {prepareLocalSapExport,prepareManualSapImport} from "../lib/sap-local-export.js";
+import {compactSapStatus} from "../lib/sap-compact-status.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
 type SapAnnualData = {
@@ -286,23 +287,6 @@ function CalendarComparison({rows}:{rows:ComparisonDay[]}){
       </div>
     </details>)}
   </section>;
-}
-// Presentation only: a missing comparison or a failed sync is never success.
-function compactSapStatus({working,error,saved,calendarReady,comparableDays,labourReady,completed,calendarIssues,labourIssues,labourPending,theoreticalDays,resolvedCount}:{
-  working:boolean;error:boolean;saved:boolean;calendarReady:boolean;comparableDays:number;labourReady:boolean;completed:number;
-  calendarIssues:number;labourIssues:number;labourPending:number;theoreticalDays:number;resolvedCount:number
-}):{kind:"working"|"error"|"empty"|"attention"|"pending"|"ok";label:string;detail:string}{
-  const coverage=[theoreticalDays?`${theoreticalDays} dies només teòrics`:"",labourPending?`${labourPending} comprovacions laborals pendents`:""].filter(Boolean).join(" · ");
-  if(working)return {kind:"working",label:"Actualització en curs…",detail:""};
-  if(error)return {kind:"error",label:"Cal revisar l’actualització",detail:""};
-  if(!saved)return {kind:"empty",label:"Encara no hi ha dades SAP",detail:""};
-  if(calendarIssues||labourIssues||resolvedCount)return {kind:"attention",label:"Hi ha dades per revisar",detail:[
-    calendarIssues?`Calendari: ${calendarIssues} dies`:"",
-    labourIssues?`Valoracions: ${labourIssues} diferències`:"",
-    resolvedCount?`${resolvedCount} dies amb correcció segura disponible`:"",coverage
-  ].filter(Boolean).join(" · ")};
-  if(!calendarReady||!labourReady||!comparableDays||!completed)return {kind:"pending",label:"Contrast pendent o parcial",detail:coverage};
-  return {kind:"ok",label:"Sense diferències per revisar",detail:coverage};
 }
 type CalendarChangeChoice={key:string;before:string;stamp?:string;resolvedCount?:number};
 type SapReviewPanelProps={calendarReady?:boolean;proposalContext?:string;onImported?:(target:{plan:unknown;periods:unknown})=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};

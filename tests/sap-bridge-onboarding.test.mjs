@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import ts from "typescript";
+import {compactSapStatus as run} from "../lib/sap-compact-status.js";
 
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 test("desktop retrieves the private snapshot without offering an installer",()=>{
@@ -128,8 +128,6 @@ test("welcome uses the normal import/update action and an optional read-only con
 });
 
 test("compact summary distinguishes successful comparison from pending or failed data",()=>{
- const source=panel.slice(panel.indexOf("function compactSapStatus("),panel.indexOf("type CalendarChangeChoice="));
- const run=new Function(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+"\nreturn compactSapStatus;")();
  const base={working:false,error:false,saved:true,calendarReady:true,comparableDays:352,labourReady:true,completed:86,calendarIssues:0,labourIssues:0,labourPending:0,theoreticalDays:13,resolvedCount:0};
  assert.equal(run(base).kind,"ok");
  assert.match(run(base).detail,/13 dies només teòrics/);
