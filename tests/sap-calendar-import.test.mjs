@@ -696,3 +696,136 @@ test("selective update adds all unambiguous holiday modes to existing working an
   assert.equal(rows.find(r=>r.date===date(4)).result,"Diferència");
  }
 });
+
+test("spelling variants and explicit same-export legend codes reuse existing validated activity rules",()=>{
+ const date="2026-04-02", labels=["Formacion  profesional","FORMACIÓN PROFESIONAL","FM31"];
+ const expectedDoc=makeDocument();
+ expectedDoc.anuales.actividades=[segment("02.04.2026","18:46","24:50","Formación Profesional")];
+ const expected=day(buildSapCalendarProposal(expectedDoc),date);
+ for(const label of labels){
+  const doc=makeDocument();
+  doc.anuales.leyenda.push({Awart:"FM31",Atext:"FORMACIÓN PROFESIONAL",Type:"Type17"});
+  doc.anuales.actividades=[segment("02.04.2026","18:46","24:50",label)];
+  const proposal=buildSapCalendarProposal(doc),source=proposal.provenance.find(x=>x.date===date);
+  assert.deepEqual(day(proposal,date),expected);
+  assert.equal(source.activitySegments[0].description,"Formación Profesional");
+  assert.equal(source.activitySegments[0].literalDescription,label);
+  assert.deepEqual(source.reviewFlags,[]);
+ }
+});
+test("compensation normalization never confuses direction or current and prior accounts",()=>{
+ for(const [label,expected] of [["comp pos periodo actual","COMPUTO_POSITIVO_ACTUAL"],
+  ["comp pos periodo anterior","COMPUTO_POSITIVO_ANTERIOR"]]){
+  const doc=makeDocument();
+  doc.anuales.actividades=[segment("02.04.2026","18:46","24:50",label)];
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,expected);
+ }
+ for(const label of ["COMP. POS. PERIODO DESCONOCIDO","FMCP","FORMACION"]){
+  const doc=makeDocument();doc.anuales.actividades=[segment("02.04.2026","18:46","24:50",label)];
+  assert.equal(day(buildSapCalendarProposal(doc),"2026-04-02").status,"REVISAR");
+ }
+});
+test("unknown activity retains known intervals and explicit valuations, but never invents category or payroll",()=>{
+ const doc=makeDocument(),date="2026-04-02";
+ doc.anuales.actividades=[segment("02.04.2026","18:46","20:00","Trabajo"),segment("02.04.2026","20:00","24:50","Nueva circunstancia")];
+ doc.valoraciones={"2026-04":[
+  {Date:odataDate(date),LongText:"Cómputo periodo actual",Wagetype:"8754",Number:"0",Tmtype:"ZAC"},
+  {Date:odataDate(date),LongText:"Plus Festivo Oficial",Wagetype:"8719",Number:"1",Tmtype:""}]};
+ const p=buildSapCalendarProposal(doc),source=p.provenance.find(x=>x.date===date);
+ assert.equal(day(p,date).status,"REVISAR");
+ assert.equal(day(p,date).officialHolidayMode,undefined);
+ assert.equal(source.workSpan.minutes,74);
+ assert.equal(source.activitySegments[1].description,"Nueva circunstancia");
+ assert.equal(source.valuations["Cómputo periodo actual"][0].number,"0");
+ assert.equal(source.valuations["Nocturnidad Variable"],undefined);
+ assert.deepEqual(source.partialInterpretation,{baseStatus:"AGCG",theoreticalKnown:true,recognizedSegments:1,unresolvedSegments:1,explicitValuations:["Cómputo periodo actual","Plus Festivo Oficial"],officialHolidayMode:"PROPORTIONAL",unresolvedFields:["activity-effects"]});
+ assert.match(compareCalendarDays(p,{}).find(x=>x.date===date).explanation,/1 trams reconeguts/);
+ const withoutValues=structuredClone(doc);withoutValues.valoraciones={};
+ const p2=buildSapCalendarProposal(withoutValues).provenance.find(x=>x.date===date);
+ assert.deepEqual(p2.partialInterpretation.explicitValuations,[]);
+ assert.equal(p2.partialInterpretation.officialHolidayMode,null);
+});
+test("legend type and colour are not evidence of an activity equivalence",()=>{
+ const doc=makeDocument();
+ doc.anuales.leyenda.push({Awart:"NEW1",Atext:"Circunstancia no conocida",Type:"Type17",Colorfu:"Type10"});
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","NEW1")];
+ const p=buildSapCalendarProposal(doc);
+ assert.equal(day(p,"2026-04-02").status,"REVISAR");
+ assert.equal(p.provenance.find(x=>x.date==="2026-04-02").partialInterpretation.recognizedSegments,0);
+});
+
+test("unresolved days retain explicit typed SAP quantities, never missing or conflicting facts",()=>{
+ const date="2026-04-02",doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","Nueva circunstancia")];
+ const row=(LongText,Wagetype,Tmtype,Number)=>({Date:odataDate(date),LongText,Wagetype,Tmtype,Number});
+ doc.valoraciones={"2026-04":[row("Cómputo periodo actual","8754","ZAC","-0.64"),
+ row("Horas Ordinarias Diurnas","8754","DIUR","3.23"),
+ row("Nocturnidad Variable","8754","","0"),
+ row("Prima Hora Nona","8711","","0.25"),row("Prima Hora Nona","8711","","0.25"),
+ row("Plus Convenio","8716","DCOM","1")]};
+ const p=buildSapCalendarProposal(doc),d=day(p,date);
+ assert.equal(d.status,"REVISAR");
+ assert.deepEqual(d.sapExplicitValuations,{ordinaryDayHours:3.23,balanceHours:-0.64,nightHours:0});
+ const plan=structuredClone(p.yearPlan),existing=day({yearPlan:plan},date);
+ delete existing.sapExplicitValuations;
+ let result=resolveSapReviewDays(p,plan,[]);
+ assert.deepEqual(result.dates,[date]);
+ assert.deepEqual(day({yearPlan:result.plan},date).sapExplicitValuations,d.sapExplicitValuations);
+ assert.equal(day({yearPlan:result.plan},date).status,"REVISAR");
+ assert.deepEqual(resolveSapReviewDays(p,result.plan,[]).dates,[]);
+ existing.manualEdited=true;
+ assert.deepEqual(resolveSapReviewDays(p,plan,[]).dates,[]);
+ delete existing.manualEdited;
+ existing.sapExplicitValuations={balanceHours:1};
+ assert.deepEqual(resolveSapReviewDays(p,plan,[]).dates,[]);
+});
+
+test("masked known activities recover through the same export legend without changing the existing rules",()=>{
+ const date="2026-04-02";
+ const cases=[
+  ["####","TRABAJO","Trabajo","18:46","24:50","AGCG"],
+  ["FM14","VACACIONES","Vacaciones","","","VACACIONES"],
+  ["FM54","VACACIÓN PERIOD. ANTE.","Vacación Period. ante.","","","VAC_ANTERIOR"],
+  ["FM0K","LAUDO","Laudo","","","LAUDO"],
+  ["FM77","R.J.","R.J.","","","RJ"],
+  ["FM79","R.J. ANY ANTERIOR","R.J. ANY ANTERIOR","","","VAC_ANTERIOR"],
+  ["FM31","FORMACIÓN PROFESIONAL","Formación Profesional","18:46","24:50","FORMACION"],
+  ["FMCP","COMP. POS. PERIODO ACTUAL","Comp. Pos. Periodo Act","18:46","24:50","COMPUTO_POSITIVO_ACTUAL"]
+ ];
+ for(const [code,legend,label,from,to,status] of cases){
+  const literal=makeDocument();
+  literal.anuales.actividades=[segment("02.04.2026",from,to,label)];
+  const baseline=buildSapCalendarProposal(literal);
+  assert.equal(day(baseline,date).status,status,label);
+  for(const masked of [code,"NEW-"+code]){
+   const doc=structuredClone(literal);
+   doc.anuales.leyenda=doc.anuales.leyenda.filter(x=>x.Awart!==masked);
+   doc.anuales.leyenda.push({Awart:masked,Atext:legend,Type:"Type01"});
+   doc.anuales.actividades[0].Campo4=masked;
+   const proposal=buildSapCalendarProposal(doc);
+   assert.deepEqual(day(proposal,date),day(baseline,date),masked);
+   assert.deepEqual(proposal.periods,baseline.periods,masked);
+   assert.equal(proposal.provenance.find(x=>x.date===date).activitySegments[0].literalDescription,masked);
+   doc.anuales.leyenda=doc.anuales.leyenda.filter(x=>x.Awart!==masked);
+   assert.equal(day(buildSapCalendarProposal(doc),date).status,"REVISAR",masked);
+  }
+ }
+});
+
+test("unknown activity preserves an explicit half Plus Convenio but does not add ambiguous valuations",()=>{
+ const date="2026-04-02";
+ const doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","Nueva circunstancia")];
+ const row=(LongText,Wagetype,Tmtype,Number)=>({Date:odataDate(date),LongText,Wagetype,Tmtype,Number});
+ const plus=n=>row("Plus Convenio","8716","",n);
+ const read=()=>day(buildSapCalendarProposal(doc),date).sapExplicitValuations;
+ for(const n of ["0","0.50","1"]){
+  doc.valoraciones={"2026-04":[plus(n)]};
+  assert.deepEqual(read(),{plusConvenioDays:Number(n)});
+ }
+ for(const values of [[plus("0.25")],[plus("0"),plus("1")],[plus("0.5"),plus("0.5")],[plus("-0.5")],
+  [row("Cómputo periodo actual","8754","ZAC","-0.64"),row("Cómputo periodo actual","8799","ZAC","0.64")]]){
+  doc.valoraciones={"2026-04":values};
+  assert.equal(read(),undefined);
+ }
+});

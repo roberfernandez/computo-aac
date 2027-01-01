@@ -111,3 +111,23 @@ test("historical SAP hours resolve without official calendar and manual calendar
  const withSap={...current,sapSchedule:{start:"18:46",end:"00:50",minutes:364}};
  assert.deepEqual(calcDay(withSap,[withSap],2026,5,DEFAULT_PROFILE),base);
 });
+
+test("explicit SAP facts remain usable independently of an unknown activity without inventing hours",()=>{
+ const d={...day,status:"REVISAR",sapExplicitValuations:{balanceHours:-0.64,ordinaryDayHours:3.23,nightHours:0,plusConvenioDays:1}};
+ const c=calcDay(d,[d],2026,1,DEFAULT_PROFILE);
+ assert.equal(c.value,-0.64);assert.equal(c.nightHours,0);assert.equal(c.scheduleReview,true);
+ assert.ok(Number.isNaN(c.workedMinutes));assert.ok(Number.isNaN(c.horaNona));
+ const facts=payrollFactsFor({1:{days:[d]}},2026,DEFAULT_PROFILE).months[1].days[0];
+ assert.equal(facts.activity.working,null);
+ assert.equal(facts.metrics.ordinarySapDayHours.value,3.23);
+ assert.equal(facts.metrics.ordinarySapDayHours.source,"sap-explicit");
+ assert.equal(facts.metrics.ordinarySapHours.value,null);
+ assert.equal(facts.metrics.ordinarySapNightHours.value,null);
+ assert.equal(facts.metrics.ordinaryHours.value,null);
+ assert.equal(facts.metrics.nightPayableHours.value,0);
+ assert.equal(facts.metrics.nightPayableMinutes.value,null);
+ assert.equal(facts.metrics.horaNonaHours.value,null);
+ assert.equal(facts.metrics.plusConveniDays.value,1);
+ const edited={...d,manualEdited:true};
+ assert.equal(payrollFactsFor({1:{days:[edited]}},2026,DEFAULT_PROFILE).months[1].days[0].metrics.nightPayableHours.value,null);
+});

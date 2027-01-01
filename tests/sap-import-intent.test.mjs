@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {beginSapImportIntent,readSapImportIntent,clearSapImportIntent,SAP_IMPORT_INTENT_KEY,sapImportExtractionReady} from "../lib/sap-import-intent.js";
+import {createSapBatch,saveSapBatch,readSapBatch,nextSapBatchYear,completeSapBatchYear} from "../lib/sap-batch-import.js";
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 import vm from "node:vm";
@@ -10,23 +11,26 @@ const store=()=>{
 };
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const resume=panel.slice(panel.indexOf("  const resumeDirectImport="),panel.indexOf("  useEffect(",panel.indexOf("  const resumeDirectImport=")));
-const start=panel.slice(panel.indexOf("  function cancelDirectImport"),panel.indexOf('  const [welcomeMode,'));
-function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true,hydrated=true,count=1,admin=false}={}){
- const result={commits:[],launches:0,ticks:0,waiting:false,error:""};
+const start=panel.slice(panel.indexOf("  function cancelDirectImport"),panel.indexOf('  function startBatch('));
+const finish=panel.slice(panel.indexOf("  function finishBatchYear("),panel.indexOf("  const [notice,",panel.indexOf("  function finishBatchYear(")));
+function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true,hydrated=true,count=1,admin=false,commitOK=true}={}){
+ const result={commits:[],launches:0,ticks:0,waiting:false,error:"",navigations:[]};
  const c=vm.createContext({
   uid,year,auth:"owner",calendarExists:existing,currentPlan:{},currentPeriods:[],sapSyncState:synced,
   calendarReady:hydrated,busy:false,changing:false,directImport:false,adminPilot:admin,
   saved:ready?{key:uid+":"+year,doc:{ano:year,extraido:stamp,anuales:{},valoraciones:{}},sha256:"hash"}:null,
   annualReady:ready,canExtract:android,importInFlight:{current:false},
-  localStorage:storage,beginSapImportIntent,readSapImportIntent,clearSapImportIntent,sapImportExtractionReady,
+  localStorage:storage,sessionStorage:store(),batchNavigationKey:"computo-sap-batch-next-v1:"+uid,currentExercise:2027,
+  onNavigateYear:()=>{},navigateBatch:next=>result.navigations.push(next),setBatch:()=>{},readSapBatch,nextSapBatchYear,completeSapBatchYear,saveSapBatch,
+  beginSapImportIntent,readSapImportIntent,clearSapImportIntent,sapImportExtractionReady,
   useEffectEvent:fn=>fn,setSwapError:v=>result.error=v,setDirectImport:v=>result.waiting=v,
   setImportTick:fn=>result.ticks=fn(result.ticks),setSapSyncRetry:()=>{},setSapSyncState:()=>{},setWelcomeMode:()=>{},setNotice:()=>{},
   resolveSapReviewDays:()=>({dates:Array.from({length:count},(_,n)=>String(n))}),
   buildSapCalendarProposal:doc=>({year:doc.ano,yearPlan:{},periods:[]}),autumnShift:undefined,
-  commitChange:async value=>result.commits.push(value),
+  commitChange:async value=>{result.commits.push(value);return commitOK;},
   launchSap:async()=>{result.launches++;return true;}
  });
- vm.runInContext(ts.transpileModule(resume+start+"\nglobalThis.resume=resumeDirectImport;",{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
+ vm.runInContext(ts.transpileModule(resume+start+finish+"\nglobalThis.resume=resumeDirectImport;",{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
  return {c,result};
 }
 test("loading SAP data without a user action never imports",async()=>{
@@ -116,4 +120,41 @@ test("malformed intent metadata fails closed",()=>{
   storage.setItem(SAP_IMPORT_INTENT_KEY,typeof value==="string"?value:JSON.stringify(value));
   assert.equal(readSapImportIntent(storage,"synthetic",2026),null);
  }
+});
+
+test("batch only advances after a fresh extraction and successful save",async()=>{
+ const storage=store(),old="2027-01-01T18:00:00.000Z",fresh="2027-01-01T18:01:00.000Z";
+ saveSapBatch(storage,"synthetic",createSapBatch([2026,2027],2027));
+ beginSapImportIntent(storage,"synthetic",2026,old,Date.now(),"create",true);
+ const stale=screen(storage,{stamp:old});await stale.c.resume();
+ assert.equal(stale.result.commits.length,0);
+ assert.equal(nextSapBatchYear(readSapBatch(storage,"synthetic",2027)),2026);
+ const failed=screen(storage,{stamp:fresh,commitOK:false});await failed.c.resume();
+ assert.equal(failed.result.commits.length,1);
+ assert.equal(nextSapBatchYear(readSapBatch(storage,"synthetic",2027)),2026);
+ assert.deepEqual(failed.result.navigations,[]);
+ beginSapImportIntent(storage,"synthetic",2026,old,Date.now(),"create",true);
+ const saved=screen(storage,{stamp:fresh});await saved.c.resume();await saved.c.resume();
+ assert.equal(saved.result.commits.length,1);
+ assert.equal(nextSapBatchYear(readSapBatch(storage,"synthetic",2027)),2027);
+ assert.deepEqual(saved.result.navigations,[2027]);
+});
+test("batch intent cannot write after its checkpoint is canceled or points to another year",async()=>{
+ const storage=store(),stamp="2027-01-01T18:01:00.000Z";
+ for(const selection of [null,[2027]]){
+  if(selection)saveSapBatch(storage,"synthetic",createSapBatch(selection,2027));
+  beginSapImportIntent(storage,"synthetic",2026,"",Date.now(),"create",true);
+  const {c,result}=screen(storage,{stamp});await c.resume();
+  assert.equal(result.commits.length,0);
+  assert.equal(storage.getItem(SAP_IMPORT_INTENT_KEY),null);
+ }
+});
+test("batch contrast with no safe changes finishes without a write",async()=>{
+ const storage=store(),stamp="2027-01-01T18:01:00.000Z";
+ saveSapBatch(storage,"synthetic",createSapBatch([2026,2027],2027));
+ beginSapImportIntent(storage,"synthetic",2026,"",Date.now(),"update",true);
+ const {c,result}=screen(storage,{stamp,existing:true,count:0});await c.resume();
+ assert.equal(result.commits.length,0);
+ assert.deepEqual(result.navigations,[2027]);
+ assert.equal(nextSapBatchYear(readSapBatch(storage,"synthetic",2027)),2027);
 });

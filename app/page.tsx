@@ -122,6 +122,7 @@ type DayData = {
   sapRecoveryMinutes?: number;
   sapMixedService?: {description: string; start:string; end:string}[];
   sapPlusConvenio?: number | null;
+  sapExplicitValuations?: Partial<Record<"ordinaryDayHours"|"ordinaryNightHours"|"balanceHours"|"nightHours"|"horaNonaHours"|"plusConvenioDays",number>>;
   sapIncident?: {
     label: string;
     balance?: number | null;
@@ -643,7 +644,7 @@ function hasPersonalDayAdjustments(day: DayData) {
     day.startExtraMinutes || day.endExtraMinutes || day.paidExtensionMinutes ||
     day.customStart || day.customEnd || day.medicalStart || day.medicalEnd ||
     day.permissionKind || day.officialHolidayMode || day.sapIncident ||
-    day.sapMixedService?.length || day.sapPlusConvenio !== undefined);
+    day.sapMixedService?.length || day.sapPlusConvenio !== undefined || day.sapExplicitValuations);
 }
 function normalizeDays(raw: DayData[], year: number, month: number) {
   return raw.map((d: any) => {
@@ -1021,6 +1022,11 @@ function sapIncidentCalculation(d: DayData, profile: UserProfile): DayCalculatio
   };
 }
 
+function explicitSapValue(d: DayData, key: keyof NonNullable<DayData["sapExplicitValuations"]>): number {
+  if(d.status!=="REVISAR"||d.manualEdited)return NaN;
+  const value=d.sapExplicitValuations?.[key];
+  return typeof value==="number"&&Number.isFinite(value)&&(key==="balanceHours"||value>=0)?value:NaN;
+}
 function calcDay(
   d: DayData,
   all: DayData[],
@@ -1030,6 +1036,18 @@ function calcDay(
 ): DayCalculation {
   const incident = sapIncidentCalculation(d,profile);
   if (incident) return incident;
+  if(d.status==="REVISAR"&&!d.manualEdited&&d.sapExplicitValuations){
+    const balance=explicitSapValue(d,"balanceHours"),night=explicitSapValue(d,"nightHours"),
+      nona=explicitSapValue(d,"horaNonaHours"),dayHours=explicitSapValue(d,"ordinaryDayHours"),
+      ordinaryNight=explicitSapValue(d,"ordinaryNightHours");
+    return {scheduleReview:true,compensationPending:isFullTime(profile),
+      value:isFullTime(profile)?NaN:balance,shift:"—",hours:"Pendent",workedMinutes:NaN,
+      ordinaryHours:NaN,ordinarySapBreakdown:{dayHours,nightHours:ordinaryNight,
+        sapHours:Number((dayHours+ordinaryNight).toFixed(2))},
+      night:Number.isFinite(night)?iso(night):"Pendent",nightHours:night,nightMinutes:NaN,
+      nightReason:Number.isFinite(night)?"Valoració explícita de SAP.":"Valoració de nocturnitat absent o no interpretable a SAP.",
+      horaNona:nona,creditedMinutes:0,reason:"Activitat pendent · valoracions SAP separades"};
+  }
   if (d.special === "MODIFICACION" && d.modificationAccount) {
     const baseDay: DayData = { ...d, status: "AGCG", special: "NINGUNA", extraHours: 0, modificationAccount: undefined };
     const base = calcDay(baseDay, all, year, month, profile);
@@ -1386,6 +1404,8 @@ function plusFestiuCount(days: DayData[], year: number, month: number) {
 }
 function plusConvenioCount(days: DayData[]) {
   return days.reduce((total,d)=>{
+    if(d.status==="REVISAR"&&!d.manualEdited&&d.sapExplicitValuations)
+      return total+explicitSapValue(d,"plusConvenioDays");
     const sapStatus = d.sapIncident && ["ENFERMEDAD","HUELGA_PARCIAL","SERVICIO_REBAJADO"].includes(d.status);
     if ((sapStatus || !d.manualEdited && d.status === "AGCG") && d.sapPlusConvenio !== undefined)
       return total + (d.sapPlusConvenio ?? NaN);
@@ -1410,6 +1430,9 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
       const c = calcDay(d, stored.days, year, month, profile), uncertain = needsReview(d.status);
       const schedulePending = uncertain || c.scheduleReview;
       const sapOrdinary = sapOrdinaryHoursFor(d,c);
+      const explicitMetric=(value:number,unit:string,fallback:number)=>
+        Number.isFinite(value)?{...metric(value,unit),source:"sap-explicit" as const}:metric(fallback,unit);
+      const explicitDay=explicitSapValue(d,"ordinaryDayHours"),explicitNightOrd=explicitSapValue(d,"ordinaryNightHours");
       const lateFinish = !schedulePending && ["AGCG","VISPERA_FESTIVO"].includes(d.status) &&
         d.special === "MODIFICACION" && (d.modificationPlacement || "FINAL") === "FINAL" &&
         Math.round(d.extraHours * 60) > 0 && d.modificationAccount !== "ANTERIOR" && !d.paidExtensionMinutes && !c.ordinarySapBreakdown;
@@ -1452,20 +1475,20 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
         },
         metrics: {
           ordinaryHours: metric(schedulePending ? NaN : c.ordinaryHours, "h"),
-          ordinarySapHours: metric(schedulePending ? NaN : sapOrdinary.sapHours,"h"),
-          ordinarySapDayHours: metric(schedulePending ? NaN : sapOrdinary.dayHours,"h"),
-          ordinarySapNightHours: metric(schedulePending ? NaN : sapOrdinary.nightHours,"h"),
+          ordinarySapHours: explicitMetric(Number((explicitDay+explicitNightOrd).toFixed(2)),"h",schedulePending ? NaN : sapOrdinary.sapHours),
+          ordinarySapDayHours: explicitMetric(explicitDay,"h",schedulePending ? NaN : sapOrdinary.dayHours),
+          ordinarySapNightHours: explicitMetric(explicitNightOrd,"h",schedulePending ? NaN : sapOrdinary.nightHours),
           ...(scheduledOrdinary ? {
             scheduledOrdinarySapDayHours: metric(scheduledOrdinary.dayHours,"h"),
             scheduledOrdinarySapNightHours: metric(scheduledOrdinary.nightHours,"h"),
           } : {}),
           nightPayableMinutes: metric(schedulePending || c.nightReason ? NaN : c.nightPayableMinutes, "min"),
-          nightPayableHours: metric(schedulePending || c.nightReason ? NaN : c.nightHours, "h"),
-          horaNonaHours: metric(schedulePending ? NaN : c.horaNona, "h"),
+          nightPayableHours: explicitMetric(explicitSapValue(d,"nightHours"),"h",schedulePending || c.nightReason ? NaN : c.nightHours),
+          horaNonaHours: explicitMetric(explicitSapValue(d,"horaNonaHours"),"h",schedulePending ? NaN : c.horaNona),
           // This is the existing Plus Festiu counter, not an invented second economic entitlement.
           plusFestiuDays: metric(uncertain ? NaN : plusFestiuCount([d], year, month), "day"),
           specialRetributiveDays: metric(uncertain ? NaN : specialRetributiveDaysCount([d], year, month), "day"),
-          plusConveniDays: metric(uncertain ? NaN : plusConvenioCount([d]), "day"),
+          plusConveniDays: explicitMetric(explicitSapValue(d,"plusConvenioDays"),"day",uncertain ? NaN : plusConvenioCount([d])),
           workedHolidayDays: metric(NaN, "day"),
         } };
     });
@@ -6909,7 +6932,7 @@ export default function Home() {
       </div>
       <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 sm:grid-cols-[280px_minmax(0,1fr)] md:grid-cols-[320px_minmax(0,1fr)] md:px-8 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside className="space-y-4">
-          <SapReviewPanel key={year} onImported={target=>{
+          <SapReviewPanel key={year} onNavigateYear={next=>void loadYear(next)} onImported={target=>{
             const next=target.plan as YearPlan;
             ++yearLoadRequest.current;
             setPlan(next);
@@ -7864,6 +7887,13 @@ export default function Home() {
                 })()}
                 {isWorking(selected.status) && <div className="space-y-2"><Label>Plus Festivo Oficial · modalitat confirmada</Label><select className="w-full rounded bg-[#102b35] p-2" value={selected.officialHolidayMode||""} onChange={e=>setSelected({...selected,officialHolidayMode:e.target.value?(e.target.value as "PROPORTIONAL"|"E"):undefined})}><option value="">Regla existent / pendent de verificar</option><option value="PROPORTIONAL">Proporcional al percentatge de jornada</option><option value="E">E · import íntegre (100 %)</option></select><p className="text-xs text-white/50">No equival a P.Festivo Trabajado E. Marca una modalitat només amb una valoració o nòmina contrastada.</p></div>}
                   {selected.note.startsWith("SAP CalendarioSet ·") && <p className="text-xs text-white/45">Origen: {selected.note.split("\n\n")[0]}</p>}
+                  {selected.status==="REVISAR"&&!selected.manualEdited&&selected.sapExplicitValuations&&<div className="space-y-1 text-xs text-white/70">
+                    <p className="font-semibold text-[#71d7cc]">Valoracions explícites de SAP · activitat pendent</p>
+                    {(["balanceHours","ordinaryDayHours","ordinaryNightHours","nightHours","horaNonaHours","plusConvenioDays"] as const).map((key,i)=>{
+                      const value=explicitSapValue(selected,key);
+                      return Number.isFinite(value)?<p key={key}>{["Còmput període actual","Ordinàries diürnes","Ordinàries nocturnes","Nocturnitat variable","Hora Nona","Plus Conveni"][i]}: {value} {key==="plusConvenioDays"?"dies":"h"}</p>:null;
+                    })}
+                  </div>}
                   {!selected.manualEdited && selected.sapIncident && <p className="text-xs text-white/70">SAP · {selected.sapIncident.label}</p>}
                   {!selected.manualEdited && selected.sapMixedService?.map(segment=><p key={segment.description+segment.start} className="text-xs text-white/70">
                     {segment.description} · {segment.start}–{segment.end}
@@ -8467,7 +8497,7 @@ function MonthView({
                   <span
                     className={`compute ${c.value > 0 ? "pos" : c.value < 0 ? "neg" : "zero"}`}
                   >
-                    {d.status === "REVISAR" ? "?" : computoText(balanceLabel(profile, c.value))}
+                    {d.status === "REVISAR" && !Number.isFinite(explicitSapValue(d,"balanceHours")) ? "?" : computoText(balanceLabel(profile, c.value))}
                   </span>
                 </div>
                 <strong>{computoText(compactStatusLabel(d))}</strong>
@@ -8689,7 +8719,7 @@ function MonthView({
                   <TableCell
                     className={`text-right font-bold ${c.value > 0 ? "text-[#71d7cc]" : c.value < 0 ? "text-[#ff8d7c]" : "text-white/45"}`}
                   >
-                    {d.status === "REVISAR" ? "—" : computoText(balanceLabel(profile, c.value))}
+                    {d.status === "REVISAR" && !Number.isFinite(explicitSapValue(d,"balanceHours")) ? "—" : computoText(balanceLabel(profile, c.value))}
                   </TableCell>
                 </TableRow>
               ))}

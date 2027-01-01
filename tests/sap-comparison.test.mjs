@@ -357,3 +357,13 @@ test("DCOM and other concepts have independent evidence dates: absence is pendin
  doc.valoraciones['2026-12'].push({Date:dates[3],LongText:'DCOMs',Number:'0'});
  assert.deepEqual(compare().rows.find(r=>r.period==='2026-12'&&r.id==='dcom').days,[{date:dates[3],sap:0,computed:1,difference:1}]);
 });
+
+test("SAP-sourced metrics are not counted as independent matches or contradictions",()=>{
+ const doc=fixture(),f=facts();
+ f.months[10].days[0].metrics.horaNonaHours={state:"known",value:0.25,source:"sap-explicit"};
+ let row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==="horaNonaHours");
+ assert.equal(row.status,"pending");assert.deepEqual(row.sapImportedDates,["2026-10-01"]);assert.deepEqual(row.days,[]);
+ f.months[10].days[0].metrics.horaNonaHours.value=0.5;
+ row=compareSapToComputo(validateSapExport(doc),f).rows.find(r=>r.id==="horaNonaHours");
+ assert.equal(row.status,"pending");assert.deepEqual(row.days,[]);
+});
