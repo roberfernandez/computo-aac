@@ -753,3 +753,29 @@ test("legend type and colour are not evidence of an activity equivalence",()=>{
  assert.equal(day(p,"2026-04-02").status,"REVISAR");
  assert.equal(p.provenance.find(x=>x.date==="2026-04-02").partialInterpretation.recognizedSegments,0);
 });
+
+test("unresolved days retain explicit typed SAP quantities, never missing or conflicting facts",()=>{
+ const date="2026-04-02",doc=makeDocument();
+ doc.anuales.actividades=[segment("02.04.2026","18:46","24:50","Nueva circunstancia")];
+ const row=(LongText,Wagetype,Tmtype,Number)=>({Date:odataDate(date),LongText,Wagetype,Tmtype,Number});
+ doc.valoraciones={"2026-04":[row("Cómputo periodo actual","8754","ZAC","-0.64"),
+ row("Horas Ordinarias Diurnas","8754","DIUR","3.23"),
+ row("Nocturnidad Variable","8754","","0"),
+ row("Prima Hora Nona","8711","","0.25"),row("Prima Hora Nona","8711","","0.25"),
+ row("Plus Convenio","8716","DCOM","1")]};
+ const p=buildSapCalendarProposal(doc),d=day(p,date);
+ assert.equal(d.status,"REVISAR");
+ assert.deepEqual(d.sapExplicitValuations,{ordinaryDayHours:3.23,balanceHours:-0.64,nightHours:0});
+ const plan=structuredClone(p.yearPlan),existing=day({yearPlan:plan},date);
+ delete existing.sapExplicitValuations;
+ let result=resolveSapReviewDays(p,plan,[]);
+ assert.deepEqual(result.dates,[date]);
+ assert.deepEqual(day({yearPlan:result.plan},date).sapExplicitValuations,d.sapExplicitValuations);
+ assert.equal(day({yearPlan:result.plan},date).status,"REVISAR");
+ assert.deepEqual(resolveSapReviewDays(p,result.plan,[]).dates,[]);
+ existing.manualEdited=true;
+ assert.deepEqual(resolveSapReviewDays(p,plan,[]).dates,[]);
+ delete existing.manualEdited;
+ existing.sapExplicitValuations={balanceHours:1};
+ assert.deepEqual(resolveSapReviewDays(p,plan,[]).dates,[]);
+});
