@@ -34,7 +34,7 @@ function load(year,letter,saved,{quota=false,remoteOk=true}={}){
     navigator:{onLine:true},markStorageKeyPending(){},pushStorageKey:async()=>true,
     storeCalendarYearSnapshot:(y,raw,metadata={})=>{for(const [key,value] of Object.entries(metadata))storage.set(key,value);storage.set(`metro-year-${y}`,raw);},
   });
-  for(const name of ['Year','Month','MultiSelectActive','MultiSelectedDays','BulkSituation','EditingPeriodId','PeriodKind','PeriodYear','PeriodStart','PeriodEnd','AnnualFile','AnnualPreview','CloudAnnualPreview','Periods','PriorEntitlement','DetectorVersion','Plan','Days','Message','SyncState']) c[`set${name}`]=()=>{};
+  for(const name of ['Year','SapLoadedYear','Month','MultiSelectActive','MultiSelectedDays','BulkSituation','EditingPeriodId','PeriodKind','PeriodYear','PeriodStart','PeriodEnd','AnnualFile','AnnualPreview','CloudAnnualPreview','Periods','PriorEntitlement','DetectorVersion','Plan','Days','Message','SyncState']) c[`set${name}`]=()=>{};
   const completion=c.loadYear(year,1);
   return {storage,completion,plan:JSON.parse(storage.get(`metro-year-${year}`))};
 }
@@ -217,10 +217,10 @@ test('failed new-year persistence keeps year, month, periods and visible calenda
 test('navigation and reload select the same January of the new year and its own periods',async()=>{
   const {storage}=load(2027,'M',forecast('M'));
   const state={};Object.assign(c,{year:2027,month:12,plan:forecast('M')});
-  for(const name of ['Year','Month','Plan','Periods','Days'])c[`set${name}`]=value=>{state[name.toLowerCase()]=value;};
+  for(const name of ['Year','SapLoadedYear','Month','Plan','Periods','Days'])c[`set${name}`]=value=>{state[name.toLowerCase()]=value;};
   storage.set('metro-periods-2028',JSON.stringify([{id:'2028-only'}]));
   await c.loadYear(2028,1);
-  assert.equal(state.year,2028);assert.equal(state.month,1);
+  assert.equal(state.year,2028);assert.equal(state.saploadedyear,2028);assert.equal(state.month,1);
   assert.deepEqual(clone(state.plan),clone(forecast('M',2028)));
   assert.deepEqual(clone(state.days),clone(forecast('M',2028)[1].days));
   assert.deepEqual(clone(state.periods),[{id:'2028-only'}]);
