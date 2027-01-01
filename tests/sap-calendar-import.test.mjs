@@ -639,3 +639,28 @@ test("selectively adds confirmed recovery, holiday and training details without 
     for(const n of [4,5,6,7])assert.equal(rows.find(r=>r.date===date(n)).result,"Diferència");
   }
 });
+
+test("calendar contrast ignores JSON object key order after storage, but not changed values or segment order",()=>{
+  const doc=makeDocument(2028),date="2028-02-01";
+  doc.anuales.actividades=[
+    {Campo1:activityDate(date),Campo2:"18:46",Campo3:"19:00",Campo4:"Formación Profesional"},
+    {Campo1:activityDate(date),Campo2:"19:00",Campo3:"20:00",Campo4:"Trabajo"},
+    {Campo1:activityDate(date),Campo2:"20:00",Campo3:"21:00",Campo4:"Formación Profesional"},
+    {Campo1:activityDate(date),Campo2:"21:00",Campo3:"24:50",Campo4:"Trabajo"}
+  ];
+  const p=buildSapCalendarProposal(doc);
+  const plan=structuredClone(p.yearPlan);
+  const stored=plan[2].days[0];
+  assert.equal(stored.sapMixedService.length,2);
+  stored.sapMixedService=stored.sapMixedService.map(({description,start,end})=>({end,start,description}));
+  const contrast=()=>compareCalendarDays(p,plan).find(row=>row.date===date).result;
+  const before=JSON.stringify(plan);
+  assert.equal(contrast(),"Coincideix");
+  assert.deepEqual(resolveSapReviewDays(p,plan,[]).dates,[]);
+  assert.equal(JSON.stringify(plan),before);
+  stored.sapMixedService[0].end="19:01";
+  assert.equal(contrast(),"Diferència");
+  stored.sapMixedService[0].end="19:00";
+  stored.sapMixedService.reverse();
+  assert.equal(contrast(),"Diferència");
+});
