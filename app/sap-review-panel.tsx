@@ -382,6 +382,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   const [directImport,setDirectImport]=useState(false);
   const [importTick,setImportTick]=useState(0);
   const importInFlight=useRef(false);
+  const launchInFlight=useRef(false);
   const currentExercise=new Date().getFullYear();
   const availableBatchYears=sapBatchYears(currentExercise);
   const [selectedYears,setSelectedYears]=useState<number[]>([Math.min(currentExercise,Math.max(2020,year))]);
@@ -609,8 +610,12 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   });
   useEffect(()=>{
     let active=true;
-    queueMicrotask(()=>{if(active)void resumeDirectImport();});
-    return()=>{active=false;};
+    const resume=()=>{if(active&&!document.hidden)void resumeDirectImport();};
+    queueMicrotask(resume);
+    window.addEventListener("focus",resume);
+    window.addEventListener("pageshow",resume);
+    document.addEventListener("visibilitychange",resume);
+    return()=>{active=false;window.removeEventListener("focus",resume);window.removeEventListener("pageshow",resume);document.removeEventListener("visibilitychange",resume);};
   },[auth,uid,year,calendarReady,annualReady,saved?.doc.extraido,sapSyncState,calendarExists,importTick,changing]);
   function cancelDirectImport(){
     sessionStorage.removeItem(batchNavigationKey);
@@ -618,8 +623,13 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     setDirectImport(false);
   }
   async function importCalendar(batchMode=false){
-    if(!calendarReady||busy||changing||directImport||importInFlight.current)return;
+    if(!calendarReady||busy||changing||directImport||importInFlight.current||launchInFlight.current)return;
     if(batchMode&&(!canExtract||!onNavigateYear||nextSapBatchYear(readSapBatch(localStorage,uid,currentExercise)??{years:[],completed:[]})!==year))return;
+    if(batchMode&&document.hidden){
+      sessionStorage.setItem(batchNavigationKey,String(year));
+      return;
+    }
+    launchInFlight.current=true;
     setWelcomeMode("compare");
     setSwapError("");
     setDirectImport(true);
@@ -642,7 +652,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
       clearSapImportIntent(localStorage,uid,year);
       setDirectImport(false);
       setSwapError("No s’ha pogut iniciar la importació. Torna-ho a provar.");
-    }
+    }finally{launchInFlight.current=false;}
   }
   function startBatch(){
     if(!canExtract||!onNavigateYear||!selectedYears.length||batchNext!==null||busy||changing||directImport||!calendarReady||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error")return;
@@ -668,7 +678,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     setBatch(null);
   }
   const launchQueuedYear=useEffectEvent(()=>{
-    if(auth!=="owner"||!uid||!calendarReady||!canExtract||busy||changing||directImport||sapSyncState==="checking"||sapSyncState==="error"||sapSyncState==="offline")return;
+    if(auth!=="owner"||!uid||!calendarReady||!canExtract||busy||changing||directImport||importInFlight.current||launchInFlight.current||document.hidden||sapSyncState==="checking"||sapSyncState==="error"||sapSyncState==="offline")return;
     if(sessionStorage.getItem(batchNavigationKey)!==String(year))return;
     sessionStorage.removeItem(batchNavigationKey);
     const checkpoint=readSapBatch(localStorage,uid,currentExercise);
@@ -676,8 +686,12 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   });
   useEffect(()=>{
     let active=true;
-    queueMicrotask(()=>{if(active)launchQueuedYear();});
-    return()=>{active=false;};
+    const launch=()=>{if(active&&!document.hidden)launchQueuedYear();};
+    queueMicrotask(launch);
+    window.addEventListener("focus",launch);
+    window.addEventListener("pageshow",launch);
+    document.addEventListener("visibilitychange",launch);
+    return()=>{active=false;window.removeEventListener("focus",launch);window.removeEventListener("pageshow",launch);document.removeEventListener("visibilitychange",launch);};
   },[auth,uid,year,calendarReady,bridgePlatform,desktopBridge,busy,changing,directImport,sapSyncState]);
   const [welcomeMode,setWelcomeMode]=useState<"create"|"compare"|null>(null);
   const [dialogPurpose,setDialogPurpose]=useState<"welcome"|"update">("welcome");
@@ -749,6 +763,13 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
         throw Error("Autorització incorrecta per a la prova d’octubre.");
       await storePending(result.grant);
       if(octoberTest&&readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
+      // The ticket request can finish after the browser is suspended. Never
+      // launch another app from a hidden tab or lose the authorized queue.
+      if(!octoberTest&&document.hidden&&readSapImportIntent(localStorage,uid,year)?.batch){
+        sessionStorage.setItem(batchNavigationKey,String(year));
+        setNotice("Importació en pausa. Torna a Còmput per continuar.");
+        return false;
+      }
       if(desktopBridge&&!octoberTest){
         // Només viatja el tiquet HMAC, mai credencials ni registres SAP.
         window.postMessage({source:"computo-sap-web-v1",type:"start",ticket:result.ticket},window.location.origin);

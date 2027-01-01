@@ -23,3 +23,9 @@ Base: 087b562, prueba real 8/8 completada en primer plano. La versión actual co
 - Solo período actual, anotación única hasta inicio teórico, trabajo continuo hasta fin teórico, y valoraciones ordinarias y saldo con terna explícita comparable con servicios normales dentro de 14 días. Referencias discrepantes o ausentes, gaps, o cuenta anterior conservan REVISAR. No duplicar horas ordinarias; reutiliza la representación existente de recuperación.
 - La ventana de 14 días y tolerancia de un centésimo (diferencia entre valores redondeados) son decisiones conservadoras de la candidata, no reglas laborales universales. Si no basta la evidencia, no se fuerza la clasificación.
 - Pruebas sintéticas de aceptación y cinco contraejemplos. Pendiente CI y comprobación con el JSON real local de 2024.
+
+## Cuarto cambio: reanudación en primer plano
+- La cola no consume el marcador ni lanza el puente mientras el documento está oculto o ya hay una operación en curso. Al recibir focus, pageshow o visibilitychange visible, vuelve a comprobar hidratación, cuenta, año, estado de sincronización e intención. Si el ticket se recibe mientras la pestaña está oculta, se conserva el marcador y se detiene el lanzamiento.
+- Protege contra doble lanzamiento dentro de la misma pestaña. La vuelta de SAP también vuelve a comprobar la intención en esos eventos.
+- Si Android elimina el proceso, se pierde el marcador de sesión o vence la intención, sigue disponible Reprendre desde el checkpoint por cuenta; no se garantiza que Android termine una extracción suspendida. No se toca el APK y no se cambia la semántica de escritura CAS ni se inventa una confirmación tras un commit interrumpido.
+- Pruebas VM de pestaña oculta/visible, doble llamada, año incorrecto, y bloqueo durante otro lanzamiento. Pendiente prueba real de alternancia y CI.
