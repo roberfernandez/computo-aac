@@ -5520,7 +5520,7 @@ export default function Home() {
   useEffect(() => {
     let cancelled = false;
     setCalendarFailed(false);
-    const projectedYear = year > new Date().getFullYear();
+    const projectedYear = year >= new Date().getFullYear();
     setCalendarStatus(projectedYear
       ? `Previsió orientativa ${year}: s’apliquen la continuïtat de la lletra i les categories estimades fins que es carregui el calendari TMB.`
       : `Carregant el calendari oficial ${year}…`);
@@ -5536,10 +5536,15 @@ export default function Home() {
         const [y,m,d]=date.split("-").map(Number);
         return code === null && !calendarCategory(y,m,d).code;
       }).map(([date]) => date));
-      setCalendarStatus(missing.length
-        ? projectedYear
-          ? `Calendari oficial ${year} carregat. ${missing.length} dates sense categoria utilitzen una estimació fins que es completi el calendari.`
-          : `Calendari oficial carregat. Categoria no disponible: ${missing.join(", ")}. Només queden pendents els càlculs que necessitin aquestes categories.`
+      const estimated = calendars.flatMap(c => [...c].filter(([date]) => {
+        const [y,m,d]=date.split("-").map(Number);
+        return calendarCategory(y,m,d).source==="estimated";
+      }).map(([date]) => date));
+      setCalendarStatus(missing.length || estimated.length
+        ? [`Calendari TMB ${year} carregat.`,
+            estimated.length ? `${estimated.length} dates amb categoria estimada fins que es completi el calendari oficial.` : "",
+            missing.length ? `Categoria no disponible: ${missing.join(", ")}. Només queden pendents els càlculs que necessitin aquestes categories.` : ""
+          ].filter(Boolean).join(" ")
         : `Calendari oficial ${year} carregat i disponible en aquesta sessió.`);
       setOfficialRevision(v => v + 1);
     }).catch(() => {

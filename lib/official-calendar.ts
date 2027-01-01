@@ -97,7 +97,9 @@ export function calendarCategory(year: number, month: number, day: number) {
       weekday(year, month, day) === 6 && isLastSunday(year, 10, day + 1) &&
       !officialHolidayFor(year, month, day))
     return { code: "DISSABTE_CANVI_HORA" as const, source: "derived" as const };
-  if (year > new Date().getFullYear())
+  // Keep the existing forecast when the calendar year rolls over.
+  // Official categories always win; closed historical years remain strict.
+  if (year >= new Date().getFullYear())
     return { code: estimatedCategory(year, month, day), source: "estimated" as const };
   return { code: null, source: "unavailable" as const };
 }

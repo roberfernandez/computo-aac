@@ -11,8 +11,8 @@ class ForecastDate extends Date {
   constructor(...args){super(...(args.length?args:['2026-12-12T12:00:00Z']));}
   static now(){return Date.parse('2026-12-12T12:00:00Z');}
 }
-function calendar(rows=fixtures){
-  const c=vm.createContext({exports:{},Date:ForecastDate,AbortController,setTimeout,clearTimeout,URL,
+function calendar(rows=fixtures,Clock=ForecastDate){
+  const c=vm.createContext({exports:{},Date:Clock,AbortController,setTimeout,clearTimeout,URL,
     fetch:async url=>({ok:true,json:async()=>rows.filter(r=>r.fecha.startsWith(new URL(url).searchParams.get('anio').slice(3)))})});
   vm.runInContext(ts.transpileModule(calendarSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,c);
   return c.exports;
@@ -142,4 +142,45 @@ test('corrected weekdays use the normal schedule, preserve rests and yield to of
       assert.equal(rest.value,0);
     }
   }
+});
+
+// Regression: 2027 forecasts must not disappear at midnight on 1 January.
+function frozenDate(iso){
+ return class extends Date{
+   constructor(...args){super(...(args.length?args:[iso]));}
+   static now(){return Date.parse(iso);}
+ };
+}
+test('current year retains every forecast category and T8 balance across New Year',async()=>{
+ const current=calendar(fixtures,frozenDate('2027-01-01T12:00:00Z'));
+ await assert.rejects(current.officialCalendar.load(2027),/incompleto o no disponible/);
+ const before=mod;
+ for(let i=0;i<365;i++){
+   const date=new Date(Date.UTC(2027,0,i+1)),m=date.getUTCMonth()+1,d=date.getUTCDate();
+   assert.deepEqual(JSON.parse(JSON.stringify(current.calendarCategory(2027,m,d))),JSON.parse(JSON.stringify(before.calendarCategory(2027,m,d))),date.toISOString());
+   assert.equal(current.calendarClockChange(2027,m,d),before.calendarClockChange(2027,m,d));
+ }
+ const plan=c.makeCycleYearPlan(2027,c.cyclePhaseForLetter(2027,'M'),'M');
+ const totals=()=>Object.entries(plan).map(([m,part])=>c.totalFor(part.days,2027,Number(m),profiles[0]));
+ const expected=totals();
+ try{
+   Object.assign(c,current);
+   assert.ok(expected.every(Number.isFinite));
+   assert.deepEqual(totals(),expected);
+ }finally{Object.assign(c,mod);}
+ assert.equal(current.calendarCategory(2023,1,2).source,'unavailable');
+ const nextYear=calendar(fixtures,frozenDate('2028-01-01T12:00:00Z'));
+ assert.equal(nextYear.calendarCategory(2027,1,5).source,'unavailable');
+ assert.equal(nextYear.calendarCategory(2028,1,5).source,'estimated');
+});
+test('loaded official categories replace current-year estimates; null categories remain explicitly estimated',async()=>{
+ const rows=Array.from({length:365},(_,i)=>({fecha:new Date(Date.UTC(2027,0,i+1)).toISOString().slice(0,10),categoria_codigo:i===4?null:'FEINER'}));
+ const current=calendar(rows,frozenDate('2027-01-01T12:00:00Z'));
+ assert.equal(current.calendarCategory(2027,1,1).source,'estimated');
+ await current.officialCalendar.load(2027);
+ assert.equal(current.calendarCategory(2027,1,1).source,'official');
+ assert.equal(current.calendarCategory(2027,1,1).code,'FEINER');
+ assert.equal(current.calendarCategory(2027,1,5).source,'estimated');
+ assert.match(pageSource,/calendarCategory\(y,m,d\)\.source==="estimated"/);
+ assert.match(pageSource,/dates amb categoria estimada/);
 });
