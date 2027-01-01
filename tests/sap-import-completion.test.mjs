@@ -5,34 +5,36 @@ import vm from "node:vm";
 import ts from "typescript";
 const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const source=panel.slice(panel.indexOf("async function commitChange"),panel.indexOf("async function recordReview"));
-async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false}={}){
+async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,selective=false,stale=false,admin=true}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
- let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0;
+ let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0,body=null;
  if(pending)storage.set("computo-sync-pending-delete-v1",JSON.stringify(["metro-year-2026"]));
  const c=vm.createContext({
   confirm:automatic?null:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
   calendarExists:existing,
   changing:false,uid:"synthetic",year:2026,currentPlan:{},currentPeriods:[],
+  proposalReady:!stale,adminPilot:admin,proposalContext:"context",
+  resolveSapReviewDays:()=>({plan:target.plan,periods:target.periods,dates:["2026-01-01"]}),
   calendarProposal:automatic?null:{year:2026,yearPlan:target.plan,periods:[]},
-  saved:{doc:{ano:2026,extraido:"fresh"},sha256:"hash"},
+  saved:{doc:{ano:2026,extraido:stale?"newer":"fresh"},sha256:"hash"},
   calendarProposalSource:automatic?null:{extraido:"fresh",sha256:"hash"},
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   reviewSession:async()=>({access_token:"test"}),reviewHeaders:()=>({}),syncComputoStorage:async()=>{if(flushDelete)storage.delete("computo-sync-pending-delete-v1");if(concurrent)storage.set("metro-year-2026",JSON.stringify({changed:true}));},
   sameJson:(a,b)=>JSON.stringify(a)===JSON.stringify(b),
   SUPABASE_URL:"https://example.invalid",AbortSignal,
-  fetch:async()=>{calls++;return {ok,json:async()=>target};},
+  fetch:async(_url,opts)=>{calls++;body=JSON.parse(opts.body);return {ok,json:async()=>target};},
   setChanging:()=>{},setConfirm:()=>{},setSwapError:v=>error=v,
-  setCalendarProposal:()=>draft=false,setCalendarProposalSource:()=>{},setNotice:()=>{},
+  setCalendarProposal:v=>draft=v!==null,setCalendarProposalSource:()=>{},setNotice:()=>{},
   onImported:v=>applied=v,requestAnimationFrame:fn=>fn(),
   document:{getElementById:id=>id==="sap-pilot"?{set open(v){closed=!v;}}:{scrollIntoView:()=>scrolled=true}},
   sessionStorage:{setItem:()=>assert.fail("should update the live calendar")},
   window:{location:{reload:()=>assert.fail("should update the live calendar")}}
  });
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
- await c.commitChange(automatic?{proposal:{year:2026,yearPlan:target.plan,periods:[]},
- source:{year:2026,extraido:"fresh",sha256:"hash"},before:JSON.stringify({plan:{},periods:[]})}:undefined);
- return {applied,error,draft,closed,scrolled,storage,target,calls};
+ await c.commitChange(automatic||selective?{proposal:{year:2026,yearPlan:target.plan,periods:[]},
+ source:{year:2026,extraido:"fresh",sha256:"hash"},before:JSON.stringify({plan:{},periods:[]}),...(selective?{resolvedCount:1}:{})}:undefined);
+ return {applied,error,draft,closed,scrolled,storage,target,calls,body};
 }
 test("a confirmed import applies the server result and opens the live calendar",async()=>{
  const r=await execute(true);
@@ -67,4 +69,20 @@ test("a calendar changed during synchronization prevents automatic replacement",
  const r=await execute(true,{automatic:true,concurrent:true});
  assert.equal(r.calls,0);assert.equal(r.applied,null);
  assert.equal(JSON.parse(r.storage.get("metro-year-2026")).changed,true);
+});
+
+test("authorized automatic selective update works for non-admins and keeps the contrast open",async()=>{
+ const r=await execute(true,{existing:true,selective:true,admin:false});
+ assert.equal(r.calls,1);assert.deepEqual(r.body.p_next,r.target);
+ assert.deepEqual(r.applied,r.target);assert.equal(r.draft,true);assert.equal(r.closed,false);assert.equal(r.scrolled,true);
+});
+test("selective update refuses stale proposals, concurrent changes and pending writes",async()=>{
+ for(const condition of [{stale:true},{concurrent:true},{pending:true}]){
+   const r=await execute(true,{existing:true,selective:true,...condition});
+   assert.equal(r.calls,0);assert.equal(r.applied,null);
+ }
+});
+
+test("selective update cannot create a missing calendar",async()=>{
+ await assert.rejects(execute(true,{existing:false,selective:true}),/invalid selective update/);
 });

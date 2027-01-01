@@ -8,10 +8,16 @@ test("desktop retrieves the private snapshot without offering an installer",()=>
  assert.match(panel,/if\(bridgePlatform!=="android"&&!desktopBridge\)\{\s*setSapSyncRetry/);
 });
 test("empty years prepare a draft and existing calendars compare without overwriting",()=>{
- assert.match(panel,/Actualitzar dades de SAP TMB/);
+ assert.match(panel,/Actualitzar calendari amb SAP TMB/);
  assert.match(panel,/Contrastar calendari amb SAP/);
- assert.match(panel,/annualReady&&!calendarExists\)prepareEmptyYear/);
- assert.match(panel,/busy\|\|!calendarExists\|\|!annualReady/);
+ assert.match(panel,/if\(annualReady\)prepareAvailableYear\(\)/);
+ assert.match(panel,/saved\?\.key===uid\+":"\+year/);
+ assert.match(panel,/busy\|\|changing\|\|directImport\|\|!annualReady/);
+ assert.ok(panel.indexOf("Opcions avançades")<panel.lastIndexOf("Contrastar calendari amb SAP"));
+ assert.doesNotMatch(panel,/onClick=\{requestResolvedChange\}/);
+ assert.match(panel,/resolvedCount:resolved\.dates\.length/);
+ assert.match(panel,/const update=intent\.mode==="update"/);
+ assert.match(panel,/const resolvedCount = calendarExists/);
  assert.match(panel,/if\(auth!=="owner"\)return null/);
  assert.match(panel,/onClick=\{\(\)=>void commitChange\(\)\}/);
 });
@@ -91,7 +97,7 @@ test("pilot welcome follows verified access and late session changes",()=>{
  assert.match(panel,/setAdminPilot\(identity\.admin\);setAuth\("owner"\)/);
 });
 
-test("welcome previews the fresh extraction without writing or confirming a comparison",()=>{
+test("welcome uses the normal import/update action and an optional read-only contrast",()=>{
  const action=panel.slice(panel.indexOf("function welcomeAction"),panel.indexOf("const canExtract=")).replace("compare:boolean","compare").replace(" as HTMLDetailsElement|null","");
  const request=panel.slice(panel.indexOf("function requestChange"),panel.indexOf("async function commitChange"));
  const run=new Function("compare","ready","annualReady","calendarExists=true",`
@@ -106,10 +112,10 @@ test("welcome previews the fresh extraction without writing or confirming a comp
    welcomeAction(compare);
    return result;
  `);
- assert.equal(run(false,true,true).stamp,"fresh");
+ assert.equal(run(false,true,true),"direct");
  assert.equal(run(true,true,true),null);
- assert.equal(run(false,false,true),null);
- assert.equal(run(false,false,false),"launch");
+ assert.equal(run(false,false,true),"direct");
+ assert.equal(run(false,false,false),"direct");
  assert.equal(run(false,true,true,false),"direct");
  assert.equal(run(false,false,false,false),"direct");
  assert.match(panel,/setCalendarProposalError\(""\);\s*return true;/);

@@ -5580,6 +5580,7 @@ export default function Home() {
     [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
   const periodFormRef = useRef<HTMLDetailsElement>(null);
   const yearLoadRequest = useRef(0);
+  const [sapLoadedYear,setSapLoadedYear]=useState<number|null>(null);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileDraft, setProfileDraft] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileOpen, setProfileOpen] = useState(true),
@@ -5591,6 +5592,7 @@ export default function Home() {
       if (request !== yearLoadRequest.current) return;
       if (y !== year) { setAnnualFile(null); setAnnualPreview(""); setCloudAnnualPreview(""); }
       setYear(y);
+      setSapLoadedYear(y);
       setMonth(selectedMonth);
       setPlan(next);
       setDays(next[selectedMonth]?.days || makeDays(y, selectedMonth));
@@ -6913,6 +6915,8 @@ export default function Home() {
             setMessage("Calendari importat correctament des de SAP TMB.");
             setSyncState("synced");
           }} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
+            calendarReady={profileLoaded&&sapLoadedYear===year}
+            proposalContext={JSON.stringify([officialRevision,profile.turn,profile.contract,profile.subturn,profile.fiestaLetter,profile.summer?.[String(year)]])}
             autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
               ? autumnServiceShift(profile,y,m,calendarCategory(y,m,d).code || "", "NINGUNA")
               : undefined} facts={payrollFactsFor(plan,year,profile)}
