@@ -382,6 +382,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   const [directImport,setDirectImport]=useState(false);
   const [importTick,setImportTick]=useState(0);
   const importInFlight=useRef(false);
+  const launchInFlight=useRef(false);
   const currentExercise=new Date().getFullYear();
   const availableBatchYears=sapBatchYears(currentExercise);
   const [selectedYears,setSelectedYears]=useState<number[]>([Math.min(currentExercise,Math.max(2020,year))]);
@@ -609,8 +610,12 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   });
   useEffect(()=>{
     let active=true;
-    queueMicrotask(()=>{if(active)void resumeDirectImport();});
-    return()=>{active=false;};
+    const resume=()=>{if(active&&!document.hidden)void resumeDirectImport();};
+    queueMicrotask(resume);
+    window.addEventListener("focus",resume);
+    window.addEventListener("pageshow",resume);
+    document.addEventListener("visibilitychange",resume);
+    return()=>{active=false;window.removeEventListener("focus",resume);window.removeEventListener("pageshow",resume);document.removeEventListener("visibilitychange",resume);};
   },[auth,uid,year,calendarReady,annualReady,saved?.doc.extraido,sapSyncState,calendarExists,importTick,changing]);
   function cancelDirectImport(){
     sessionStorage.removeItem(batchNavigationKey);
@@ -618,8 +623,13 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     setDirectImport(false);
   }
   async function importCalendar(batchMode=false){
-    if(!calendarReady||busy||changing||directImport||importInFlight.current)return;
+    if(!calendarReady||busy||changing||directImport||importInFlight.current||launchInFlight.current)return;
     if(batchMode&&(!canExtract||!onNavigateYear||nextSapBatchYear(readSapBatch(localStorage,uid,currentExercise)??{years:[],completed:[]})!==year))return;
+    if(batchMode&&document.hidden){
+      sessionStorage.setItem(batchNavigationKey,String(year));
+      return;
+    }
+    launchInFlight.current=true;
     setWelcomeMode("compare");
     setSwapError("");
     setDirectImport(true);
@@ -642,10 +652,10 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
       clearSapImportIntent(localStorage,uid,year);
       setDirectImport(false);
       setSwapError("No s’ha pogut iniciar la importació. Torna-ho a provar.");
-    }
+    }finally{launchInFlight.current=false;}
   }
   function startBatch(){
-    if(!canExtract||!onNavigateYear||!selectedYears.length||busy||changing||directImport||!calendarReady||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error")return;
+    if(!canExtract||!onNavigateYear||!selectedYears.length||batchNext!==null||busy||changing||directImport||!calendarReady||sapSyncState==="checking"||sapSyncState==="offline"||sapSyncState==="error")return;
     try{
       const checkpoint=createSapBatch(selectedYears,currentExercise);
       saveSapBatch(localStorage,uid,checkpoint);
@@ -668,7 +678,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     setBatch(null);
   }
   const launchQueuedYear=useEffectEvent(()=>{
-    if(auth!=="owner"||!uid||!calendarReady||!canExtract||busy||changing||directImport||sapSyncState==="checking"||sapSyncState==="error"||sapSyncState==="offline")return;
+    if(auth!=="owner"||!uid||!calendarReady||!canExtract||busy||changing||directImport||importInFlight.current||launchInFlight.current||document.hidden||sapSyncState==="checking"||sapSyncState==="error"||sapSyncState==="offline")return;
     if(sessionStorage.getItem(batchNavigationKey)!==String(year))return;
     sessionStorage.removeItem(batchNavigationKey);
     const checkpoint=readSapBatch(localStorage,uid,currentExercise);
@@ -676,10 +686,15 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   });
   useEffect(()=>{
     let active=true;
-    queueMicrotask(()=>{if(active)launchQueuedYear();});
-    return()=>{active=false;};
+    const launch=()=>{if(active&&!document.hidden)launchQueuedYear();};
+    queueMicrotask(launch);
+    window.addEventListener("focus",launch);
+    window.addEventListener("pageshow",launch);
+    document.addEventListener("visibilitychange",launch);
+    return()=>{active=false;window.removeEventListener("focus",launch);window.removeEventListener("pageshow",launch);document.removeEventListener("visibilitychange",launch);};
   },[auth,uid,year,calendarReady,bridgePlatform,desktopBridge,busy,changing,directImport,sapSyncState]);
   const [welcomeMode,setWelcomeMode]=useState<"create"|"compare"|null>(null);
+  const [dialogPurpose,setDialogPurpose]=useState<"welcome"|"update">("welcome");
   const welcomeDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     if(auth!=="owner"||!uid||androidGuide||bridgePlatform==="checking")return;
@@ -688,10 +703,23 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     const key="computo-welcome-sap-v1:"+uid;
     try{
       if(localStorage.getItem(key)==="seen")return;
+      setSelectedYears([Math.min(currentExercise,Math.max(2020,year))]);
+      setDialogPurpose("welcome");
       dialog.showModal();
       localStorage.setItem(key,"seen");
     }catch{ /* The manual welcome link stays available if storage is blocked. */ }
-  },[auth,uid,androidGuide,bridgePlatform]);
+  },[auth,uid,androidGuide,bridgePlatform,currentExercise,year]);
+  function openSapYearSelector(purpose:"welcome"|"update"){
+    const dialog=welcomeDialog.current;
+    if(!dialog||dialog.open)return;
+    setSelectedYears([Math.min(currentExercise,Math.max(2020,year))]);
+    setDialogPurpose(purpose);
+    dialog.showModal();
+  }
+  function updateSapAction(){
+    if(canExtract&&onNavigateYear)openSapYearSelector("update");
+    else void importCalendar();
+  }
   function welcomeAction(compare:boolean){
     welcomeDialog.current?.close();
     if(!compare){void importCalendar();return;}
@@ -735,6 +763,13 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
         throw Error("Autorització incorrecta per a la prova d’octubre.");
       await storePending(result.grant);
       if(octoberTest&&readSharedSession()?.access_token!==session.access_token)throw Error("La sessió ha canviat.");
+      // The ticket request can finish after the browser is suspended. Never
+      // launch another app from a hidden tab or lose the authorized queue.
+      if(!octoberTest&&document.hidden&&readSapImportIntent(localStorage,uid,year)?.batch){
+        sessionStorage.setItem(batchNavigationKey,String(year));
+        setNotice("Importació en pausa. Torna a Còmput per continuar.");
+        return false;
+      }
       if(desktopBridge&&!octoberTest){
         // Només viatja el tiquet HMAC, mai credencials ni registres SAP.
         window.postMessage({source:"computo-sap-web-v1",type:"start",ticket:result.ticket},window.location.origin);
@@ -918,11 +953,11 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     <section className="panel !p-0 overflow-hidden" aria-label="Contrast experimental amb TMB">
       <dialog ref={welcomeDialog} aria-labelledby="sap-welcome-title" className="mx-auto mb-auto mt-[4dvh] max-h-[92dvh] w-[min(94vw,36rem)] overflow-y-auto rounded-3xl border border-[#71d7cc]/40 bg-[#0b2029] p-5 text-left text-white shadow-2xl backdrop:bg-[#031015]/90 sm:p-8">
         <div className="mb-5 flex items-center justify-between gap-2 text-sm font-bold text-[#71d7cc]">
-          <span><span className="mr-2 rounded-full bg-[#b91c3b] px-2 py-1 text-xs text-white">NOU</span> Còmput AAC · {year}</span>
-          <button type="button" className="size-10 rounded-full border border-white/25 text-2xl text-white" aria-label="Tancar la benvinguda" onClick={()=>welcomeDialog.current?.close()}>×</button>
+          <span>{dialogPurpose==="welcome"&&<span className="mr-2 rounded-full bg-[#b91c3b] px-2 py-1 text-xs text-white">NOU</span>} Còmput AAC · {year}</span>
+          <button type="button" className="size-10 rounded-full border border-white/25 text-2xl text-white" aria-label={dialogPurpose==="update"?"Tancar el selector":"Tancar la benvinguda"} onClick={()=>welcomeDialog.current?.close()}>×</button>
         </div>
-        <h2 id="sap-welcome-title" className="text-2xl font-bold leading-tight sm:text-3xl">El teu calendari, directament de SAP TMB</h2>
-        <p className="mt-2 text-sm text-white/80">{canExtract?"Ja no cal fotografiar el calendari.":"Utilitza les dades que has sincronitzat des d’Android."}</p>
+        <h2 id="sap-welcome-title" className="text-2xl font-bold leading-tight sm:text-3xl">{dialogPurpose==="update"?"Actualitzar dades de SAP TMB":"El teu calendari, directament de SAP TMB"}</h2>
+        <p className="mt-2 text-sm text-white/80">{dialogPurpose==="update"?"Selecciona els exercicis que vols actualitzar.":canExtract?"Ja no cal fotografiar el calendari.":"Utilitza les dades que has sincronitzat des d’Android."}</p>
         {canExtract&&onNavigateYear&&batchNext===null&&<fieldset className="mt-5 space-y-3 rounded-2xl border border-white/20 p-4">
           <legend className="px-1 text-sm font-semibold text-[#71d7cc]">Quins anys vols importar?</legend>
           <div className="flex items-center justify-between gap-3 text-sm">
@@ -940,7 +975,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
           <span className="mt-2 block text-sm">{canExtract&&onNavigateYear?"Importa els anys seleccionats, un rere l’altre, i conserva els calendaris existents.":calendarExists?"Actualitza i contrasta les dades sense substituir el teu calendari.":annualReady?"Utilitza la darrera extracció i crea el calendari.":canExtract?"Obté les dades de TMB i crea el calendari.":"Recupera la còpia privada i crea el calendari."}</span>
         </button>
         <p className="mt-4 text-sm text-white/80">{calendarExists?"Els canvis segurs s’apliquen automàticament amb una còpia prèvia. Només cal revisar les diferències que no es puguin resoldre.":"En importar, el calendari queda desat al teu compte i disponible als altres dispositius."}</p>
-        <button type="button" className="mt-3 w-full rounded-xl py-3 text-sm font-semibold underline underline-offset-4" onClick={()=>welcomeDialog.current?.close()}>Continuar a Còmput</button>
+        <button type="button" className="mt-3 w-full rounded-xl py-3 text-sm font-semibold underline underline-offset-4" onClick={()=>welcomeDialog.current?.close()}>{dialogPurpose==="update"?"Cancel·lar":"Continuar a Còmput"}</button>
       </dialog>
       <details id="sap-pilot" className="group scroll-mt-24" open>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 [&::-webkit-details-marker]:hidden">
@@ -966,7 +1001,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
           </div>
         </div>}
         <button type="button" disabled={busy||changing||directImport||batchNext!==null||!calendarReady||bridgePlatform==="checking"||sapSyncState==="checking"}
-          onClick={()=>void importCalendar()}
+          onClick={updateSapAction}
           className="w-full rounded-lg bg-[#f7ca6e] px-3 py-3 font-bold text-[#09232b] disabled:opacity-50">
           {changing?"Desant el calendari…":directImport?"Important el calendari…":busy?"Verificant accés…":(calendarExists?(canExtract?"Actualitzar calendari amb SAP TMB":"Recuperar dades SAP"):"Importar calendari de SAP TMB")}
         </button>
@@ -1226,7 +1261,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
         </div>
         <p className="text-xs text-white/70">Para obtener un ejercicio que aún no está disponible, selecciónalo en Còmput y pulsa «Obtener datos de SAP TMB». Al guardarse la extracción completa, se habilitará automáticamente su botón. Descargar no vuelve a consultar SAP, no modifica el calendario ni envía el JSON.</p>
       </div>}
-      <button type="button" className="w-full py-2 text-sm text-[#71d7cc] underline" onClick={()=>welcomeDialog.current?.showModal()}>Tornar a veure la benvinguda</button>
+      <button type="button" className="w-full py-2 text-sm text-[#71d7cc] underline" onClick={()=>openSapYearSelector("welcome")}>Tornar a veure la benvinguda</button>
       <details className="space-y-2"><summary className="cursor-pointer text-sm text-white/70">Sincronització i importació manual</summary>
       <details><summary className="cursor-pointer text-xs text-white/60">Importar un fitxer JSON</summary>
       <p className="text-sm font-semibold text-[#f7ca6e]">2 · Importar i contrastar les dades</p>

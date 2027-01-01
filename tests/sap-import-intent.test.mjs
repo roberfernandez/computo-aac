@@ -13,13 +13,14 @@ const panel=readFileSync("app/sap-review-panel.tsx","utf8");
 const resume=panel.slice(panel.indexOf("  const resumeDirectImport="),panel.indexOf("  useEffect(",panel.indexOf("  const resumeDirectImport=")));
 const start=panel.slice(panel.indexOf("  function cancelDirectImport"),panel.indexOf('  function startBatch('));
 const finish=panel.slice(panel.indexOf("  function finishBatchYear("),panel.indexOf("  const [notice,",panel.indexOf("  function finishBatchYear(")));
+const queued=panel.slice(panel.indexOf("  const launchQueuedYear="),panel.indexOf("  useEffect(",panel.indexOf("  const launchQueuedYear=")));
 function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,stamp="fresh",synced="synced",android=true,hydrated=true,count=1,admin=false,commitOK=true}={}){
  const result={commits:[],launches:0,ticks:0,waiting:false,error:"",navigations:[]};
  const c=vm.createContext({
   uid,year,auth:"owner",calendarExists:existing,currentPlan:{},currentPeriods:[],sapSyncState:synced,
   calendarReady:hydrated,busy:false,changing:false,directImport:false,adminPilot:admin,
   saved:ready?{key:uid+":"+year,doc:{ano:year,extraido:stamp,anuales:{},valoraciones:{}},sha256:"hash"}:null,
-  annualReady:ready,canExtract:android,importInFlight:{current:false},
+  annualReady:ready,canExtract:android,importInFlight:{current:false},launchInFlight:{current:false},document:{hidden:false},
   localStorage:storage,sessionStorage:store(),batchNavigationKey:"computo-sap-batch-next-v1:"+uid,currentExercise:2027,
   onNavigateYear:()=>{},navigateBatch:next=>result.navigations.push(next),setBatch:()=>{},readSapBatch,nextSapBatchYear,completeSapBatchYear,saveSapBatch,
   beginSapImportIntent,readSapImportIntent,clearSapImportIntent,sapImportExtractionReady,
@@ -30,7 +31,7 @@ function screen(storage,{uid="synthetic",year=2026,existing=false,ready=true,sta
   commitChange:async value=>{result.commits.push(value);return commitOK;},
   launchSap:async()=>{result.launches++;return true;}
  });
- vm.runInContext(ts.transpileModule(resume+start+finish+"\nglobalThis.resume=resumeDirectImport;",{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
+ vm.runInContext(ts.transpileModule(resume+start+finish+queued+"\nglobalThis.resume=resumeDirectImport;globalThis.launchQueued=launchQueuedYear;",{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
  return {c,result};
 }
 test("loading SAP data without a user action never imports",async()=>{
@@ -157,4 +158,34 @@ test("batch contrast with no safe changes finishes without a write",async()=>{
  assert.equal(result.commits.length,0);
  assert.deepEqual(result.navigations,[2027]);
  assert.equal(nextSapBatchYear(readSapBatch(storage,"synthetic",2027)),2027);
+});
+
+
+test("a hidden tab retains its queued year and resumes exactly once on becoming visible",async()=>{
+ const storage=store();
+ saveSapBatch(storage,"synthetic",createSapBatch([2026,2027],2027));
+ const {c,result}=screen(storage,{ready:false});
+ const marker=c.batchNavigationKey;
+ c.sessionStorage.setItem(marker,"2026");
+ c.document.hidden=true;
+ c.launchQueued();await Promise.resolve();
+ assert.equal(result.launches,0);assert.equal(c.sessionStorage.getItem(marker),"2026");
+ assert.equal(storage.getItem(SAP_IMPORT_INTENT_KEY),null);
+ c.document.hidden=false;
+ c.launchQueued();c.launchQueued();await Promise.resolve();
+ assert.equal(result.launches,1);assert.equal(c.sessionStorage.getItem(marker),null);
+ assert.equal(readSapImportIntent(storage,"synthetic",2026).batch,true);
+});
+test("a queue cannot launch from a hidden tab, wrong year or while another launch is in flight",async()=>{
+ const storage=store();saveSapBatch(storage,"synthetic",createSapBatch([2026,2027],2027));
+ const {c,result}=screen(storage,{ready:false});
+ c.document.hidden=true;await c.importCalendar(true);
+ assert.equal(result.launches,0);
+ assert.equal(c.sessionStorage.getItem(c.batchNavigationKey),"2026");
+ c.document.hidden=false;c.launchInFlight.current=true;c.launchQueued();
+ assert.equal(result.launches,0);assert.equal(c.sessionStorage.getItem(c.batchNavigationKey),"2026");
+ c.launchInFlight.current=false;
+ saveSapBatch(storage,"synthetic",createSapBatch([2027],2027));c.launchQueued();
+ assert.equal(result.launches,0);
+ assert.equal(storage.getItem(SAP_IMPORT_INTENT_KEY),null);
 });

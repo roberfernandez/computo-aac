@@ -829,3 +829,69 @@ test("unknown activity preserves an explicit half Plus Convenio but does not add
   assert.equal(read(),undefined);
  }
 });
+
+
+test("No Presentado is a distinct whole-day activity and not a strike or rest",()=>{
+ for(const y of [2025,2028]){
+  const doc=makeDocument(y),date=y+"-04-02";
+  doc.anuales.actividades=[segment(activityDate(date),"","","No Presentado")];
+  const p=buildSapCalendarProposal(doc);
+  assert.equal(day(p,date).status,"NO_PRESENTADO");
+  assert.equal(day(p,date).baseStatus,"AGCG");
+  assert.equal(p.provenance.find(x=>x.date===date).reviewFlags.length,0);
+  const old=structuredClone(p.yearPlan);day({yearPlan:old},date).status="REVISAR";
+  assert.deepEqual(resolveSapReviewDays(p,old,[]).dates,[date]);
+  day({yearPlan:old},date).manualEdited=true;
+  assert.deepEqual(resolveSapReviewDays(p,old,[]).dates,[]);
+  doc.anuales.actividades.push(segment(activityDate(date),"18:46","24:50","Trabajo"));
+  assert.equal(day(buildSapCalendarProposal(doc),date).status,"REVISAR");
+  doc.anuales.actividades.pop();
+  doc.valoraciones={[y+"-04"]:[{Date:odataDate(date),LongText:"Plus Convenio",Wagetype:"8716",Number:"1"}]};
+  assert.equal(day(buildSapCalendarProposal(doc),date).status,"REVISAR");
+ }
+});
+test("an unknown code with a defined but unclassified legend label keeps the label and typed quantities",()=>{
+ const doc=makeDocument(),date="2026-04-02";
+ doc.anuales.leyenda.push({Awart:"NUEVO",Atext:"Circunstancia aún no clasificada",Type:"Type01"});
+ doc.anuales.actividades=[segment(activityDate(date),"18:46","24:50","NUEVO")];
+ doc.valoraciones={"2026-04":[{Date:odataDate(date),LongText:"Plus Convenio",Wagetype:"8716",Number:"0.5"}]};
+ const p=buildSapCalendarProposal(doc),s=p.provenance.find(x=>x.date===date);
+ assert.equal(s.activitySegments[0].literalDescription,"NUEVO");
+ assert.equal(s.activitySegments[0].description,"Circunstancia aún no clasificada");
+ assert.equal(day(p,date).status,"REVISAR");
+ assert.deepEqual(day(p,date).sapExplicitValuations,{plusConvenioDays:0.5});
+});
+
+
+test("partially overlapping early recovery is accepted only with independent matching valuations",()=>{
+ const doc=makeDocument(2028),date="2028-04-03",reference="2028-04-04";
+ doc.anuales.actividades=[
+  segment(activityDate(date),"18:20","18:46","Comp. Neg. Periodo Act"),
+  segment(activityDate(date),"18:36","19:14"),segment(activityDate(date),"19:14","24:50"),
+  segment(activityDate(reference),"18:46","24:50")
+ ];
+ const rows=(d,balance)=>[
+  {Date:odataDate(d),LongText:"Cómputo periodo actual",Wagetype:"8798",Tmtype:"ZAC",Number:balance},
+  {Date:odataDate(d),LongText:"Horas Ordinarias Diurnas",Wagetype:"8798",Tmtype:"DIUR",Number:"3.23"},
+  {Date:odataDate(d),LongText:"Horas Ordinarias Nocturna",Wagetype:"8798",Tmtype:"NOCT",Number:"2.83"}
+ ];
+ doc.valoraciones={"2028-04":[...rows(date,"-0.21"),...rows(reference,"-0.64")]};
+ const p=buildSapCalendarProposal(doc),d=day(p,date);
+ assert.equal(d.status,"AGCG");assert.equal(d.modificationPlacement,"INICIO");
+ assert.equal(d.modificationAccount,"ACTUAL");assert.equal(d.sapRecoveryMinutes,26);
+ assert.equal(Math.round(d.extraHours*60),26);
+ const old=structuredClone(p.yearPlan);Object.assign(day({yearPlan:old},date),{status:"REVISAR",special:"NINGUNA",extraHours:0});
+ assert.deepEqual(resolveSapReviewDays(p,old,[]).dates,[date]);
+ for(const scenario of ["missing","wrongBalance","gap","referenceConflict","prior"]){
+  const copy=structuredClone(doc);
+  if(scenario==="missing")copy.valoraciones={};
+  if(scenario==="wrongBalance")copy.valoraciones["2028-04"][0].Number="-0.47";
+  if(scenario==="gap")copy.anuales.actividades[2].Campo2="19:15";
+  if(scenario==="referenceConflict"){
+   copy.anuales.actividades.push(segment("05.04.2028","18:46","24:50"));
+   copy.valoraciones["2028-04"].push(...rows("2028-04-05","-0.50"));
+  }
+  if(scenario==="prior")copy.anuales.actividades[0].Campo4="Comp. Neg. Per. Anteri";
+  assert.equal(day(buildSapCalendarProposal(copy),date).status,"REVISAR",scenario);
+ }
+});

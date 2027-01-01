@@ -75,6 +75,7 @@ type Status =
   | "ENFERMEDAD"
   | "PERMISO"
   | "VISPERA_FESTIVO"
+  | "NO_PRESENTADO"
   | "HUELGA_LEGAL"
   | "HUELGA_PARCIAL"
   | "SERVICIO_REBAJADO"
@@ -345,6 +346,7 @@ const statusLabel: Record<Status, string> = {
   ENFERMEDAD: "Baja o enfermedad",
   PERMISO: "Permiso",
   VISPERA_FESTIVO: "Víspera de festivo",
+  NO_PRESENTADO: "No presentado",
   HUELGA_LEGAL: "Huelga legal",
   HUELGA_PARCIAL: "Huelga parcial",
   SERVICIO_REBAJADO: "Rebajado de servicio",
@@ -1409,7 +1411,7 @@ function plusConvenioCount(days: DayData[]) {
     const sapStatus = d.sapIncident && ["ENFERMEDAD","HUELGA_PARCIAL","SERVICIO_REBAJADO"].includes(d.status);
     if ((sapStatus || !d.manualEdited && d.status === "AGCG") && d.sapPlusConvenio !== undefined)
       return total + (d.sapPlusConvenio ?? NaN);
-    return total + Number(d.status !== "FEST" && d.status !== "HUELGA_LEGAL" &&
+    return total + Number(d.status !== "FEST" && d.status !== "HUELGA_LEGAL" && d.status !== "NO_PRESENTADO" &&
       !(d.status === "PERMISO" && d.permissionKind === "FAMILY_MEDICAL_FULL_DAY"));
   },0);
 }

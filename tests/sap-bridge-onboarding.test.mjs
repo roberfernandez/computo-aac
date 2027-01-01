@@ -138,3 +138,16 @@ test("compact summary distinguishes successful comparison from pending or failed
  assert.equal(run({...base,saved:false}).kind,"empty");
  assert.match(run({...base,labourPending:2}).detail,/2 comprovacions laborals pendents/);
 });
+
+
+test("annual update opens the shared year selector and resets it to the viewed year",()=>{
+ assert.match(panel,/onClick=\{updateSapAction\}/);
+ assert.match(panel,/if\(canExtract&&onNavigateYear\)openSapYearSelector\("update"\)/);
+ assert.match(panel,/else void importCalendar\(\)/);
+ const opener=panel.slice(panel.indexOf("function openSapYearSelector"),panel.indexOf("function updateSapAction"));
+ assert.match(opener,/setSelectedYears\(\[Math.min\(currentExercise,Math.max\(2020,year\)\)\]\)/);
+ assert.match(opener,/setDialogPurpose\(purpose\)/);
+ assert.match(opener,/dialog.showModal\(\)/);
+ assert.match(panel,/onClick=\{\(\)=>canExtract&&onNavigateYear\?startBatch\(\):welcomeAction\(false\)\}/);
+ assert.match(panel,/onClick=\{\(\)=>openSapYearSelector\("welcome"\)\}/);
+});
