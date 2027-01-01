@@ -829,3 +829,35 @@ test("unknown activity preserves an explicit half Plus Convenio but does not add
   assert.equal(read(),undefined);
  }
 });
+
+
+test("No Presentado is a distinct whole-day activity and not a strike or rest",()=>{
+ for(const y of [2025,2028]){
+  const doc=makeDocument(y),date=y+"-04-02";
+  doc.anuales.actividades=[segment(activityDate(date),"","","No Presentado")];
+  const p=buildSapCalendarProposal(doc);
+  assert.equal(day(p,date).status,"NO_PRESENTADO");
+  assert.equal(day(p,date).baseStatus,"AGCG");
+  assert.equal(p.provenance.find(x=>x.date===date).reviewFlags.length,0);
+  const old=structuredClone(p.yearPlan);day({yearPlan:old},date).status="REVISAR";
+  assert.deepEqual(resolveSapReviewDays(p,old,[]).dates,[date]);
+  day({yearPlan:old},date).manualEdited=true;
+  assert.deepEqual(resolveSapReviewDays(p,old,[]).dates,[]);
+  doc.anuales.actividades.push(segment(activityDate(date),"18:46","24:50","Trabajo"));
+  assert.equal(day(buildSapCalendarProposal(doc),date).status,"REVISAR");
+  doc.anuales.actividades.pop();
+  doc.valoraciones={[y+"-04"]:[{Date:odataDate(date),LongText:"Plus Convenio",Wagetype:"8716",Number:"1"}]};
+  assert.equal(day(buildSapCalendarProposal(doc),date).status,"REVISAR");
+ }
+});
+test("an unknown code with a defined but unclassified legend label keeps the label and typed quantities",()=>{
+ const doc=makeDocument(),date="2026-04-02";
+ doc.anuales.leyenda.push({Awart:"NUEVO",Atext:"Circunstancia aún no clasificada",Type:"Type01"});
+ doc.anuales.actividades=[segment(activityDate(date),"18:46","24:50","NUEVO")];
+ doc.valoraciones={"2026-04":[{Date:odataDate(date),LongText:"Plus Convenio",Wagetype:"8716",Number:"0.5"}]};
+ const p=buildSapCalendarProposal(doc),s=p.provenance.find(x=>x.date===date);
+ assert.equal(s.activitySegments[0].literalDescription,"NUEVO");
+ assert.equal(s.activitySegments[0].description,"Circunstancia aún no clasificada");
+ assert.equal(day(p,date).status,"REVISAR");
+ assert.deepEqual(day(p,date).sapExplicitValuations,{plusConvenioDays:0.5});
+});

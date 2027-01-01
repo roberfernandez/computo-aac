@@ -26,7 +26,7 @@ Las filas de ActividadCalSet contienen una descripción y, cuando corresponde, i
 | Huelga Legal | Huelga completa o parcial según intervalos; aplicar reglas existentes y comprobar pluses. |
 | Intervención | Permiso retribuido por intervención quirúrgica de familiar, según criterio acordado; comprobar variantes. |
 | Laudo | Aplicar reglas existentes de laudo/MINI y comprobar límites de bloque. |
-| No Presentado | Identificar etiqueta; no deducir sanciones, retribución ni cómputo sin evidencia. |
+| No Presentado | Regla candidata confirmada por el propietario: jornada completa no trabajada, sin saldo ni primas, sin atribuir causa o sanción; revisar si hay valoraciones contradictorias. |
 | R.J. | RJ; distinguir MINI, período, trabajo simultáneo y saldo. |
 | Rebajado de Servicio | Identificar etiqueta; contrastar tratamiento según condiciones. |
 | Revisión Médica Empres | Revisión médica de empresa; comprobar intervalo y reglas existentes; FM30 es candidato semántico, no vínculo demostrado. |

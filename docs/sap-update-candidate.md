@@ -13,3 +13,8 @@ Base: 087b562, prueba real 8/8 completada en primer plano. La versión actual co
 - Interpretación parcial de conceptos desconocidos: aprovechar valoraciones inequívocas sin inventar ni ocultar campos pendientes.
 - Investigar reanudación tras suspensiones, sin relanzar SAP en segundo plano ni duplicar escrituras.
 - Auditar resultados y validar manualmente. Historial contractual queda aparte (#132).
+
+## Segundo cambio: No Presentado y leyenda
+- No Presentado se modela como situación propia (NO_PRESENTADO), no trabajada, sin saldo ni primas de servicio. Regla limitada a actividad exclusiva de jornada completa con base AGCG y sin valoraciones no nulas contradictorias. Mantiene la base teórica. Nòmina recibe la actividad y métricas de horas/primas cero; no se introduce una deducción salarial mensual sin regla de liquidación validada.
+- Leyenda inequívoca de código no clasificado conserva la descripción y código literal; las revisiones surgidas en la clasificación también guardan las valoraciones independientes. Nunca equiparar una etiqueta desconocida a una conocida solo por color o tipo.
+- Pruebas sintéticas en importador, motor y exportación laboral, no contienen datos de usuarios. Pendiente CI, contrastes reales y auditoría de la deducción salarial en Nòmina. No se toca Supabase ni la APK.

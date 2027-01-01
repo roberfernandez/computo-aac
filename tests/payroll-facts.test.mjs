@@ -131,3 +131,18 @@ test("explicit SAP facts remain usable independently of an unknown activity with
  const edited={...d,manualEdited:true};
  assert.equal(payrollFactsFor({1:{days:[edited]}},2026,DEFAULT_PROFILE).months[1].days[0].metrics.nightPayableHours.value,null);
 });
+
+
+test("No Presentado exports zero worked time, balance and service premiums without losing the calendar base",()=>{
+ const d={...day,baseStatus:"AGCG",status:"NO_PRESENTADO"};
+ for(const profile of [DEFAULT_PROFILE,{...DEFAULT_PROFILE,turn:"T4"}]){
+  const c=calcDay(d,[d],2026,1,profile);
+  for(const key of ["workedMinutes","ordinaryHours","nightHours","horaNona","value","creditedMinutes"])assert.equal(c[key],0,key);
+  const f=payrollFactsFor({1:{days:[d]}},2026,profile).months[1].days[0];
+  assert.equal(f.activity.status,"NO_PRESENTADO");
+  assert.equal(f.activity.working,false);assert.equal(f.activity.calendarWorkingDay,true);
+  for(const key of ["ordinaryHours","ordinarySapHours","ordinarySapDayHours","ordinarySapNightHours","nightPayableHours","nightPayableMinutes","horaNonaHours","plusConveniDays","plusFestiuDays","specialRetributiveDays"]){
+   assert.equal(f.metrics[key].state,"known",key);assert.equal(f.metrics[key].value,0,key);
+  }
+ }
+});
