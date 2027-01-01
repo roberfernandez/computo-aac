@@ -8,7 +8,7 @@ const source=panel.slice(panel.indexOf("async function commitChange"),panel.inde
 async function execute(ok,{automatic=false,existing=false,pending=false,flushDelete=false,concurrent=false,selective=false,stale=false,admin=true}={}){
  const target={plan:{"1":{days:[]}},periods:[]};
  const storage=new Map();
- let applied=null,error="",draft=true,closed=false,scrolled=false,calls=0,body=null;
+ let applied=null,error="",draft=true,closed=false,scrolled=false,scrollTarget="",calls=0,body=null;
  if(pending)storage.set("computo-sync-pending-delete-v1",JSON.stringify(["metro-year-2026"]));
  const c=vm.createContext({
   confirm:automatic?null:{key:"",before:JSON.stringify({plan:{},periods:[]}),stamp:"fresh"},
@@ -27,14 +27,14 @@ async function execute(ok,{automatic=false,existing=false,pending=false,flushDel
   setChanging:()=>{},setConfirm:()=>{},setSwapError:v=>error=v,
   setCalendarProposal:v=>draft=v!==null,setCalendarProposalSource:()=>{},setNotice:()=>{},
   onImported:v=>applied=v,requestAnimationFrame:fn=>fn(),
-  document:{getElementById:id=>id==="sap-pilot"?{set open(v){closed=!v;}}:{scrollIntoView:()=>scrolled=true}},
+  document:{getElementById:id=>({set open(v){if(id==="sap-pilot")closed=!v;},scrollIntoView:()=>{scrolled=true;scrollTarget=id;}})},
   sessionStorage:{setItem:()=>assert.fail("should update the live calendar")},
   window:{location:{reload:()=>assert.fail("should update the live calendar")}}
  });
  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,c);
  await c.commitChange(automatic||selective?{proposal:{year:2026,yearPlan:target.plan,periods:[]},
  source:{year:2026,extraido:"fresh",sha256:"hash"},before:JSON.stringify({plan:{},periods:[]}),...(selective?{resolvedCount:1}:{})}:undefined);
- return {applied,error,draft,closed,scrolled,storage,target,calls,body};
+ return {applied,error,draft,closed,scrolled,storage,target,calls,body,scrollTarget};
 }
 test("a confirmed import applies the server result and opens the live calendar",async()=>{
  const r=await execute(true);
@@ -74,7 +74,7 @@ test("a calendar changed during synchronization prevents automatic replacement",
 test("authorized automatic selective update works for non-admins and keeps the contrast open",async()=>{
  const r=await execute(true,{existing:true,selective:true,admin:false});
  assert.equal(r.calls,1);assert.deepEqual(r.body.p_next,r.target);
- assert.deepEqual(r.applied,r.target);assert.equal(r.draft,true);assert.equal(r.closed,false);assert.equal(r.scrolled,true);
+ assert.deepEqual(r.applied,r.target);assert.equal(r.draft,true);assert.equal(r.closed,false);assert.equal(r.scrolled,true);assert.equal(r.scrollTarget,"sap-pilot");assert.equal(r.error,"");
 });
 test("selective update refuses stale proposals, concurrent changes and pending writes",async()=>{
  for(const condition of [{stale:true},{concurrent:true},{pending:true}]){
