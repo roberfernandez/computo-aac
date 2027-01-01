@@ -14,7 +14,8 @@ class ReferenceDate extends Date {
   constructor(...args){super(...(args.length?args:['2026-12-15T12:00:00Z']));}
 }
 async function helpers(source){
-  const context=await calendarContext();context.Date=ReferenceDate;
+  // Freeze both the calculator and the separately evaluated calendar module.
+  const context=await calendarContext(ReferenceDate);
   const ast=ts.createSourceFile('page.tsx',source.slice(0,source.indexOf('export default function Home')),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
   const body=ast.statements.filter(n=>!ts.isImportDeclaration(n)).map(n=>n.getText(ast)).join('\n');
   vm.runInContext(ts.transpileModule(body,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText+'\nglobalThis.api={calcDay,primaHoraNonaFor,payrollFactsFor};',context);
