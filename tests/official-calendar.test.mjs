@@ -22,9 +22,9 @@ const profile = {turn:'T8',contract:'85.81',fiestaLetter:'M'};
 const day = n => ({day:n,status:'AGCG',baseStatus:'AGCG',special:'NINGUNA',extraHours:0,officialHoliday:false,note:''});
 const calc = (date, p=profile, extra={}) => { const [y,m,d]=date.split('-').map(Number); return api.calcDay({...day(d),...extra},[day(d)],y,m,p); };
 
-test('all 1096 official fixture dates and all 16 codes are validated; NULL remains NULL', () => {
+test('all 1096 historical official fixture dates and all 17 codes are validated; NULL remains NULL', () => {
   const mod = calendarModule();
-  assert.equal(Object.keys(mod.CATEGORY_RULES).length,16);
+  assert.equal(Object.keys(mod.CATEGORY_RULES).length,17);
   for(const [year,count] of [[2024,366],[2025,365],[2026,365]]) {
     const result=mod.validateOfficialYear(year,fixtures.filter(r=>r.fecha.startsWith(String(year))));
     assert.equal(result.size,count);
