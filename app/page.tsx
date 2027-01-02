@@ -1504,7 +1504,7 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
   return { schema: "metro-payroll-facts-v1", year, profile: resolvedProfile, months };
 }
 
-type PayrollConceptSummary = { id: string; name: string; value: number | null; reason: string };
+type PayrollConceptSummary = { id: string; name: string; value: number | null; reason: string; dates?: string[] };
 function retributiveSummaryFor(plan: YearPlan, year: number, profile: UserProfile, month: number, previousYearExport?: any): PayrollConceptSummary[] {
   const exported = payrollFactsFor(plan, year, profile);
   const facts = exported.months[month];
@@ -1512,12 +1512,37 @@ function retributiveSummaryFor(plan: YearPlan, year: number, profile: UserProfil
   if (previousYearExport?.schema === "metro-payroll-facts-v1" && previousYearExport.year === year - 1 && previousYearExport.months?.[12]) history.push(previousYearExport.months[12]);
   const concepts = [["official-holiday", "Plus Festivo Oficial"], ["official-holiday-e", "P.Festivo Oficial E"], ["worked-holiday-e", "P.Festivo Trabajado E"], ["special-day", "Plus día Especial"]].map(([id, name]) => {
     const result = calculateEntitlement(id, { facts, profile: exported.profile, period: facts?.period || `${year}-${String(month).padStart(2, "0")}`, history });
-    return { id, name, value: result.labour?.value ?? null, reason: result.message || "" };
+    return { id, name, value: result.labour?.value ?? null, reason: result.message || "", dates: result.dates ?? [] };
   });
   const vacationDays = facts?.days.filter(d => d.activity.vacation === true).length ?? 0;
   const uncertainVacation = !facts || facts.days.length !== daysInMonth(year, month) || facts.days.some(d => d.activity.vacation === null);
-  concepts.push({ id: "vacation-premiums", name: "Primas en Vacaciones", value: uncertainVacation ? null : vacationDays, reason: "Días de vacaciones; Nòmina aplica la media económica individual." });
+  concepts.push({ id: "vacation-premiums", name: "Primas en Vacaciones", value: uncertainVacation ? null : vacationDays, reason: "Días de vacaciones; Nòmina aplica la media económica individual.", dates: facts?.days.filter(d => d.activity.vacation === true).map(d => d.date) ?? [] });
   return concepts;
+}
+
+const DAILY_PAY_COLUMNS = [
+  ["plus-conveni", "Plus Conveni"], ["plus-festiu", "Diumenges treballats (Plus Festiu)"],
+  ["official-holiday", "Plus Festivo Oficial"], ["official-holiday-e", "P. Festivo Oficial E"],
+  ["worked-holiday-e", "P. Festivo Trabajado E"], ["special-day", "Plus día Especial"],
+  ["vacation-premiums", "Primas en Vacaciones"],
+] as const;
+function dailyPayConceptValue(id: string, d: DayData, year: number, month: number, concepts: PayrollConceptSummary[]): number | null {
+  if (id === "plus-conveni") {
+    const explicit = explicitSapValue(d, "plusConvenioDays");
+    if (Number.isFinite(explicit)) return explicit;
+    if (needsReview(d.status)) return null;
+    const value = plusConvenioCount([d]);
+    return Number.isFinite(value) ? value : null;
+  }
+  if (id === "plus-festiu") return needsReview(d.status) ? null : plusFestiuCount([d], year, month);
+  if (id === "vacation-premiums") {
+    if (needsReview(d.status) || (d.status === "VAC_ANTERIOR" && !d.priorOrigin)) return null;
+    return Number(d.status === "VACACIONES" || (d.status === "VAC_ANTERIOR" && d.priorOrigin === "VACACIONES"));
+  }
+  const concept = concepts.find(item => item.id === id);
+  if (!concept || concept.value === null || !concept.dates) return null;
+  const date = `${year}-${String(month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
+  return concept.dates.filter(item => item === date).length;
 }
 
 // Read-only presentation input. Does not enter any persisted export or
@@ -7377,6 +7402,7 @@ export default function Home() {
               monthHoraNona={currentMonthHoraNona}
               payrollConcepts={payrollConcepts}
               monthPlusConvenio={currentMonthPlusConvenio}
+              monthPlusFestiu={currentMonthPlusFestiu}
               review={review}
               worked={worked}
               multiSelectActive={multiSelectActive}
@@ -8295,6 +8321,7 @@ function MonthView({
   payrollConcepts,
   review,
   monthPlusConvenio,
+  monthPlusFestiu,
   worked,
   multiSelectActive,
   multiSelectedDays,
@@ -8324,6 +8351,7 @@ function MonthView({
   payrollConcepts: PayrollConceptSummary[];
   review: number;
   monthPlusConvenio: number;
+  monthPlusFestiu: number;
   worked: number;
   multiSelectActive: boolean;
   multiSelectedDays: number[];
@@ -8552,7 +8580,11 @@ function MonthView({
               <strong>{`${item.value} ${item.value === 1 ? "dia" : "dies"}`}</strong>
             </div>
           ))}
-          {showMonthlyConcept(monthPlusConvenio) && <div className="month-kpi payroll">
+          {showMonthlyConcept(monthPlusFestiu) && <div className="month-kpi payroll">
+             <span><CalendarDays size={13} /> Diumenges treballats (Plus Festiu)</span>
+             <strong>{monthPlusFestiu} {monthPlusFestiu === 1 ? "dia" : "dies"}</strong>
+           </div>}
+           {showMonthlyConcept(monthPlusConvenio) && <div className="month-kpi payroll">
             <span><CalendarDays size={13} /> Plus Conveni{isFullTime(profile) ? " · provisional" : ""}</span>
             <strong>{monthPlusConvenio} {monthPlusConvenio === 1 ? "dia" : "dies"}</strong>
             {review > 0 && <span>Provisional · hi ha dies per revisar</span>}
@@ -8663,6 +8695,7 @@ function MonthView({
                 <TableHead>Jornada</TableHead>
                 <TableHead>Noct. variable</TableHead>
                 <TableHead>Hora Nona</TableHead>
+                {DAILY_PAY_COLUMNS.map(([id, label]) => <TableHead key={id} className="text-right whitespace-normal min-w-24">{label}</TableHead>)}
                 <TableHead className="text-right">
                   {isSummer(profile) ? "Hores" : "Còmput"}
                 </TableHead>
@@ -8718,6 +8751,10 @@ function MonthView({
                         ? computoText(iso(c.horaNona))
                         : "Pendent"}
                   </TableCell>
+                  {DAILY_PAY_COLUMNS.map(([id]) => {
+                    const value = dailyPayConceptValue(id, d, year, month, payrollConcepts);
+                    return <TableCell key={id} className="text-right tabular-nums" title={value === null ? "Pendent de confirmar" : undefined}>{value === null ? "Pendent" : value}</TableCell>;
+                  })}
                   <TableCell
                     className={`text-right font-bold ${c.value > 0 ? "text-[#71d7cc]" : c.value < 0 ? "text-[#ff8d7c]" : "text-white/45"}`}
                   >
