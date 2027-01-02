@@ -5671,7 +5671,7 @@ export default function Home() {
     : undefined;
   async function migrateSavedPeriodAssignments(activeProfile: UserProfile) {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
-      .filter((key): key is string => !!key && /^metro-year-20\\d{2}$/.test(key));
+      .filter((key): key is string => !!key && /^metro-year-20\d{2}$/.test(key));
     const migrated: { year: number; days: number }[] = [];
     for (const key of keys) {
       const year = Number(key.slice(-4)), raw = localStorage.getItem(key);
