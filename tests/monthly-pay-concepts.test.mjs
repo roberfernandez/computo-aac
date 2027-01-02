@@ -77,7 +77,7 @@ test('2027 projected festive rates preserve units and historical 2026 rates',asy
 });
 
 
-import {vacationQuotaEvidence,vacationYearSummary,previousCreditWindow,previousPositiveSummary} from "../lib/vacation-balances.js";
+import {vacationQuotaEvidence,vacationYearSummary,previousCreditWindow,previousBalanceSummary} from "../lib/vacation-balances.js";
 const vacationPlan=year=>Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,{days:Array.from({length:new Date(Date.UTC(year,i+1,0)).getUTCDate()},(_,j)=>({day:j+1,status:"AGCG",baseStatus:"AGCG"}))}]));
 const priorLeave=(d)=>Object.assign(d,{status:"VAC_ANTERIOR",priorOrigin:"VACACIONES"});
 const quotaDoc=(year,extraido,rows)=>({ano:year,extraido,anuales:{contingentes:rows,calendario:[],actividades:[]}});
@@ -117,16 +117,19 @@ test("SAP-recorded previous vacation is not subtracted twice; absent source is n
  assert.equal(vacationYearSummary(2026,origin,next,q,"2027-01-15").remaining,0);
  assert.equal(vacationYearSummary(2026,{},next,null,"2027-01-15").available,null);
 });
-test("positive credit uses April 30 inclusive, signed minutes and independent expiry",()=>{
+test("previous-year balance preserves positive and negative signs and expires after April 30",()=>{
  const plan=vacationPlan(2027);
  plan[4].days[29].status="COMPUTO_POSITIVO_ANTERIOR";
  plan[5].days[0].status="COMPUTO_POSITIVO_ANTERIOR";
  priorLeave(plan[3].days[0]);
  const result=previousCreditWindow(plan,2027,()=>-364);
  assert.deepEqual(result,{credit:-364,late:1,pending:false});
- assert.equal(previousPositiveSummary(14,result,2027,"2027-04-30").available,7.93);
- assert.equal(previousPositiveSummary(14,result,2027,"2027-05-01").available,0);
- assert.equal(previousPositiveSummary(NaN,result,2027,"2027-01-01").available,null);
+ assert.equal(previousBalanceSummary(14,result,2027,"2027-04-30").available,7.93);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-04-30").available,-4.07);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-04-30").remaining,-4.07);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-05-01").available,0);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-05-01").remaining,-4.07);
+ assert.equal(previousBalanceSummary(NaN,result,2027,"2027-01-01").available,null);
 });
 test("daily table retains its seven columns and adds seven always-present payroll cells",()=>{
  const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");

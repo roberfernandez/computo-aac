@@ -25,7 +25,7 @@ jobs:
       - run: node --test tests/sap-local-export.test.mjs
       - run: node --test tests/rounding-impact.test.mjs
       - run: node --test tests/monthly-pay-concepts.test.mjs tests/plus-convenio-strike.test.mjs tests/computo-language.test.mjs
-      - run: node --test tests/letter-calendar.test.mjs tests/periods.test.mjs tests/imported-calendar.test.mjs tests/payroll-facts.test.mjs
+      - run: node --test tests/letter-calendar.test.mjs tests/periods.test.mjs tests/period-assignments.test.mjs tests/imported-calendar.test.mjs tests/payroll-facts.test.mjs
       - run: node --test tests/calendar-eve-forecast.test.mjs
       - run: node --test tests/sap-cloud-sync.test.mjs
       - run: node --check experiments/sap-windows-extension/background.mjs && node --check experiments/sap-windows-extension/computo-bridge.js && node --check experiments/sap-windows-extension/portal-monitor.js && node --check experiments/sap-admin/android/build-return.mjs && node --check public/sap-return/receiver.mjs && node --check public/sap-return/protocol.mjs && node --check lib/sap-calendar-import.js

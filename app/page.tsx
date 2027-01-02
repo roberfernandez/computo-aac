@@ -4,7 +4,8 @@
 import { computoText } from "@/lib/computo-language";
 import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
-import { vacationQuotaEvidence, vacationYearSummary, previousCreditWindow, previousPositiveSummary } from "@/lib/vacation-balances";
+import { reconcilePeriodAssignments, countPeriodAssignments } from "@/lib/period-assignments.js";
+import { vacationQuotaEvidence, vacationYearSummary, previousCreditWindow, previousBalanceSummary } from "@/lib/vacation-balances";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_RULES, calendarCategory, calendarClockChange, calendarServiceClockChange, calendarServiceLabel, officialCalendar, officialHolidayFor, hasOfficialHolidayList } from "@/lib/official-calendar";
 import {
@@ -5411,19 +5412,37 @@ async function classifyAnnual(file: File, year: number) {
   };
 }
 
+function periodBaseStatusForDay(
+  day: DayData,
+  original: DayData | undefined,
+  year: number,
+  month: number,
+  profile: UserProfile,
+  phase?: number,
+): BaseStatus | null {
+  if (phase !== undefined && !isSummer(profile))
+    return letterCalendarStatus(year, month, day.day, phase, profile.fiestaLetter);
+  const preserved = day.calendarOriginalStatus || original?.baseStatus;
+  if (preserved) return preserved;
+  // Period application overwrites baseStatus with AGCG. Without an original
+  // day or cycle phase, that value is not proof of the underlying schedule.
+  return day.periodId ? null : day.baseStatus;
+}
+
 function repairStoredPlan(
   source: YearPlan,
   year: number,
   profile: UserProfile,
+  phase?: number,
 ) {
   const repaired: YearPlan = {};
   for (let month = 1; month <= 12; month++) {
     const saved = source[month];
     if (!saved) continue;
     const correctedOriginal = copyRecognizedDays(
-        normalizeDays(saved.original, year, month),
+        normalizeDays(saved.original || [], year, month),
       ),
-      current = normalizeDays(saved.days, year, month).map((d) => {
+      current = normalizeDays(saved.days || [], year, month).map((d) => {
         const corrected = correctedOriginal.find((o) => o.day === d.day);
         if (!corrected) return d;
         const untouched =
@@ -5441,7 +5460,10 @@ function repairStoredPlan(
       });
     repaired[month] = { ...saved, original: correctedOriginal, days: current };
   }
-  return repaired;
+  const periodRepair = reconcilePeriodAssignments(repaired, (day, original, month) =>
+    periodBaseStatusForDay(day, original, year, month, profile, phase),
+  );
+  return { plan: periodRepair.plan, restoredPeriodDays: periodRepair.restored, unresolvedPeriodDays: periodRepair.unresolved };
 }
 
 function previousYearCreditMinutes(
@@ -5644,6 +5666,47 @@ export default function Home() {
     [profileDraft, setProfileDraft] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileOpen, setProfileOpen] = useState(true),
     [profileLoaded, setProfileLoaded] = useState(false);
+  const storedPeriodPhase = typeof window !== "undefined" && !isSummer(profile)
+    ? storedCyclePhase(localStorage.getItem(`metro-cycle-phase-${year}-${profile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${year}`))
+    : undefined;
+  async function migrateSavedPeriodAssignments(activeProfile: UserProfile, skipYear?: number) {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+      .filter((key): key is string => !!key && /^metro-year-20\d{2}$/.test(key));
+    const migrated: { year: number; days: number }[] = [];
+    for (const key of keys) {
+      const year = Number(key.slice(-4)), raw = localStorage.getItem(key);
+      if (!raw || year === skipYear) continue;
+      try {
+        const parsed = JSON.parse(raw) as YearPlan;
+        const phase = isSummer(activeProfile) ? undefined : storedCyclePhase(
+          localStorage.getItem(`metro-cycle-phase-${year}-${activeProfile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${year}`),
+        );
+        const repaired = reconcilePeriodAssignments(parsed, (day, original, month) =>
+          periodBaseStatusForDay(day, original, year, month, activeProfile, phase),
+        );
+        if (!repaired.restored) continue;
+        const backupKey = `metro-calendar-backup-${year}-period-workdays-v1`;
+        if (!localStorage.getItem(backupKey)) {
+          try {
+            localStorage.setItem(backupKey, raw);
+            markStorageKeyPending(backupKey);
+            void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
+          } catch (error) {
+            if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+            if (!await pushCalendarBackupSnapshot(backupKey, raw)) throw new Error("No backup available for period repair");
+          }
+        }
+        const storing = storeCalendarYearSnapshot(year, JSON.stringify(repaired.plan));
+        if (storing) await storing;
+        void pushStorageKey(key).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
+        migrated.push({ year, days: repaired.restored });
+      } catch {
+        // A year without a verifiable backup is left untouched for manual review.
+      }
+    }
+    return migrated;
+  }
+
   async function loadYear(y: number, selectedMonth = month) {
     const request = ++yearLoadRequest.current;
     let nextPeriods: PeriodRecord[] = [], nextPrior = 0;
@@ -5693,7 +5756,25 @@ export default function Home() {
           detectorIsCurrent =
             savedDetectorVersion === ANNUAL_DETECTOR_VERSION,
           parsed = JSON.parse(raw) as YearPlan,
-          normalized = repairStoredPlan(parsed, y, activeProfile);
+          storedPhaseForYear = isSummer(activeProfile) ? undefined : storedCyclePhase(
+            localStorage.getItem(`metro-cycle-phase-${y}-${activeProfile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${y}`),
+          ),
+          repairedPlan = repairStoredPlan(parsed, y, activeProfile, storedPhaseForYear),
+          normalized = repairedPlan.plan;
+        readable = parsed;
+        if (repairedPlan.restoredPeriodDays > 0) {
+          const backupKey = `metro-calendar-backup-${y}-period-workdays-v1`;
+          if (!localStorage.getItem(backupKey)) {
+            try {
+              localStorage.setItem(backupKey, raw);
+              markStorageKeyPending(backupKey);
+              void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
+            } catch (error) {
+              if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+              if (!await pushCalendarBackupSnapshot(backupKey, raw)) throw new Error("No backup available for period repair");
+            }
+          }
+        }
         readable = normalized;
         const generatedByLetter = Object.values(normalized).some((monthPlan) =>
           [...monthPlan.days, ...monthPlan.original].some((day) =>
@@ -5834,6 +5915,7 @@ export default function Home() {
         }
       }catch{resume=0;}
       loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
+      let activeProfile = DEFAULT_PROFILE;
       try {
         const stored = localStorage.getItem("metro-profile-v2"),
           previous = localStorage.getItem("metro-profile-v1");
@@ -5845,6 +5927,7 @@ export default function Home() {
               ...parsed,
               contract: valid ? parsed.contract : DEFAULT_PROFILE.contract,
             } as UserProfile;
+          activeProfile = next;
           setProfile(next);
           setProfileDraft(next);
           setProfileOpen(!stored || !valid);
@@ -5852,6 +5935,11 @@ export default function Home() {
       } catch {
       } finally {
         setProfileLoaded(true);
+      }
+      const migrated = await migrateSavedPeriodAssignments(activeProfile, Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
+      if (migrated.length) {
+        const days = migrated.reduce((sum, item) => sum + item.days, 0);
+        setMessage(`S’han corregit ${days} assignacions de períodes que coincidien amb DCOM/FEST. S’han conservat còpies de seguretat dels exercicis ${migrated.map(item => item.year).join(", ")}.`);
       }
     })();
   }, []);
@@ -6700,7 +6788,7 @@ export default function Home() {
   const quotas = vacationEvidence.selectedYear === year ? vacationEvidence.quotas : {};
   const currentVacation = vacationYearSummary(year, plan, adjacentPlans.following, quotas[year], todayKey);
   const previousVacation = vacationYearSummary(year-1, adjacentPlans.previous, plan, quotas[year-1], todayKey);
-  const previousPositive = useMemo(() => {
+  const previousBalance = useMemo(() => {
     const previous = adjacentPlans.previous;
     const complete = vacationYearSummary(year-1,previous,plan,null,todayKey).known;
     let base = NaN;
@@ -6710,7 +6798,7 @@ export default function Home() {
     }
     const normalized = Object.fromEntries(Object.entries(plan).map(([m,p])=>[m,{...p,days:normalizeDays(p.days,year,+m)}]));
     const window = previousCreditWindow(normalized,year,(d:DayData,m:number)=>calcDay(d,normalized[m].days,year,m,profile).creditedMinutes);
-    return previousPositiveSummary(base,window,year,todayKey);
+    return previousBalanceSummary(base,window,year,todayKey);
   }, [adjacentPlans,plan,year,profile,officialRevision,todayKey]);
   const annualBase = Number(
       Object.values(monthTotals)
@@ -7186,9 +7274,20 @@ export default function Home() {
                 <p className="eyebrow mb-2">Períodes afegits</p>
                 <div className="space-y-2">
                   {periods.map((p) => {
-                    const applied = allCurrentDays.filter(
-                      (d) => d.periodId === p.id,
-                    ).length;
+                    const assignmentCount = countPeriodAssignments(plan, p.id, (day, original, month) =>
+                      periodBaseStatusForDay(day, original, year, month, profile, storedPeriodPhase),
+                    );
+                    const isRjPeriod = p.kind === "MINI" || p.kind === "RJ" ||
+                      (p.kind === "VAC_ANTERIOR" && (p.priorOrigin === "MINI" || p.priorOrigin === "RJ"));
+                    const isVacationPeriod = p.kind === "VACACIONES" ||
+                      (p.kind === "VAC_ANTERIOR" && p.priorOrigin === "VACACIONES");
+                    const unit = isRjPeriod
+                      ? (assignmentCount.count === 1 ? "RJ assignat" : "RJ assignats")
+                      : isVacationPeriod
+                        ? (assignmentCount.count === 1 ? "dia de vacances assignat" : "dies de vacances assignats")
+                        : p.kind === "VAC_ANTERIOR" && p.priorOrigin === "COMPUTO"
+                          ? (assignmentCount.count === 1 ? "dia de còmput anterior assignat" : "dies de còmput anterior assignats")
+                          : (assignmentCount.count === 1 ? "dia laborable assignat" : "dies laborables assignats");
                     return (
                       <div
                         className={`rounded-xl border bg-white/4 p-3 ${editingPeriodId === p.id ? "border-[#eeb64b]/45" : "border-white/8"}`}
@@ -7234,7 +7333,9 @@ export default function Home() {
                           </div>
                         </div>
                         <p className="mt-2 text-xs text-[#8ee9df]">
-                          {applied} dies laborables assignats
+                          {assignmentCount.pending
+                            ? `${assignmentCount.count} ${unit} · ${assignmentCount.pending} pendents de verificar`
+                            : `${assignmentCount.count} ${unit}`}
                         </p>
                       </div>
                     );
@@ -7341,28 +7442,28 @@ export default function Home() {
                     <div className="mt-2 flex items-baseline justify-between gap-2">
                       <strong className="text-2xl tabular-nums">{currentVacation.assigned}/{currentVacation.entitlement}</strong>
                       <strong className={currentVacation.expired ? "text-white/55" : "text-[#eeb64b]"}>
-                        {currentVacation.ambiguous || currentVacation.remaining === null ? "Pendent de contrast" : currentVacation.expired && currentVacation.remaining > 0 ? `${currentVacation.remaining} caducats` : currentVacation.remaining ? `${currentVacation.remaining} pendents` : "Complet"}
+                        {currentVacation.ambiguous || currentVacation.remaining === null ? "Pendent de contrast" : currentVacation.expired && currentVacation.remaining > 0 ? `${currentVacation.remaining} ${currentVacation.remaining===1?"dia caducat":"dies caducats"}` : currentVacation.remaining ? `${currentVacation.remaining} ${currentVacation.remaining===1?"dia pendent":"dies pendents"}` : "Complet"}
                       </strong>
                     </div>
                     <Progress value={Math.min(100,100*currentVacation.assigned/Math.max(1,currentVacation.entitlement))} className="mt-2 h-2"/>
-                    <p className="mt-2 text-xs text-white/55">Dies assignats al calendari{currentVacation.usedFollowing ? ` · ${currentVacation.usedFollowing} utilitzats el ${year+1}` : ""}.</p>
+                    <p className="mt-2 text-xs text-white/55">Dies assignats al calendari{currentVacation.usedFollowing ? ` · ${currentVacation.usedFollowing} ${currentVacation.usedFollowing===1?"utilitzat":"utilitzats"} el ${year+1}` : ""}.</p>
                     {currentVacation.source === "SAP" ? <p className="mt-1 text-xs text-white/55">SAP · {currentVacation.sapAssigned} assignats · {currentVacation.sapRemaining} pendents a {currentVacation.asOf}</p> : <p className="mt-1 text-xs text-white/55">Previsió del calendari · dret de 22 dies si no consta el contingent SAP.</p>}
-                    {currentVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{currentVacation.late} dies fora del termini de l’any següent.</p>}
+                    {currentVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{currentVacation.late} {currentVacation.late===1?"dia marcat":"dies marcats"} com a vacances de {year} després del 31/03/{year+1}; no es descompten del saldo.</p>}
                   </div>
                   <div className="col-span-2 bg-[#0c2028] p-4">
                     <p className="text-sm font-semibold">Pendents de {year-1}</p>
                     <div className="mt-3 flex items-center justify-between gap-3">
-                      <div><p className="text-sm">Vacances</p><p className="text-xs text-white/55">Fins al 31/03/{year} · {previousVacation.usedFollowing} assignats</p></div>
-                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":`${previousVacation.available} dies`}</strong>
+                      <div><p className="text-sm">Vacances</p><p className="text-xs text-white/55">Fins al 31/03/{year} · {previousVacation.usedFollowing} {previousVacation.usedFollowing===1?"assignat":"assignats"}</p></div>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":previousVacation.expired?"Termini vençut":`${previousVacation.available} ${previousVacation.available===1?"dia":"dies"}`}</strong>
                     </div>
-                    {previousVacation.expired&&previousVacation.remaining!==null&&previousVacation.remaining>0&&<p className="mt-1 text-xs text-white/55">{previousVacation.remaining} dies caducats</p>}
-                    {previousVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{previousVacation.late} dies fora de termini</p>}
+                    {previousVacation.expired&&previousVacation.remaining!==null&&previousVacation.remaining>0&&<p className="mt-1 text-xs text-white/55">Saldo caducat: {previousVacation.remaining} {previousVacation.remaining===1?"dia":"dies"}.</p>}
+                    {previousVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{previousVacation.late} {previousVacation.late===1?"dia marcat":"dies marcats"} com a vacances anteriors després del 31/03/{year}; no es descompten del saldo.</p>}
                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-                      <div><p className="text-sm">Còmput positiu</p><p className="text-xs text-white/55">Fins al 30/04/{year}</p></div>
-                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousPositive.available===null?"Pendent":computoText(formatHours(previousPositive.available))}</strong>
+                      <div><p className="text-sm">Saldo de còmput anterior</p><p className="text-xs text-white/55">Fins al 30/04/{year}</p></div>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousBalance.available===null?"Pendent":previousBalance.expired?"Termini vençut":computoText(`${signed(previousBalance.available)} h`)}</strong>
                     </div>
-                    {previousPositive.expired&&previousPositive.remaining!==null&&previousPositive.remaining>0&&<p className="mt-1 text-xs text-white/55">{computoText(formatHours(previousPositive.remaining))} caducades</p>}
-                    {previousPositive.late>0&&<p className="mt-1 text-xs text-amber-200">{previousPositive.late} anotacions fora de termini</p>}
+                    {previousBalance.expired&&previousBalance.remaining!==null&&previousBalance.remaining!==0&&<p className="mt-1 text-xs text-white/55">Saldo vençut: {computoText(`${signed(previousBalance.remaining)} h`)}.</p>}
+                    {previousBalance.late>0&&<p className="mt-1 text-xs text-amber-200">{previousBalance.late} {previousBalance.late===1?"moviment marcat":"moviments marcats"} després del 30/04/{year}; no s’incorporen al saldo.</p>}
                   </div>
                 </>
               )}

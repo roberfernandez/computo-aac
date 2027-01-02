@@ -7,6 +7,8 @@ import { calendarContext } from './helpers/calendar-context.mjs';
 const source = readFileSync(new URL('../app/page.tsx', import.meta.url), 'utf8');
 const ast = ts.createSourceFile('page.tsx', source.slice(0, source.indexOf('export default function Home')), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const c = await calendarContext();
+const periodHelpers = readFileSync(new URL("../lib/period-assignments.js", import.meta.url), "utf8").replaceAll("export function ", "function ");
+vm.runInContext(periodHelpers, c);
 vm.runInContext(ts.transpileModule(ast.statements.filter(n => !ts.isImportDeclaration(n)).map(n => n.getText(ast)).join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, c);
 const day = (date, changes = {}) => ({ day: date, baseStatus: 'AGCG', status: 'AGCG', special: 'NINGUNA', extraHours: 0, officialHoliday: false, note: '', ...changes });
 test('uploaded statuses override any letter, including grey and unresolved blue cells', () => {
@@ -21,7 +23,7 @@ test('uploaded statuses override any letter, including grey and unresolved blue 
 test('saving and reloading a calendar with a letter change keeps all imported days', () => {
   const input = Array.from({length:31}, (_,i) => day(i+1, {status:i < 15 ? 'DCOM' : 'AGCG',baseStatus:i < 15 ? 'DCOM' : 'AGCG'}));
   for(const fiestaLetter of ['K','L','M','N']) {
-    const result=c.repairStoredPlan(JSON.parse(JSON.stringify({1:{original:input,days:input,confirmed:true}})),2026,{turn:'T8',contract:'85.81',fiestaLetter});
+    const result=c.repairStoredPlan(JSON.parse(JSON.stringify({1:{original:input,days:input,confirmed:true}})),2026,{turn:'T8',contract:'85.81',fiestaLetter}).plan;
     assert.deepEqual(Array.from(result[1].days,d=>d.status),input.map(d=>d.status));
     assert.equal(result[1].confirmed,true);
   }

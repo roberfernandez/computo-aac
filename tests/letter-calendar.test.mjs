@@ -11,6 +11,8 @@ const home=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='H
 const body=ast.statements.filter(n=>!ts.isImportDeclaration(n)&&n.pos<home.pos).map(n=>n.getText(ast)).join('\n');
 const functions=['loadYear','applyPeriod'].map(name=>home.body.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(ast)).join('\n');
 const c=await calendarContext();
+const periodHelpers=readFileSync(new URL("../lib/period-assignments.js",import.meta.url),"utf8").replaceAll("export function ","function ");
+vm.runInContext(periodHelpers,c);
 vm.runInContext(ts.transpileModule(body+'\n'+functions,{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText+'\nglobalThis.api={DEFAULT_PROFILE,LETTER_CYCLE_PHASE_2027};',c);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const forecast=(letter,year=2027)=>c.makeCycleYearPlan(year,c.cyclePhaseForLetter(year,letter),letter);
@@ -135,13 +137,21 @@ test('a displaced automatic Laudo moves to the next MINI in the same period',()=
   assert.deepEqual(old,before);
 });
 
-test('full local storage preserves a cloud backup before migration and keeps personal periods',async()=>{
-  const old=legacy('M');Object.assign(old[8].days[2],{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+test('full local storage backs up before removing DCOM/FEST period days and keeps valid workday periods',async()=>{
+  const old=legacy('M');
+  const invalid=old[8].days.find(d=>d.baseStatus==='DCOM'||d.baseStatus==='FEST');
+  const workday=old[8].days.find(d=>d.baseStatus==='AGCG');
+  assert.ok(invalid);assert.ok(workday);
+  Object.assign(invalid,{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+  Object.assign(workday,{status:'VACACIONES',periodId:'p2',note:'Vacances'});
   const {storage,completion}=load(2027,'M',old,{quota:true});
   await completion;
   assert.deepEqual(JSON.parse(storage.get('synthetic-cloud-backup')),old);
   const result=JSON.parse(storage.get('metro-year-2027'));
-  assert.equal(result[8].days[2].periodId,'p1');assert.equal(result[8].days[2].status,'VACACIONES');
+  assert.equal(result[8].days[invalid.day-1].periodId,undefined);
+  assert.equal(result[8].days[invalid.day-1].status,invalid.baseStatus);
+  assert.equal(result[8].days[workday.day-1].periodId,'p2');
+  assert.equal(result[8].days[workday.day-1].status,'VACACIONES');
   assert.equal(result[3].days[28].status,'FEST');
 });
 
