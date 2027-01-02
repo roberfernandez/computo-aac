@@ -1538,6 +1538,11 @@ function dailyRetributiveSummaryFor(plan:YearPlan,year:number,profile:UserProfil
   const history:any[]=Object.values(exported.months);
   if(previousYearExport?.schema==="metro-payroll-facts-v1"&&previousYearExport.year===year-1&&previousYearExport.months?.[12])
     history.push(previousYearExport.months[12]);
+  try{
+    const nextYearExport=JSON.parse(localStorage.getItem(`metro-payroll-facts-v1-${year+1}`)||"null");
+    if(nextYearExport?.schema==="metro-payroll-facts-v1"&&nextYearExport.year===year+1&&nextYearExport.months?.[1])
+      history.push(nextYearExport.months[1]);
+  }catch{/* Next-year data is optional; missing adjacent activity remains pending. */}
   const entitlement=(id:string,date:string)=>{
     const result=calculateEntitlement(id,{facts,profile:exported.profile,period:facts.period,history,targetDate:date});
     return Array.isArray(result.dates)?(result.dates.includes(date)?1:0):null;
