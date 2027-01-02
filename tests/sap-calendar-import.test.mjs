@@ -895,3 +895,27 @@ test("partially overlapping early recovery is accepted only with independent mat
   assert.equal(day(buildSapCalendarProposal(copy),date).status,"REVISAR",scenario);
  }
 });
+
+test("prior-year vacation is valid through 31 March and requires review from 1 April",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    {Campo1:activityDate("2026-03-31"),Campo2:"",Campo3:"",Campo4:"Vacación Period. ante."},
+    {Campo1:activityDate("2026-04-01"),Campo2:"",Campo3:"",Campo4:"Vacación Period. ante."}
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-03-31").status,"VAC_ANTERIOR");
+  assert.equal(day(proposal,"2026-04-01").status,"REVISAR");
+  assert.ok(proposal.reviewBeforeAcceptance.some(item=>item.includes("31/03")));
+});
+
+test("previous-year positive computo is valid through 30 April and requires review from 1 May",()=>{
+  const doc=makeDocument();
+  doc.anuales.actividades=[
+    {Campo1:activityDate("2026-04-30"),Campo2:"18:46",Campo3:"24:50",Campo4:"Comp. Pos. Per. Anteri"},
+    {Campo1:activityDate("2026-05-01"),Campo2:"18:46",Campo3:"24:50",Campo4:"Comp. Pos. Per. Anteri"}
+  ];
+  const proposal=buildSapCalendarProposal(doc);
+  assert.equal(day(proposal,"2026-04-30").status,"COMPUTO_POSITIVO_ANTERIOR");
+  assert.equal(day(proposal,"2026-05-01").status,"REVISAR");
+  assert.ok(proposal.reviewBeforeAcceptance.some(item=>item.includes("30/04")));
+});
