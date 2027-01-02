@@ -5759,7 +5759,7 @@ export default function Home() {
           ),
           repairedPlan = repairStoredPlan(parsed, y, activeProfile, storedPhaseForYear),
           normalized = repairedPlan.plan;
-        readable = normalized;
+        readable = parsed;
         if (repairedPlan.restoredPeriodDays > 0) {
           const backupKey = `metro-calendar-backup-${y}-period-workdays-v1`;
           if (!localStorage.getItem(backupKey)) {
@@ -5773,6 +5773,7 @@ export default function Home() {
             }
           }
         }
+        readable = normalized;
         const generatedByLetter = Object.values(normalized).some((monthPlan) =>
           [...monthPlan.days, ...monthPlan.original].some((day) =>
             day.note.startsWith("Previsión automática · continuidad de la letra "),
