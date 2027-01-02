@@ -5440,9 +5440,9 @@ function repairStoredPlan(
     const saved = source[month];
     if (!saved) continue;
     const correctedOriginal = copyRecognizedDays(
-        normalizeDays(saved.original, year, month),
+        normalizeDays(saved.original || [], year, month),
       ),
-      current = normalizeDays(saved.days, year, month).map((d) => {
+      current = normalizeDays(saved.days || [], year, month).map((d) => {
         const corrected = correctedOriginal.find((o) => o.day === d.day);
         if (!corrected) return d;
         const untouched =
