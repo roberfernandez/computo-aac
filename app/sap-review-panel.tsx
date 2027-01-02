@@ -187,6 +187,46 @@ async function reviewSession(uid:string){
  if(!session||await verifiedOwner()!==uid)throw Error("Cal iniciar sessió amb el teu compte autoritzat.");
  return session;
 }
+function vacationSummaryFromProposal(proposal:SapCalendarProposal):SapVacationSummary|null{
+ const contingent=proposal.contingents?.find(row=>/vacaciones/i.test(row.label))||proposal.metrics.vacationContingent;
+ if(!contingent)return null;
+ const full=proposal.contingents?.find(row=>/vacaciones/i.test(row.label));
+ const numbers=[contingent.entitlement,contingent.assigned,full?.ordered??0,contingent.remaining];
+ if(numbers.some(value=>!Number.isFinite(Number(value))||Number(value)<0))return null;
+ const working=Number(proposal.metrics.vacationWorkingDays);
+ const rest=Number(proposal.metrics.vacationRestDays??0);
+ const calendar=Number(proposal.metrics.vacationPeriodCalendarDays??working+rest);
+ if(![working,rest,calendar].every(Number.isFinite))return null;
+ return {
+  entitlement:Number(contingent.entitlement),assigned:Number(contingent.assigned),
+  ordered:Number(full?.ordered??0),remaining:Number(contingent.remaining),
+  vacationWorkingDays:working,vacationRestDays:rest,vacationCalendarDays:calendar,
+  label:String(contingent.label||"Vacaciones"),unit:String(full?.unit||contingent.unit||"Días"),
+  start:full?.start??null,end:full?.end??null
+ };
+}
+async function readAnnualVacationSummary(uid:string,year:number):Promise<SapVacationSummary|null>{
+ const session=await reviewSession(uid),key="metro-sap-calendar-v1-"+year;
+ const response=await fetch(SUPABASE_URL+"/rest/v1/computo_sync?user_id=eq."+encodeURIComponent(uid)+
+  "&storage_key=eq."+encodeURIComponent(key)+"&select=payload",{
+   headers:reviewHeaders(session.access_token),cache:"no-store",signal:AbortSignal.timeout(15000)
+  });
+ if(!response.ok)throw Error("No s'ha pogut llegir el contingent SAP privat.");
+ const payload=(await response.json())[0]?.payload;
+ if(payload?.v!==1||payload.ano!==year||!Array.isArray(payload.rows)||payload.rows.length>366||
+   !Array.isArray(payload.quota)||payload.quota.length!==4)return null;
+ const quota=payload.quota.map(Number);
+ if(quota.some(value=>!Number.isFinite(value)||value<0))return null;
+ const vacationRows=payload.rows.filter((row:any)=>Array.isArray(row)&&
+  typeof row[0]==="string"&&Array.isArray(row[3])&&
+  row[3].some((segment:any)=>Array.isArray(segment)&&segment[2]==="Vacaciones"));
+ const working=vacationRows.filter((row:any)=>row[1]==="AGCG").length;
+ return {
+  entitlement:quota[0],assigned:quota[1],ordered:quota[2],remaining:quota[3],
+  vacationWorkingDays:working,vacationRestDays:vacationRows.length-working,
+  vacationCalendarDays:vacationRows.length,label:"Vacaciones",unit:"Días",start:null,end:null
+ };
+}
 async function annualTransfer(uid:string,doc:ExportDoc,send=false){
  const session=await reviewSession(uid);
  const key="metro-sap-calendar-v1-"+doc.ano;
@@ -235,7 +275,8 @@ export type SapCalendarProposal = {
   year:number;
   yearPlan:Record<number,{original:Record<string,unknown>[];days:Record<string,unknown>[];confirmed:boolean}>;
   periods:{id:string;kind:string;start:string;end:string;periodYear?:string;priorOrigin?:string}[];
-  metrics:{calendarRows:number;activityRows:number;activityDates:number;daysWithoutActivity:number;vacationWorkingDays:number;vacationContingent?:{entitlement:number;assigned:number;remaining:number;label:string;unit?:string}|null;proposalStatusCounts:Record<string,number>};
+  contingents?:{code:string;label:string;entitlement:number;assigned:number;ordered:number;remaining:number;unit:string;start:string|null;end:string|null}[];
+  metrics:{calendarRows:number;activityRows:number;activityDates:number;daysWithoutActivity:number;vacationWorkingDays:number;vacationRestDays?:number;vacationPeriodCalendarDays?:number;vacationContingent?:{entitlement:number;assigned:number;remaining:number;label:string;unit?:string}|null;proposalStatusCounts:Record<string,number>};
   reviewBeforeAcceptance:string[];
 };
 type ComparisonDay = {
@@ -290,8 +331,14 @@ function CalendarComparison({rows}:{rows:ComparisonDay[]}){
   </section>;
 }
 type CalendarChangeChoice={key:string;before:string;stamp?:string;resolvedCount?:number};
-type SapReviewPanelProps={onNavigateYear?:(year:number)=>void;calendarReady?:boolean;proposalContext?:string;onImported?:(target:{plan:unknown;periods:unknown})=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
-export default function SapReviewPanel({year,facts,calendarReady=true,proposalContext="",currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot,onImported,onNavigateYear}:SapReviewPanelProps){
+export type SapVacationSummary = {
+  entitlement:number;assigned:number;ordered:number;remaining:number;
+  vacationWorkingDays:number;vacationRestDays:number;vacationCalendarDays:number;
+  label:string;unit:string;start:string|null;end:string|null;
+};
+type SapReviewPanelProps={onNavigateYear?:(year:number)=>void;calendarReady?:boolean;proposalContext?:string;onImported?:(target:{plan:unknown;periods:unknown})=>void;onVacationSummary?:(sourceYear:number,summary:SapVacationSummary|null)=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
+export default function SapReviewPanel({year,facts,calendarReady=true,proposalContext="",currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot,onImported,onNavigateYear,onVacationSummary}:SapReviewPanelProps){
+  const reportVacationSummary=useEffectEvent((sourceYear:number,summary:SapVacationSummary|null)=>onVacationSummary?.(sourceYear,summary));
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [adminPilot,setAdminPilot]=useState(false);
   const [uid,setUid]=useState("");
@@ -539,6 +586,29 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
   // Les valoracions mínimes SAP i les revisions es desen a l'espai privat amb RLS.
   // Les credencials TMB, el calendari complet i els tiquets segueixen fora del núvol.
   // Read-only contrast starts whenever a current account's annual extraction is available.
+  useEffect(()=>{
+    if(auth!=="owner"||!uid||year<=2020)return;
+    let active=true;
+    void (async()=>{
+      let summary:SapVacationSummary|null=null;
+      try{
+        const previous=await getSaved(uid,year-1);
+        if(previous?.doc?.ano===year-1&&previous.doc.anuales){
+          const proposal=buildSapCalendarProposal({
+            ano:previous.doc.ano,extraido:previous.doc.extraido,
+            origen:"Consultes Bàsiques TMB · SAP",anuales:previous.doc.anuales,
+            valoraciones:previous.doc.valoraciones
+          });
+          summary=vacationSummaryFromProposal(proposal as SapCalendarProposal);
+        }
+      }catch{/* La copia remota puede aportar solo el resumen privado del contingente. */}
+      if(!summary){
+        try{summary=await readAnnualVacationSummary(uid,year-1);}catch{/* Se mantiene el saldo como no disponible, nunca como cero. */}
+      }
+      if(active)reportVacationSummary(year-1,summary);
+    })();
+    return()=>{active=false;};
+  },[auth,uid,year]);
   const prepareAvailableYear=useEffectEvent(()=>{
     if(auth==="owner"&&uid&&saved?.key===uid+":"+year&&saved.doc.ano===year&&saved.doc.anuales)
       prepareCalendarProposal();
@@ -840,6 +910,7 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
         valoraciones:saved.doc.valoraciones
       },{autumnShift,sapSchedulePilot:adminPilot});
       setCalendarProposal(proposal as SapCalendarProposal);
+      reportVacationSummary(year,vacationSummaryFromProposal(proposal as SapCalendarProposal));
       setCalendarProposalSource({year:saved.doc.ano,extraido:saved.doc.extraido,sha256:saved.sha256||"",context:proposalContext});
       setCalendarProposalError("");
       return true;
