@@ -3987,7 +3987,6 @@ function makeCycleYearPlan(
     result[month] = {
       original: days.map((day) => ({ ...day })),
       days,
-      confirmed: false,
     };
   }
   return result;
@@ -4066,7 +4065,7 @@ function restoreLinkedMini(plan:YearPlan, periods:PeriodRecord[], year:number, l
         const date=`${year}-${String(month).padStart(2,"0")}-${String(d.day).padStart(2,"0")}`;
         const current=result[month]?.days.find(x=>x.day===d.day);
         return (d.status==="MINI"||d.status==="LAUDO")&&date>=period.start&&date<=period.end&&
-          current&&!result[month].confirmed&&!current.periodId&&!hasPersonalDayAdjustments(current)&&
+          current&&!current.periodId&&!hasPersonalDayAdjustments(current)&&
           current.status==="AGCG"&&current.baseStatus==="AGCG"&&
           current.note==="Previsión automática · continuidad de la letra "+letter;
       }))continue;
@@ -5398,7 +5397,6 @@ async function classifyAnnual(file: File, year: number) {
     result[month] = {
       original: recognized.map((d) => ({ ...d })),
       days: recognized.map((d) => ({ ...d })),
-      confirmed: false,
     };
   }
   return {
@@ -5518,6 +5516,17 @@ function storedFollowingYearVacationUse(sourceYear: number) {
   } catch {
     return 0;
   }
+}
+function previousYearUseError(year:number,month:number,d:DayData):string{
+  const date=`${year}-${String(month).padStart(2,"0")}-${String(d.day).padStart(2,"0")}`;
+  if(d.status==="VAC_ANTERIOR"&&(d.priorOrigin||"VACACIONES")==="VACACIONES"&&date>`${year}-03-31`)
+    return `Les vacances de ${year-1} només es poden gaudir fins al 31/03/${year}.`;
+  const previousComputo=d.status==="COMPUTO_ANTERIOR"||d.status==="COMPUTO_POSITIVO_ANTERIOR"||
+    (d.status==="VAC_ANTERIOR"&&d.priorOrigin==="COMPUTO")||
+    (d.special==="MODIFICACION"&&d.modificationAccount==="ANTERIOR");
+  if(previousComputo&&date>`${year}-04-30`)
+    return `El còmput de ${year-1} només es pot utilitzar fins al 30/04/${year}.`;
+  return "";
 }
 function storedYearBalanceHours(sourceYear:number,profile:UserProfile):number|null{
   if(typeof window==="undefined")return null;
@@ -6166,7 +6175,6 @@ export default function Home() {
     const existing = plan[month] || {
         original: nextDays.map((d) => ({ ...d })),
         days: nextDays,
-        confirmed: false,
       },
       next = { ...plan, [month]: { ...existing, days: nextDays } };
     persist(next);
@@ -6267,7 +6275,6 @@ export default function Home() {
         [month]: {
           original: next.map((d) => ({ ...d })),
           days: next,
-          confirmed: existing?.confirmed || false,
         },
       });
       setDays(next);
@@ -6335,13 +6342,13 @@ export default function Home() {
           const origin = bulkSituation.slice(6) as PriorOrigin;
           return {
             ...day,
-            status: "VAC_ANTERIOR" as Status,
+            status: (origin==="COMPUTO"?"COMPUTO_POSITIVO_ANTERIOR":"VAC_ANTERIOR") as Status,
             special: "NINGUNA" as Special,
             extraHours: 0,
-            priorOrigin: origin,
+            priorOrigin: origin==="COMPUTO"?undefined:origin,
             periodId: undefined,
             manualEdited: true,
-            note: priorSituationLabel[origin],
+            note: origin==="COMPUTO"?statusLabel.COMPUTO_POSITIVO_ANTERIOR:priorSituationLabel[origin],
           };
         }
 
@@ -6392,6 +6399,8 @@ export default function Home() {
       }),
       count = multiSelectedDays.length,
       label = bulkSituationLabel(bulkSituation);
+    const expiredPreviousYearUse=nextDays.filter(d=>selectedDays.has(d.day)).map(d=>previousYearUseError(year,month,d)).find(Boolean);
+    if(expiredPreviousYearUse){setMessage(expiredPreviousYearUse);return;}
     const invalid = nextDays.filter(d => selectedDays.has(d.day)).map(d => modificationError(d, days, year, month, profile)).find(Boolean);
     if (invalid) { setMessage(invalid); return; }
     commitMonth(nextDays.map(day => ({ ...day, modificationInputErrors: undefined })));
@@ -6414,6 +6423,10 @@ export default function Home() {
       setMessage(`Indica un interval vàlid dins de ${year}.`);
       return;
     }
+    const previousVacationPeriod=(periodKind==="VACACIONES"&&periodYear==="ANTERIOR")||(periodKind==="VAC_ANTERIOR"&&priorOrigin==="VACACIONES");
+    const previousComputoPeriod=periodKind==="VAC_ANTERIOR"&&priorOrigin==="COMPUTO";
+    if(previousVacationPeriod&&periodEnd>`${year}-03-31`){setMessage(`Les vacances de ${year-1} només es poden gaudir fins al 31/03/${year}.`);return;}
+    if(previousComputoPeriod&&periodEnd>`${year}-04-30`){setMessage(`El còmput positiu de ${year-1} només es pot utilitzar fins al 30/04/${year}.`);return;}
     let applied = 0,
       miniLaudoAssigned = false;
     const storedPhase = isSummer(profile)
@@ -6451,7 +6464,7 @@ export default function Home() {
             isPreviousYear = isNewCurrentPeriod && periodYear === "ANTERIOR",
             previousOrigin: PriorOrigin =
               periodKind === "MINI" ? "MINI" : "VACACIONES";
-          let status: Status = isPreviousYear ? "VAC_ANTERIOR" : periodKind;
+          let status: Status = isPreviousYear ? "VAC_ANTERIOR" : periodKind==="VAC_ANTERIOR"&&priorOrigin==="COMPUTO" ? "COMPUTO_POSITIVO_ANTERIOR" : periodKind;
           if (periodKind === "MINI" && !isPreviousYear) {
             status =
               d.status === "LAUDO" || !miniLaudoAssigned ? "LAUDO" : "MINI";
@@ -6459,7 +6472,9 @@ export default function Home() {
           }
           const note = isPreviousYear
             ? priorSituationLabel[previousOrigin]
-            : periodKind === "MINI"
+            : periodKind === "VAC_ANTERIOR"&&priorOrigin==="COMPUTO"
+              ? statusLabel.COMPUTO_POSITIVO_ANTERIOR
+              : periodKind === "MINI"
               ? status === "LAUDO"
                 ? "Laude vinculat al miniperíode"
                 : "Miniperíode"
@@ -6478,7 +6493,7 @@ export default function Home() {
             periodId: id,
             priorOrigin: isPreviousYear
               ? previousOrigin
-              : periodKind === "VAC_ANTERIOR"
+              : periodKind === "VAC_ANTERIOR"&&priorOrigin!=="COMPUTO"
                 ? priorOrigin
                 : undefined,
             special: "NINGUNA" as Special,
@@ -6554,12 +6569,17 @@ export default function Home() {
   function updateSelected() {
     if (!selected) return;
     if(selected.status === "REVISION_MEDICA" && Boolean(selected.medicalStart)!==Boolean(selected.medicalEnd)){setMessage("Completa l’inici i el final de la revisió mèdica, o deixa tots dos camps buits.");return;}
-    const invalid = modificationError(selected, days, year, month, profile);
+    const expiredPreviousYearUse=previousYearUseError(year,month,selected);
+    if(expiredPreviousYearUse){setMessage(expiredPreviousYearUse);return;}
+    const normalizedSelected=selected.status==="VAC_ANTERIOR"&&selected.priorOrigin==="COMPUTO"
+      ? {...selected,status:"COMPUTO_POSITIVO_ANTERIOR" as Status,priorOrigin:undefined,note:statusLabel.COMPUTO_POSITIVO_ANTERIOR}
+      : selected;
+    const invalid = modificationError(normalizedSelected, days, year, month, profile);
     if (invalid) { setMessage(invalid); return; }
     commitMonth(
       days.map((d) =>
         d.day === selected.day
-          ? { ...selected, modificationInputErrors: undefined, periodId: undefined, manualEdited: true }
+          ? { ...normalizedSelected, modificationInputErrors: undefined, periodId: undefined, manualEdited: true }
           : d,
       ),
     );
@@ -6580,15 +6600,6 @@ export default function Home() {
       setSelected(null);
       setMessage("Dia restaurat a la planificació anual original.");
     }
-  }
-  function toggleConfirmed(m: number) {
-    if (!plan[m]) return;
-    const next = {
-      ...plan,
-      [m]: { ...plan[m], confirmed: !plan[m].confirmed },
-    };
-    persist(next);
-    if (m === month) setDays(next[m].days);
   }
   function clearAnnualImage() {
     if (annualPreview) URL.revokeObjectURL(annualPreview);
