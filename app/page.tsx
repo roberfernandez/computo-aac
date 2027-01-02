@@ -7445,7 +7445,7 @@ export default function Home() {
                     <p className="text-sm font-semibold">Pendents de {year-1}</p>
                     <div className="mt-3 flex items-center justify-between gap-3">
                       <div><p className="text-sm">Vacances</p><p className="text-xs text-white/55">Fins al 31/03/{year} · {previousVacation.usedFollowing} {previousVacation.usedFollowing===1?"assignat":"assignats"}</p></div>
-                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":`${previousVacation.available} ${previousVacation.available===1?"dia":"dies"}`}</strong>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":previousVacation.expired?"Termini vençut":`${previousVacation.available} ${previousVacation.available===1?"dia":"dies"}`}</strong>
                     </div>
                     {previousVacation.expired&&previousVacation.remaining!==null&&previousVacation.remaining>0&&<p className="mt-1 text-xs text-white/55">Saldo caducat: {previousVacation.remaining} {previousVacation.remaining===1?"dia":"dies"}.</p>}
                     {previousVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{previousVacation.late} {previousVacation.late===1?"dia marcat":"dies marcats"} com a vacances anteriors després del 31/03/{year}; no es descompten del saldo.</p>}
