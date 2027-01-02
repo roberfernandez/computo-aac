@@ -4,6 +4,7 @@
 import { computoText } from "@/lib/computo-language";
 import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
+import { vacationQuotaEvidence, vacationYearSummary, previousCreditWindow, previousPositiveSummary } from "@/lib/vacation-balances";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_RULES, calendarCategory, calendarClockChange, calendarServiceClockChange, calendarServiceLabel, officialCalendar, officialHolidayFor, hasOfficialHolidayList } from "@/lib/official-calendar";
 import {
@@ -5558,6 +5559,7 @@ function modificationError(d: DayData, days: DayData[], year: number, month: num
 
 export default function Home() {
   const [sapPilot,setSapPilot]=useState(false);
+  const [vacationEvidence,setVacationEvidence]=useState<{selectedYear:number;quotas:Record<number,ReturnType<typeof vacationQuotaEvidence>>}>({selectedYear:0,quotas:{}});
   const [year, setYear] = useState(INITIAL_YEAR),
     [month, setMonth] = useState(1),
     [plan, setPlan] = useState<YearPlan>({}),
@@ -5575,6 +5577,8 @@ export default function Home() {
       ? `Previsió orientativa ${year}: s’apliquen la continuïtat de la lletra i les categories estimades fins que es carregui el calendari TMB.`
       : `Carregant el calendari oficial ${year}…`);
     const sourceYears = [year];
+    // The previous positive balance needs the official schedule of its origin year.
+    try { if (localStorage.getItem(`metro-year-${year-1}`)) sourceYears.push(year-1); } catch {}
     // Only load an adjacent year if saved credited work actually needs its rules.
     try {
       const following = JSON.parse(localStorage.getItem(`metro-year-${year + 1}`) || "{}");
@@ -6684,25 +6688,30 @@ export default function Home() {
         ),
       [plan, year],
     );
-  const allCurrentDays = Object.values(plan).flatMap((p) => p.days),
-    allDayEntries = Object.entries(plan).flatMap(([m, p]) =>
-      p.days.map((d) => ({
-        month: +m,
-        day: d,
-        original: p.original.find((o) => o.day === d.day),
-      })),
-    );
-  const vacationDays = allDayEntries.filter(
-      (e) => e.day.status === "VACACIONES",
-    ).length,
-    followingYearVacationUse = storedFollowingYearVacationUse(year),
-    vacationSatisfiedDays = Math.min(
-      22,
-      vacationDays + followingYearVacationUse,
-    ),
-    vacationOwed = vacationSatisfiedDays
-      ? Math.max(0, 22 - vacationSatisfiedDays)
-      : 0;
+  const allCurrentDays = Object.values(plan).flatMap((p) => p.days);
+  const adjacentPlans = useMemo(() => {
+    const read = (y: number): YearPlan => {
+      try { return JSON.parse(localStorage.getItem(`metro-year-${y}`) || "{}") || {}; }
+      catch { return {}; }
+    };
+    return { previous: read(year-1), following: read(year+1) };
+  }, [year, plan, syncState, officialRevision]);
+  const todayKey = new Date().toLocaleDateString("sv-SE", {timeZone:"Europe/Madrid"});
+  const quotas = vacationEvidence.selectedYear === year ? vacationEvidence.quotas : {};
+  const currentVacation = vacationYearSummary(year, plan, adjacentPlans.following, quotas[year], todayKey);
+  const previousVacation = vacationYearSummary(year-1, adjacentPlans.previous, plan, quotas[year-1], todayKey);
+  const previousPositive = useMemo(() => {
+    const previous = adjacentPlans.previous;
+    const complete = vacationYearSummary(year-1,previous,plan,null,todayKey).known;
+    let base = NaN;
+    if (complete && !isSummer(profile) && !isFullTime(profile)) {
+      base = Number(Object.entries(previous).reduce((sum,[m,p]) =>
+        sum + totalFor(normalizeDays(p.days,year-1,+m),year-1,+m,profile),0).toFixed(2));
+    }
+    const normalized = Object.fromEntries(Object.entries(plan).map(([m,p])=>[m,{...p,days:normalizeDays(p.days,year,+m)}]));
+    const window = previousCreditWindow(normalized,year,(d:DayData,m:number)=>calcDay(d,normalized[m].days,year,m,profile).creditedMinutes);
+    return previousPositiveSummary(base,window,year,todayKey);
+  }, [adjacentPlans,plan,year,profile,officialRevision,todayKey]);
   const annualBase = Number(
       Object.values(monthTotals)
         .reduce((a: number, b: any) => a + Number(b), 0)
@@ -6763,11 +6772,6 @@ export default function Home() {
     ),
     annualWorkdays = workdaysForYear(year),
     annualTheoreticalHours = theoreticalHours(year, profile),
-    priorUsed = allCurrentDays.filter(
-      (d) => d.status === "VAC_ANTERIOR",
-    ).length,
-    priorRemaining = Math.max(0, priorEntitlement - priorUsed),
-    confirmed = Object.values(plan).filter((p) => p.confirmed).length,
     planMonthCount = Object.keys(plan).length,
     planReady = isSummer(profile) ? planMonthCount > 0 : planMonthCount === 12,
     detectorIsCurrent =
@@ -6959,7 +6963,7 @@ export default function Home() {
       </div>
       <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 sm:grid-cols-[280px_minmax(0,1fr)] md:grid-cols-[320px_minmax(0,1fr)] md:px-8 lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside className="space-y-4">
-          <SapReviewPanel key={year} onNavigateYear={next=>void loadYear(next)} onImported={target=>{
+          <SapReviewPanel key={year} onVacationEvidence={setVacationEvidence} onNavigateYear={next=>void loadYear(next)} onImported={target=>{
             const next=target.plan as YearPlan;
             ++yearLoadRequest.current;
             setPlan(next);
@@ -7332,40 +7336,33 @@ export default function Home() {
                 </>
               ) : (
                 <>
-                  <Stat label="Mesos confirmats" value={`${confirmed}/12`} />
-                  <Stat
-                    label="Vacances de l’any"
-                    value={
-                      vacationSatisfiedDays
-                        ? `${vacationSatisfiedDays}/22 · ${vacationOwed ? `Et deuen ${vacationOwed}` : "Complet"}${followingYearVacationUse ? ` · ${followingYearVacationUse} utilitzats el ${year + 1}` : ""}`
-                        : "Sense assignar"
-                    }
-                  />
-                  <Stat
-                    label="Anys anteriors utilitzats"
-                    value={`${priorUsed} dies`}
-                  />
-                  <div className="bg-[#0c2028] p-4">
-                    <Label
-                      htmlFor="prior-entitlement"
-                      className="text-xs text-white/40"
-                    >
-                      Pendents en començar
-                    </Label>
-                    <Input
-                      id="prior-entitlement"
-                      className="mt-2 h-8"
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={priorEntitlement}
-                      onChange={(e) => savePriorEntitlement(+e.target.value)}
-                    />
-                    <p className="mt-2 text-xs text-[#eeb64b]">
-                      {priorEntitlement
-                        ? `Queden ${priorRemaining}`
-                        : "Indica el saldo inicial"}
-                    </p>
+                  <div className="col-span-2 bg-[#0c2028] p-4">
+                    <p className="text-sm font-semibold">Vacances de l’any · {year}</p>
+                    <div className="mt-2 flex items-baseline justify-between gap-2">
+                      <strong className="text-2xl tabular-nums">{currentVacation.assigned}/{currentVacation.entitlement}</strong>
+                      <strong className={currentVacation.expired ? "text-white/55" : "text-[#eeb64b]"}>
+                        {currentVacation.ambiguous || currentVacation.remaining === null ? "Pendent de contrast" : currentVacation.expired && currentVacation.remaining > 0 ? `${currentVacation.remaining} caducats` : currentVacation.remaining ? `${currentVacation.remaining} pendents` : "Complet"}
+                      </strong>
+                    </div>
+                    <Progress value={Math.min(100,100*currentVacation.assigned/Math.max(1,currentVacation.entitlement))} className="mt-2 h-2"/>
+                    <p className="mt-2 text-xs text-white/55">Dies assignats al calendari{currentVacation.usedFollowing ? ` · ${currentVacation.usedFollowing} utilitzats el ${year+1}` : ""}.</p>
+                    {currentVacation.source === "SAP" ? <p className="mt-1 text-xs text-white/55">SAP · {currentVacation.sapAssigned} assignats · {currentVacation.sapRemaining} pendents a {currentVacation.asOf}</p> : <p className="mt-1 text-xs text-white/55">Previsió del calendari · dret de 22 dies si no consta el contingent SAP.</p>}
+                    {currentVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{currentVacation.late} dies fora del termini de l’any següent.</p>}
+                  </div>
+                  <div className="col-span-2 bg-[#0c2028] p-4">
+                    <p className="text-sm font-semibold">Pendents de {year-1}</p>
+                    <div className="mt-3 flex items-center justify-between gap-3">
+                      <div><p className="text-sm">Vacances</p><p className="text-xs text-white/55">Fins al 31/03/{year} · {previousVacation.usedFollowing} assignats</p></div>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":`${previousVacation.available} dies`}</strong>
+                    </div>
+                    {previousVacation.expired&&previousVacation.remaining!==null&&previousVacation.remaining>0&&<p className="mt-1 text-xs text-white/55">{previousVacation.remaining} dies caducats</p>}
+                    {previousVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{previousVacation.late} dies fora de termini</p>}
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                      <div><p className="text-sm">Còmput positiu</p><p className="text-xs text-white/55">Fins al 30/04/{year}</p></div>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousPositive.available===null?"Pendent":computoText(formatHours(previousPositive.available))}</strong>
+                    </div>
+                    {previousPositive.expired&&previousPositive.remaining!==null&&previousPositive.remaining>0&&<p className="mt-1 text-xs text-white/55">{computoText(formatHours(previousPositive.remaining))} caducades</p>}
+                    {previousPositive.late>0&&<p className="mt-1 text-xs text-amber-200">{previousPositive.late} anotacions fora de termini</p>}
                   </div>
                 </>
               )}
