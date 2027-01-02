@@ -7274,11 +7274,17 @@ export default function Home() {
                     const assignmentCount = countPeriodAssignments(plan, p.id, (day, original, month) =>
                       periodBaseStatusForDay(day, original, year, month, profile, storedPeriodPhase),
                     );
-                    const unit = p.kind === "MINI" || p.kind === "RJ"
+                    const isRjPeriod = p.kind === "MINI" || p.kind === "RJ" ||
+                      (p.kind === "VAC_ANTERIOR" && (p.priorOrigin === "MINI" || p.priorOrigin === "RJ"));
+                    const isVacationPeriod = p.kind === "VACACIONES" ||
+                      (p.kind === "VAC_ANTERIOR" && p.priorOrigin === "VACACIONES");
+                    const unit = isRjPeriod
                       ? (assignmentCount.count === 1 ? "RJ assignat" : "RJ assignats")
-                      : p.kind === "VACACIONES" || p.kind === "VAC_ANTERIOR"
+                      : isVacationPeriod
                         ? (assignmentCount.count === 1 ? "dia de vacances assignat" : "dies de vacances assignats")
-                        : (assignmentCount.count === 1 ? "dia laborable assignat" : "dies laborables assignats");
+                        : p.kind === "VAC_ANTERIOR" && p.priorOrigin === "COMPUTO"
+                          ? (assignmentCount.count === 1 ? "dia de còmput anterior assignat" : "dies de còmput anterior assignats")
+                          : (assignmentCount.count === 1 ? "dia laborable assignat" : "dies laborables assignats");
                     return (
                       <div
                         className={`rounded-xl border bg-white/4 p-3 ${editingPeriodId === p.id ? "border-[#eeb64b]/45" : "border-white/8"}`}
