@@ -4,7 +4,7 @@
 import { computoText } from "@/lib/computo-language";
 import { officialLetterRest, hasOfficialLetterCalendar, letterCalendarRevision } from "@/lib/letter-calendar";
 import { calculateEntitlement } from "@/lib/payroll-entitlements";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_RULES, calendarCategory, calendarClockChange, calendarServiceClockChange, calendarServiceLabel, officialCalendar, officialHolidayFor, hasOfficialHolidayList } from "@/lib/official-calendar";
 import {
   UploadCloud,
@@ -44,10 +44,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
 import { calendarDownloadPending, deleteStorageKeys, markStorageKeyPending, pushPayrollSnapshot, pushCalendarBackupSnapshot, pushStorageKey, storeCalendarYearSnapshot, syncComputoStorage, type SyncState } from "./computo-sync";
 import { loadAnnualCalendarImage, saveAnnualCalendarImage, removeAnnualCalendarImage } from "./annual-calendar-cloud";
-import SapReviewPanel from "./sap-review-panel";
+import SapReviewPanel, { type SapVacationSummary } from "./sap-review-panel";
 import RoundingImpactPanel, {type RoundingDay, type RoundingInput} from "./rounding-impact-panel";
 import {authenticatedUserId,readSharedSession} from "./tmb-session";
 import {applyAccountCorrections} from "./private-corrections";
@@ -145,7 +144,7 @@ type DayData = {
   manualEdited?: boolean;
   detectedColour?: "BLUE";
 };
-type MonthPlan = { original: DayData[]; days: DayData[]; confirmed: boolean };
+type MonthPlan = { original: DayData[]; days: DayData[] };
 type YearPlan = Record<number, MonthPlan>;
 type FiestaLetter = "K" | "M" | "L" | "N";
 type SummerPercentage = "75" | "100";
@@ -1505,6 +1504,18 @@ function payrollFactsFor(plan: YearPlan, year: number, profile: UserProfile) {
 }
 
 type PayrollConceptSummary = { id: string; name: string; value: number | null; reason: string };
+type DailyPayrollConcepts = {
+  plusConveni:number|null;
+  plusFestiu:number|null;
+  officialHoliday:number|null;
+  officialHolidayE:number|null;
+  workedHolidayE:number|null;
+  specialDay:number|null;
+  vacationPremiums:number|null;
+};
+function dailyConceptValueLabel(value:number|null|undefined){
+  return value==null||!Number.isFinite(value)?"—":value.toLocaleString("es-ES",{maximumFractionDigits:2});
+}
 function retributiveSummaryFor(plan: YearPlan, year: number, profile: UserProfile, month: number, previousYearExport?: any): PayrollConceptSummary[] {
   const exported = payrollFactsFor(plan, year, profile);
   const facts = exported.months[month];
@@ -1518,6 +1529,34 @@ function retributiveSummaryFor(plan: YearPlan, year: number, profile: UserProfil
   const uncertainVacation = !facts || facts.days.length !== daysInMonth(year, month) || facts.days.some(d => d.activity.vacation === null);
   concepts.push({ id: "vacation-premiums", name: "Primas en Vacaciones", value: uncertainVacation ? null : vacationDays, reason: "Días de vacaciones; Nòmina aplica la media económica individual." });
   return concepts;
+}
+
+function dailyRetributiveSummaryFor(plan:YearPlan,year:number,profile:UserProfile,month:number,previousYearExport?:any):Record<number,DailyPayrollConcepts>{
+  const exported=payrollFactsFor(plan,year,profile);
+  const facts=exported.months[month];
+  if(!facts)return {};
+  const history:any[]=Object.values(exported.months);
+  if(previousYearExport?.schema==="metro-payroll-facts-v1"&&previousYearExport.year===year-1&&previousYearExport.months?.[12])
+    history.push(previousYearExport.months[12]);
+  const entitlement=(id:string,date:string)=>{
+    const result=calculateEntitlement(id,{facts,profile:exported.profile,period:facts.period,history,targetDate:date});
+    return Array.isArray(result.dates)?(result.dates.includes(date)?1:0):null;
+  };
+  return Object.fromEntries(facts.days.map((day:any)=>{
+    const knownMetric=(key:string)=>{
+      const metric=day.metrics?.[key];
+      return metric?.state==="known"&&Number.isFinite(metric.value)?metric.value:null;
+    };
+    return [Number(day.date.slice(8)),{
+      plusConveni:knownMetric("plusConveniDays"),
+      plusFestiu:knownMetric("plusFestiuDays"),
+      officialHoliday:entitlement("official-holiday",day.date),
+      officialHolidayE:entitlement("official-holiday-e",day.date),
+      workedHolidayE:entitlement("worked-holiday-e",day.date),
+      specialDay:entitlement("special-day",day.date),
+      vacationPremiums:entitlement("vacation-premiums",day.date),
+    }];
+  })) as Record<number,DailyPayrollConcepts>;
 }
 
 // Read-only presentation input. Does not enter any persisted export or
@@ -5424,11 +5463,13 @@ function previousYearCreditMinutes(
   profile: UserProfile,
 ) {
   let total = 0;
-  for (let month = 1; month <= 12; month++) {
+  for (let month = 1; month <= 4; month++) {
     const days = plan[month]?.days || [];
-    for (const d of days)
+    for (const d of days) {
+      if (month === 4 && d.day > 30) continue;
       if (d.status === "COMPUTO_ANTERIOR" || d.status === "COMPUTO_POSITIVO_ANTERIOR" || (d.special === "MODIFICACION" && d.modificationAccount === "ANTERIOR"))
         total += calcDay(d, days, sourceYear, month, profile).creditedMinutes;
+    }
   }
   return total;
 }
@@ -5457,25 +5498,45 @@ function storedPreviousYearCreditMinutes(
   }
 }
 
+function previousYearVacationUse(plan:YearPlan,currentYear:number) {
+  let total=0;
+  for(const [monthText,saved] of Object.entries(plan)){
+    const month=Number(monthText);
+    for(const d of saved?.days||[]){
+      const date=`${currentYear}-${String(month).padStart(2,"0")}-${String(d.day).padStart(2,"0")}`;
+      if(d.status==="VAC_ANTERIOR"&&(d.priorOrigin||"VACACIONES")==="VACACIONES"&&date<=`${currentYear}-03-31`)total++;
+    }
+  }
+  return total;
+}
 function storedFollowingYearVacationUse(sourceYear: number) {
   if (typeof window === "undefined") return 0;
   try {
     const raw = localStorage.getItem(`metro-year-${sourceYear + 1}`);
     if (!raw) return 0;
-    const parsed = JSON.parse(raw) as YearPlan;
-    return Object.values(parsed).reduce(
-      (total, saved) =>
-        total +
-        (saved?.days || []).filter(
-          (d) =>
-            d.status === "VAC_ANTERIOR" &&
-            (d.priorOrigin || "VACACIONES") === "VACACIONES",
-        ).length,
-      0,
-    );
+    return previousYearVacationUse(JSON.parse(raw) as YearPlan,sourceYear+1);
   } catch {
     return 0;
   }
+}
+function storedYearBalanceHours(sourceYear:number,profile:UserProfile):number|null{
+  if(typeof window==="undefined")return null;
+  try{
+    const raw=localStorage.getItem(`metro-year-${sourceYear}`);
+    if(!raw)return null;
+    const parsed=JSON.parse(raw) as YearPlan;
+    let total=0;
+    for(let month=1;month<=12;month++){
+      const saved=parsed[month];
+      if(!saved||!Array.isArray(saved.days))return null;
+      const days=normalizeDays(saved.days,sourceYear,month);
+      if(days.length!==daysInMonth(sourceYear,month))return null;
+      const values=days.map(d=>calcDay(d,days,sourceYear,month,profile).value);
+      if(values.some(value=>!Number.isFinite(value)))return null;
+      total+=values.reduce((sum,value)=>sum+value,0);
+    }
+    return Number(total.toFixed(2));
+  }catch{return null;}
 }
 
 
@@ -5550,7 +5611,12 @@ export default function Home() {
       ? `Previsió orientativa ${year}: s’apliquen la continuïtat de la lletra i les categories estimades fins que es carregui el calendari TMB.`
       : `Carregant el calendari oficial ${year}…`);
     const sourceYears = [year];
-    // Only load an adjacent year if saved credited work actually needs its rules.
+    // Load the previous year's official calendar only while its positive balance can still be used.
+    try {
+      const previous = JSON.parse(localStorage.getItem(`metro-year-${year - 1}`) || "{}");
+      if (year === new Date().getFullYear() && Object.keys(previous).length) sourceYears.push(year - 1);
+    } catch { /* The previous-year balance remains pending if its calendar is unavailable. */ }
+    // Only load a following year if saved credited work actually needs its rules.
     try {
       const following = JSON.parse(localStorage.getItem(`metro-year-${year + 1}`) || "{}");
       if (Object.values(following).some((p: any) => p.days?.some((d: DayData) => d.status === "COMPUTO_ANTERIOR" || d.status === "COMPUTO_POSITIVO_ANTERIOR" || (d.status === "VAC_ANTERIOR" && d.priorOrigin === "COMPUTO")))) sourceYears.push(year + 1);
@@ -5606,18 +5672,28 @@ export default function Home() {
     [periodEnd, setPeriodEnd] = useState(""),
     [priorOrigin, setPriorOrigin] = useState<PriorOrigin>("VACACIONES");
   const [periods, setPeriods] = useState<PeriodRecord[]>([]),
-    [priorEntitlement, setPriorEntitlement] = useState(0),
     [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
   const periodFormRef = useRef<HTMLDetailsElement>(null);
   const yearLoadRequest = useRef(0);
   const [sapLoadedYear,setSapLoadedYear]=useState<number|null>(null);
+  const [sapVacationSummaries,setSapVacationSummaries]=useState<Record<number,SapVacationSummary>>({});
+  const handleVacationSummary=useCallback((sourceYear:number,summary:SapVacationSummary|null)=>{
+    setSapVacationSummaries(current=>{
+      if(summary===null){
+        if(!current[sourceYear])return current;
+        const next={...current};delete next[sourceYear];return next;
+      }
+      if(current[sourceYear]&&JSON.stringify(current[sourceYear])===JSON.stringify(summary))return current;
+      return {...current,[sourceYear]:summary};
+    });
+  },[]);
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileDraft, setProfileDraft] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileOpen, setProfileOpen] = useState(true),
     [profileLoaded, setProfileLoaded] = useState(false);
   async function loadYear(y: number, selectedMonth = month) {
     const request = ++yearLoadRequest.current;
-    let nextPeriods: PeriodRecord[] = [], nextPrior = 0;
+    let nextPeriods: PeriodRecord[] = [];
     const applyLoadedYear = (next: YearPlan, version: number, message: string) => {
       if (request !== yearLoadRequest.current) return;
       if (y !== year) { setAnnualFile(null); setAnnualPreview(""); setCloudAnnualPreview(""); }
@@ -5627,7 +5703,6 @@ export default function Home() {
       setPlan(next);
       setDays(next[selectedMonth]?.days || makeDays(y, selectedMonth));
       setPeriods(nextPeriods);
-      setPriorEntitlement(nextPrior);
       setDetectorVersion(version);
       setMultiSelectActive(false);
       setMultiSelectedDays([]);
@@ -5641,10 +5716,8 @@ export default function Home() {
     };
     try {
       nextPeriods = JSON.parse(localStorage.getItem(`metro-periods-${y}`) || "[]");
-      nextPrior = Math.max(0, Number(localStorage.getItem(`metro-prior-${y}`) || 0));
     } catch {
       nextPeriods = [];
-      nextPrior = 0;
     }
     let activeProfile = profile;
     try {
@@ -5915,17 +5988,6 @@ export default function Home() {
     const key = `metro-periods-${year}`;
     localStorage.setItem(key, JSON.stringify(next));
     refreshPayrollExports();
-    markStorageKeyPending(key);
-    setSyncState("syncing");
-    pushStorageKey(key)
-      .then(ok => setSyncState(ok ? "synced" : navigator.onLine ? "error" : "offline"))
-      .catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
-  }
-  function savePriorEntitlement(value: number) {
-    const next = Math.max(0, Math.floor(value || 0));
-    setPriorEntitlement(next);
-    const key = `metro-prior-${year}`;
-    localStorage.setItem(key, String(next));
     markStorageKeyPending(key);
     setSyncState("syncing");
     pushStorageKey(key)
@@ -6554,7 +6616,6 @@ export default function Home() {
     cancelMultiSelection();
     setPlan({});
     setPeriods([]);
-    setPriorEntitlement(0);
     setEditingPeriodId(null);
     setPeriodStart("");
     setPeriodEnd("");
@@ -6605,11 +6666,17 @@ export default function Home() {
     first = weekdayMon(year, month, 1),
     review = days.filter((d) => needsReview(d.status) || (isWorking(d.status) && !calendarCategory(year, month, d.day).code)).length,
     worked = days.filter((d) => isWorking(d.status)).length;
-  const payrollConcepts = useMemo(() => {
-    let previousYearExport;
-    try { previousYearExport = JSON.parse(localStorage.getItem(`metro-payroll-facts-v1-${year - 1}`) || "null"); } catch {}
-    return retributiveSummaryFor(plan, year, profile, month, previousYearExport);
-  }, [plan, year, profile, month, officialRevision]);
+  const previousYearPayrollExport = useMemo(() => {
+    try { return JSON.parse(localStorage.getItem(`metro-payroll-facts-v1-${year - 1}`) || "null"); } catch { return null; }
+  },[year,plan,officialRevision]);
+  const payrollConcepts = useMemo(
+    () => retributiveSummaryFor(plan,year,profile,month,previousYearPayrollExport),
+    [plan,year,profile,month,officialRevision,previousYearPayrollExport],
+  );
+  const dailyPayrollConcepts = useMemo(
+    () => dailyRetributiveSummaryFor(plan,year,profile,month,previousYearPayrollExport),
+    [plan,year,profile,month,officialRevision,previousYearPayrollExport],
+  );
   const monthTotals = useMemo(
     () =>
       Object.fromEntries(
@@ -6659,25 +6726,18 @@ export default function Home() {
         ),
       [plan, year],
     );
-  const allCurrentDays = Object.values(plan).flatMap((p) => p.days),
-    allDayEntries = Object.entries(plan).flatMap(([m, p]) =>
-      p.days.map((d) => ({
-        month: +m,
-        day: d,
-        original: p.original.find((o) => o.day === d.day),
-      })),
-    );
-  const vacationDays = allDayEntries.filter(
-      (e) => e.day.status === "VACACIONES",
-    ).length,
+  const allDayEntries = Object.entries(plan).flatMap(([m, p]) =>
+    p.days.map((d) => ({
+      month: +m,
+      day: d,
+      original: p.original.find((o) => o.day === d.day),
+    })),
+  );
+  const vacationDays = allDayEntries.filter(e=>e.day.status==="VACACIONES").length,
     followingYearVacationUse = storedFollowingYearVacationUse(year),
-    vacationSatisfiedDays = Math.min(
-      22,
-      vacationDays + followingYearVacationUse,
-    ),
-    vacationOwed = vacationSatisfiedDays
-      ? Math.max(0, 22 - vacationSatisfiedDays)
-      : 0;
+    priorVacationUsed = previousYearVacationUse(plan,year),
+    currentVacationSummary = sapVacationSummaries[year]||null,
+    previousYearVacationSummary = sapVacationSummaries[year-1]||null;
   const annualBase = Number(
       Object.values(monthTotals)
         .reduce((a: number, b: any) => a + Number(b), 0)
@@ -6738,11 +6798,6 @@ export default function Home() {
     ),
     annualWorkdays = workdaysForYear(year),
     annualTheoreticalHours = theoreticalHours(year, profile),
-    priorUsed = allCurrentDays.filter(
-      (d) => d.status === "VAC_ANTERIOR",
-    ).length,
-    priorRemaining = Math.max(0, priorEntitlement - priorUsed),
-    confirmed = Object.values(plan).filter((p) => p.confirmed).length,
     planMonthCount = Object.keys(plan).length,
     planReady = isSummer(profile) ? planMonthCount > 0 : planMonthCount === 12,
     detectorIsCurrent =
