@@ -20,7 +20,7 @@ const body = parsed.statements
 const context = await calendarContext();
 vm.runInContext(
   ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText +
-    "\nglobalThis.api = { calcDay, isWorking, normalizeDays, previousYearCreditMinutes };",
+    "\nglobalThis.api = { calcDay, isWorking, normalizeDays, previousYearCreditMinutes, previousYearVacationUse, previousYearUseError };",
   context,
 );
 const api = context.api;
@@ -37,6 +37,10 @@ const day = (day, status = "AGCG") => ({
 const calc = (dayOfMonth, status) => {
   const d = day(dayOfMonth, status);
   return api.calcDay(d, [d], 2026, 7, profile);
+};
+const calcAt = (dayOfMonth,month,status) => {
+  const d = day(dayOfMonth,status);
+  return api.calcDay(d,[d],2026,month,profile);
 };
 
 test("Cómputo positivo actual: fiesta y descuento de la jornada concreta, sin trabajo ni pluses", () => {
@@ -60,26 +64,32 @@ test("Cómputo positivo actual: fiesta y descuento de la jornada concreta, sin t
 });
 
 test("Cómputo positivo anterior: consume horas del anterior, no las imputa al año del descanso", () => {
-  const r = calc(23, "COMPUTO_POSITIVO_ANTERIOR");
+  const r = calcAt(30,4,"COMPUTO_POSITIVO_ANTERIOR");
   assert.equal(r.value, 0);
   assert.equal(r.creditedMinutes, -364);
   assert.equal(r.workedMinutes, 0);
   assert.equal(r.nightMinutes, 0);
-  const plan = { 7: { days: [day(23, "COMPUTO_POSITIVO_ANTERIOR")] } };
+  const plan = { 4: { days: [day(30, "COMPUTO_POSITIVO_ANTERIOR")] } };
   assert.equal(api.previousYearCreditMinutes(plan, 2026, profile), -364);
+  const expired = { 5: { days: [day(1, "COMPUTO_POSITIVO_ANTERIOR")] } };
+  assert.equal(api.previousYearCreditMinutes(expired, 2026, profile), 0);
 });
 
 test("Cómputo negativo sigue reconociendo jornada completa en el año seleccionado", () => {
   const current = calc(23, "COMPUTO_ACTUAL");
   assert.equal(current.value, 6.07);
   assert.equal(current.workedMinutes, 364);
-  const previous = calc(23, "COMPUTO_ANTERIOR");
+  const previous = calcAt(30,4,"COMPUTO_ANTERIOR");
   assert.equal(previous.value, 0);
   assert.equal(previous.creditedMinutes, 364);
   assert.equal(api.previousYearCreditMinutes(
-    { 7: { days: [day(23, "COMPUTO_ANTERIOR")] } },
+    { 4: { days: [day(30, "COMPUTO_ANTERIOR")] } },
     2026, profile,
   ), 364);
+  assert.equal(api.previousYearCreditMinutes(
+    { 5: { days: [day(1, "COMPUTO_ANTERIOR")] } },
+    2026, profile,
+  ), 0);
 });
 
 test("Los descansos positivos históricos se migran sin borrar calendarios", () => {
@@ -93,5 +103,20 @@ test("Los descansos positivos históricos se migran sin borrar calendarios", () 
   assert.equal(normalized.status, "COMPUTO_POSITIVO_ANTERIOR");
   assert.equal(normalized.priorOrigin, undefined);
   assert.equal(normalized.detectedColour, "BLUE");
-  assert.equal(calc(23, normalized.status).creditedMinutes, -364);
+  assert.equal(calcAt(30,4,normalized.status).creditedMinutes, -364);
+});
+
+test("previous-year vacation use is counted only through 31 March and computo through 30 April",()=>{
+  const plan={
+    1:{days:[day(31,"VAC_ANTERIOR")]},
+    2:{days:[day(28,"VAC_ANTERIOR")]},
+    3:{days:[day(31,"VAC_ANTERIOR")]},
+    4:{days:[day(1,"VAC_ANTERIOR"),day(30,"COMPUTO_POSITIVO_ANTERIOR")]},
+    5:{days:[day(1,"VAC_ANTERIOR"),day(1,"COMPUTO_POSITIVO_ANTERIOR")]}
+  };
+  assert.equal(api.previousYearVacationUse(plan,2027),3);
+  assert.match(api.previousYearUseError(2027,4,day(1,"VAC_ANTERIOR")),/31\/03\/2027/);
+  assert.equal(api.previousYearUseError(2027,3,day(31,"VAC_ANTERIOR")),"");
+  assert.match(api.previousYearUseError(2027,5,day(1,"COMPUTO_POSITIVO_ANTERIOR")),/30\/04\/2027/);
+  assert.equal(api.previousYearUseError(2027,4,day(30,"COMPUTO_POSITIVO_ANTERIOR")),"");
 });
