@@ -5681,8 +5681,10 @@ export default function Home() {
         const phase = isSummer(activeProfile) ? undefined : storedCyclePhase(
           localStorage.getItem(`metro-cycle-phase-${year}-${activeProfile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${year}`),
         );
-        const repaired = repairStoredPlan(parsed, year, activeProfile, phase);
-        if (!repaired.restoredPeriodDays) continue;
+        const repaired = reconcilePeriodAssignments(parsed, (day, original, month) =>
+          periodBaseStatusForDay(day, original, year, month, activeProfile, phase),
+        );
+        if (!repaired.restored) continue;
         const backupKey = `metro-calendar-backup-${year}-period-workdays-v1`;
         if (!localStorage.getItem(backupKey)) {
           try {
@@ -5697,7 +5699,7 @@ export default function Home() {
         const storing = storeCalendarYearSnapshot(year, JSON.stringify(repaired.plan));
         if (storing) await storing;
         void pushStorageKey(key).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
-        migrated.push({ year, days: repaired.restoredPeriodDays });
+        migrated.push({ year, days: repaired.restored });
       } catch {
         // A year without a verifiable backup is left untouched for manual review.
       }
