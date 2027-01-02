@@ -125,7 +125,10 @@ test("previous-year balance preserves positive and negative signs and expires af
  const result=previousCreditWindow(plan,2027,()=>-364);
  assert.deepEqual(result,{credit:-364,late:1,pending:false});
  assert.equal(previousBalanceSummary(14,result,2027,"2027-04-30").available,7.93);
- assert.equal(previousBalanceSummary(14,result,2027,"2027-05-01").available,0);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-04-30").available,-4.07);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-04-30").remaining,-4.07);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-05-01").available,0);
+ assert.equal(previousBalanceSummary(2,result,2027,"2027-05-01").remaining,-4.07);
  assert.equal(previousBalanceSummary(NaN,result,2027,"2027-01-01").available,null);
 });
 test("daily table retains its seven columns and adds seven always-present payroll cells",()=>{
