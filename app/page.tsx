@@ -7457,9 +7457,9 @@ export default function Home() {
                     {previousVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{previousVacation.late} {previousVacation.late===1?"dia marcat":"dies marcats"} com a vacances anteriors després del 31/03/{year}; no es descompten del saldo.</p>}
                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
                       <div><p className="text-sm">Saldo de còmput anterior</p><p className="text-xs text-white/55">Fins al 30/04/{year}</p></div>
-                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousBalance.available===null?"Pendent":previousBalance.expired?"Termini vençut":computoText(formatHours(previousBalance.available))}</strong>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousBalance.available===null?"Pendent":previousBalance.expired?"Termini vençut":computoText(`${signed(previousBalance.available)} h`)}</strong>
                     </div>
-                    {previousBalance.expired&&previousBalance.remaining!==null&&previousBalance.remaining!==0&&<p className="mt-1 text-xs text-white/55">Saldo vençut: {computoText(formatHours(previousBalance.remaining))}.</p>}
+                    {previousBalance.expired&&previousBalance.remaining!==null&&previousBalance.remaining!==0&&<p className="mt-1 text-xs text-white/55">Saldo vençut: {computoText(`${signed(previousBalance.remaining)} h`)}.</p>}
                     {previousBalance.late>0&&<p className="mt-1 text-xs text-amber-200">{previousBalance.late} {previousBalance.late===1?"moviment marcat":"moviments marcats"} després del 30/04/{year}; no s’incorporen al saldo.</p>}
                   </div>
                 </>
