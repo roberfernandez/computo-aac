@@ -5914,6 +5914,7 @@ export default function Home() {
           if (/^20\d{2}$/.test(returnedYear) && Number(returnedYear) >= 2020 && Number(returnedYear) <= new Date().getFullYear()) resume = Number(returnedYear);
         }
       }catch{resume=0;}
+      loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
       let activeProfile = DEFAULT_PROFILE;
       try {
         const stored = localStorage.getItem("metro-profile-v2"),
@@ -5935,8 +5936,7 @@ export default function Home() {
       } finally {
         setProfileLoaded(true);
       }
-      const migrated = await migrateSavedPeriodAssignments(activeProfile);
-      await loadYear(Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
+      const migrated = await migrateSavedPeriodAssignments(activeProfile, Number.isInteger(resume)&&resume>=2000&&resume<=2035?resume:INITIAL_YEAR);
       if (migrated.length) {
         const days = migrated.reduce((sum, item) => sum + item.days, 0);
         setMessage(`S’han corregit ${days} assignacions de períodes que coincidien amb DCOM/FEST. S’han conservat còpies de seguretat dels exercicis ${migrated.map(item => item.year).join(", ")}.`);
