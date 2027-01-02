@@ -137,13 +137,21 @@ test('a displaced automatic Laudo moves to the next MINI in the same period',()=
   assert.deepEqual(old,before);
 });
 
-test('full local storage preserves a cloud backup before migration and keeps personal periods',async()=>{
-  const old=legacy('M');Object.assign(old[8].days[2],{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+test('full local storage backs up before removing DCOM/FEST period days and keeps valid workday periods',async()=>{
+  const old=legacy('M');
+  const invalid=old[8].days.find(d=>d.baseStatus==='DCOM'||d.baseStatus==='FEST');
+  const workday=old[8].days.find(d=>d.baseStatus==='AGCG');
+  assert.ok(invalid);assert.ok(workday);
+  Object.assign(invalid,{status:'VACACIONES',periodId:'p1',note:'Vacances'});
+  Object.assign(workday,{status:'VACACIONES',periodId:'p2',note:'Vacances'});
   const {storage,completion}=load(2027,'M',old,{quota:true});
   await completion;
   assert.deepEqual(JSON.parse(storage.get('synthetic-cloud-backup')),old);
   const result=JSON.parse(storage.get('metro-year-2027'));
-  assert.equal(result[8].days[2].periodId,'p1');assert.equal(result[8].days[2].status,'VACACIONES');
+  assert.equal(result[8].days[invalid.day-1].periodId,undefined);
+  assert.equal(result[8].days[invalid.day-1].status,invalid.baseStatus);
+  assert.equal(result[8].days[workday.day-1].periodId,'p2');
+  assert.equal(result[8].days[workday.day-1].status,'VACACIONES');
   assert.equal(result[3].days[28].status,'FEST');
 });
 
