@@ -6829,6 +6829,24 @@ export default function Home() {
     }
     return out;
   }, [calculations, days.length, first, month]);
+  const previousYearBaseBalanceHours=useMemo(
+    ()=>year===new Date().getFullYear()&&!isSummer(profile)?storedYearBalanceHours(year-1,profile):null,
+    [year,profile,officialRevision],
+  );
+  const previousYearPositiveBalanceHours=previousYearBaseBalanceHours===null
+    ? null
+    : Math.max(0,Number((previousYearBaseBalanceHours+outgoingPreviousCreditMinutes/60).toFixed(2)));
+  const currentVacationPending=currentVacationSummary
+    ? Math.max(0,currentVacationSummary.remaining-followingYearVacationUse)
+    : vacationDays+followingYearVacationUse>0
+      ? Math.max(0,22-vacationDays-followingYearVacationUse)
+      : null;
+  const previousYearVacationPending=previousYearVacationSummary
+    ? Math.max(0,previousYearVacationSummary.remaining-priorVacationUsed)
+    : null;
+  const today=new Date(),actualYear=today.getFullYear();
+  const previousYearVacationActive=year===actualYear&&today<=new Date(year,2,31,23,59,59);
+  const previousYearComputoActive=year===actualYear&&today<=new Date(year,3,30,23,59,59);
 
   if (!profileLoaded) return <main className="min-h-screen bg-[#07151b]" />;
   return (
@@ -7010,7 +7028,7 @@ export default function Home() {
             setScreen("year");
             setMessage("Calendari importat correctament des de SAP TMB.");
             setSyncState("synced");
-          }} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
+          }} onVacationSummary={handleVacationSummary} year={year} currentPlan={plan} currentPeriods={periods} onPilot={setSapPilot}
             calendarReady={profileLoaded&&sapLoadedYear===year}
             proposalContext={JSON.stringify([officialRevision,profile.turn,profile.contract,profile.subturn,profile.fiestaLetter,profile.summer?.[String(year)]])}
             autumnShift={(y,m,d) => calendarServiceClockChange(y,m,d)
@@ -7372,43 +7390,50 @@ export default function Home() {
                   />
                 </>
               ) : (
-                <>
-                  <Stat label="Mesos confirmats" value={`${confirmed}/12`} />
-                  <Stat
-                    label="Vacances de l’any"
-                    value={
-                      vacationSatisfiedDays
-                        ? `${vacationSatisfiedDays}/22 · ${vacationOwed ? `Et deuen ${vacationOwed}` : "Complet"}${followingYearVacationUse ? ` · ${followingYearVacationUse} utilitzats el ${year + 1}` : ""}`
-                        : "Sense assignar"
-                    }
-                  />
-                  <Stat
-                    label="Anys anteriors utilitzats"
-                    value={`${priorUsed} dies`}
-                  />
-                  <div className="bg-[#0c2028] p-4">
-                    <Label
-                      htmlFor="prior-entitlement"
-                      className="text-xs text-white/40"
-                    >
-                      Pendents en començar
-                    </Label>
-                    <Input
-                      id="prior-entitlement"
-                      className="mt-2 h-8"
-                      type="number"
-                      min="0"
-                      step="1"
-                      value={priorEntitlement}
-                      onChange={(e) => savePriorEntitlement(+e.target.value)}
-                    />
-                    <p className="mt-2 text-xs text-[#eeb64b]">
-                      {priorEntitlement
-                        ? `Queden ${priorRemaining}`
-                        : "Indica el saldo inicial"}
+                <div className="col-span-2 grid grid-cols-1 gap-3 bg-[#0c2028] p-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/10 bg-[#0a1d25] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-white/50">Vacances de l’any · {year}</p>
+                    <strong className="mt-2 block text-xl tabular-nums text-[#71d7cc]">
+                      {currentVacationPending===null
+                        ? planMonthCount?"Sense dies pendents calculats":"Pendent de dades"
+                        : currentVacationPending===0?"Cap dia pendent":`${currentVacationPending} ${currentVacationPending===1?"dia":"dies"} pendents`}
+                    </strong>
+                    <p className="mt-2 text-xs leading-5 text-white/60">
+                      {currentVacationSummary
+                        ? `SAP: ${currentVacationSummary.assigned} assignats / ${currentVacationSummary.entitlement} de dret · ${currentVacationSummary.vacationWorkingDays} dies laborables identificats`
+                        : `${vacationDays} dies al calendari · referència de 22 dies`}
                     </p>
+                    {followingYearVacationUse>0&&<p className="mt-1 text-xs text-[#71d7cc]">{followingYearVacationUse} utilitzats el {year+1} dins del termini.</p>}
                   </div>
-                </>
+                  <div className="rounded-xl border border-white/10 bg-[#0a1d25] p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-white/50">Saldos anteriors · {year-1}</p>
+                    <div className="mt-3 space-y-3">
+                      <div>
+                        <p className="text-xs text-white/55">Vacances pendents</p>
+                        <strong className="mt-1 block text-lg tabular-nums">
+                          {previousYearVacationActive
+                            ? previousYearVacationPending===null?"Pendent de dades SAP":`${previousYearVacationPending} ${previousYearVacationPending===1?"dia":"dies"}`
+                            : year>actualYear?"Es calcularà en iniciar l’exercici":"Caducat"}
+                        </strong>
+                        <p className="text-xs text-white/45">
+                          {previousYearVacationActive?`Caduca el 31/03/${year}`:year>actualYear?"Termini de gaudi: 31/03":`Termini vençut el 31/03/${year}`}
+                          {priorVacationUsed>0&&previousYearVacationActive?` · ${priorVacationUsed} utilitzats`:""}
+                        </p>
+                      </div>
+                      <div className="border-t border-white/10 pt-3">
+                        <p className="text-xs text-white/55">Còmput positiu</p>
+                        <strong className="mt-1 block text-lg tabular-nums">
+                          {previousYearComputoActive
+                            ? previousYearPositiveBalanceHours===null?"Pendent de dades":previousYearPositiveBalanceHours===0?"0 h · Sense saldo pendent":`${computoText(formatHours(previousYearPositiveBalanceHours))} h`
+                            : year>actualYear?"Es calcularà en iniciar l’exercici":"Caducat"}
+                        </strong>
+                        <p className="text-xs text-white/45">
+                          {previousYearComputoActive?`Caduca el 30/04/${year}`:year>actualYear?"Termini de gaudi: 30/04":`Termini vençut el 30/04/${year}`}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
             </div>
           </section>
@@ -7426,7 +7451,6 @@ export default function Home() {
               annualNightHours={annualNightHours}
               annualPlusFestiu={annualPlusFestiu}
               onOpen={openMonth}
-              onConfirm={toggleConfirmed}
             />
           ) : (
             <MonthView
@@ -7442,6 +7466,8 @@ export default function Home() {
               monthNightHours={currentMonthNightHours}
               monthHoraNona={currentMonthHoraNona}
               payrollConcepts={payrollConcepts}
+              dailyPayrollConcepts={dailyPayrollConcepts}
+              monthPlusFestiu={monthPlusFestiuByMonth[month]??0}
               monthPlusConvenio={currentMonthPlusConvenio}
               review={review}
               worked={worked}
@@ -8162,7 +8188,6 @@ function AnnualView({
   annualNightHours,
   annualPlusFestiu,
   onOpen,
-  onConfirm,
 }: {
   year: number;
   profile: UserProfile;
@@ -8174,7 +8199,6 @@ function AnnualView({
   annualNightHours: number;
   annualPlusFestiu: number;
   onOpen: (m: number) => void;
-  onConfirm: (m: number) => void;
 }) {
   const summer = summerContractFor(profile, year),
     summerSpan = isSummer(profile) ? summerDetectedSpan(plan, year) : null,
@@ -8216,7 +8240,7 @@ function AnnualView({
                 p = plan[m];
               return (
                 <article
-                  className={`annual-card ${p?.confirmed ? "confirmed" : ""}`}
+                  className="annual-card"
                   key={name}
                 >
                   <button onClick={() => onOpen(m)} disabled={!p}>
@@ -8225,11 +8249,7 @@ function AnnualView({
                         <span>{String(m).padStart(2, "0")}</span>
                         <h3>{name}</h3>
                       </div>
-                      {p?.confirmed ? (
-                        <CheckCircle2 size={19} />
-                      ) : (
-                        <PencilLine size={17} />
-                      )}
+                      <PencilLine size={17} />
                     </div>
                     <strong>{p ? computoText(balanceLabel(profile, monthTotals[m])) : "—"}</strong>
                     {!!p && (!Number.isFinite(monthNightHours[m]) || showMonthlyConcept(monthNightHours[m])) && <div className="annual-night">
@@ -8249,15 +8269,7 @@ function AnnualView({
                       </div>
                     )}
                   </button>
-                  {p && (
-                    <label>
-                      <Checkbox
-                        checked={p.confirmed}
-                        onCheckedChange={() => onConfirm(m)}
-                      />
-                      <span>{p.confirmed ? "Confirmat" : "Previst"}</span>
-                    </label>
-                  )}
+
                 </article>
               );
             })}
@@ -8357,8 +8369,9 @@ function MonthView({
   monthOrdinaryHours,
   monthNightHours,
   monthHoraNona,
-
   payrollConcepts,
+  dailyPayrollConcepts,
+  monthPlusFestiu,
   review,
   monthPlusConvenio,
   worked,
@@ -8386,8 +8399,9 @@ function MonthView({
   monthOrdinaryHours: number;
   monthNightHours: number;
   monthHoraNona: number;
-
   payrollConcepts: PayrollConceptSummary[];
+  dailyPayrollConcepts: Record<number,DailyPayrollConcepts>;
+  monthPlusFestiu: number;
   review: number;
   monthPlusConvenio: number;
   worked: number;
@@ -8612,6 +8626,10 @@ function MonthView({
               <strong>{isFullTime(profile) ? "Pendent" : computoText(iso(monthHoraNona))}</strong>
             </div>
           )}
+          {showMonthlyConcept(monthPlusFestiu) && <div className="month-kpi payroll">
+            <span><CalendarDays size={13} /> Diumenges treballats (Plus Festiu)</span>
+            <strong>{monthPlusFestiu} {monthPlusFestiu===1?"dia":"dies"}</strong>
+          </div>}
           {payrollConcepts.filter(item => item.value !== null && Number.isFinite(item.value) && item.value !== 0).map(item => (
             <div key={item.id} className="month-kpi payroll" title={computoText(item.reason)}>
               <span><CalendarDays size={13} /> {item.name}</span>
@@ -8720,7 +8738,7 @@ function MonthView({
           </p>
         </TabsContent>
         <TabsContent value="table" className="overflow-x-auto">
-          <Table>
+          <Table className="min-w-[1650px]">
             <TableHeader>
               <TableRow>
                 <TableHead>Data</TableHead>
@@ -8732,6 +8750,13 @@ function MonthView({
                 <TableHead className="text-right">
                   {isSummer(profile) ? "Hores" : "Còmput"}
                 </TableHead>
+                <TableHead>Plus Conveni</TableHead>
+                <TableHead>Diumenges treballats (Plus Festiu)</TableHead>
+                <TableHead>Plus Festivo Oficial</TableHead>
+                <TableHead>P. Festivo Oficial E</TableHead>
+                <TableHead>P. Festivo Trabajado E</TableHead>
+                <TableHead>Plus día Especial</TableHead>
+                <TableHead>Primas en Vacaciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -8789,6 +8814,13 @@ function MonthView({
                   >
                     {d.status === "REVISAR" && !Number.isFinite(explicitSapValue(d,"balanceHours")) ? "—" : computoText(balanceLabel(profile, c.value))}
                   </TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.plusConveni)}</TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.plusFestiu)}</TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.officialHoliday)}</TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.officialHolidayE)}</TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.workedHolidayE)}</TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.specialDay)}</TableCell>
+                  <TableCell className="text-center tabular-nums">{dailyConceptValueLabel(dailyPayrollConcepts[d.day]?.vacationPremiums)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
