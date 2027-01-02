@@ -7433,19 +7433,19 @@ export default function Home() {
                     <div className="mt-2 flex items-baseline justify-between gap-2">
                       <strong className="text-2xl tabular-nums">{currentVacation.assigned}/{currentVacation.entitlement}</strong>
                       <strong className={currentVacation.expired ? "text-white/55" : "text-[#eeb64b]"}>
-                        {currentVacation.ambiguous || currentVacation.remaining === null ? "Pendent de contrast" : currentVacation.expired && currentVacation.remaining > 0 ? `${currentVacation.remaining} caducats` : currentVacation.remaining ? `${currentVacation.remaining} pendents` : "Complet"}
+                        {currentVacation.ambiguous || currentVacation.remaining === null ? "Pendent de contrast" : currentVacation.expired && currentVacation.remaining > 0 ? `${currentVacation.remaining} ${currentVacation.remaining===1?"dia caducat":"dies caducats"}` : currentVacation.remaining ? `${currentVacation.remaining} ${currentVacation.remaining===1?"dia pendent":"dies pendents"}` : "Complet"}
                       </strong>
                     </div>
                     <Progress value={Math.min(100,100*currentVacation.assigned/Math.max(1,currentVacation.entitlement))} className="mt-2 h-2"/>
-                    <p className="mt-2 text-xs text-white/55">Dies assignats al calendari{currentVacation.usedFollowing ? ` · ${currentVacation.usedFollowing} utilitzats el ${year+1}` : ""}.</p>
+                    <p className="mt-2 text-xs text-white/55">Dies assignats al calendari{currentVacation.usedFollowing ? ` · ${currentVacation.usedFollowing} ${currentVacation.usedFollowing===1?"utilitzat":"utilitzats"} el ${year+1}` : ""}.</p>
                     {currentVacation.source === "SAP" ? <p className="mt-1 text-xs text-white/55">SAP · {currentVacation.sapAssigned} assignats · {currentVacation.sapRemaining} pendents a {currentVacation.asOf}</p> : <p className="mt-1 text-xs text-white/55">Previsió del calendari · dret de 22 dies si no consta el contingent SAP.</p>}
                     {currentVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{currentVacation.late} {currentVacation.late===1?"dia marcat":"dies marcats"} com a vacances de {year} després del 31/03/{year+1}; no es descompten del saldo.</p>}
                   </div>
                   <div className="col-span-2 bg-[#0c2028] p-4">
                     <p className="text-sm font-semibold">Pendents de {year-1}</p>
                     <div className="mt-3 flex items-center justify-between gap-3">
-                      <div><p className="text-sm">Vacances</p><p className="text-xs text-white/55">Fins al 31/03/{year} · {previousVacation.usedFollowing} assignats</p></div>
-                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":`${previousVacation.available} dies`}</strong>
+                      <div><p className="text-sm">Vacances</p><p className="text-xs text-white/55">Fins al 31/03/{year} · {previousVacation.usedFollowing} {previousVacation.usedFollowing===1?"assignat":"assignats"}</p></div>
+                      <strong className="text-xl tabular-nums text-[#eeb64b]">{previousVacation.ambiguous || previousVacation.available===null?"Pendent":`${previousVacation.available} ${previousVacation.available===1?"dia":"dies"}`}</strong>
                     </div>
                     {previousVacation.expired&&previousVacation.remaining!==null&&previousVacation.remaining>0&&<p className="mt-1 text-xs text-white/55">Saldo caducat: {previousVacation.remaining} {previousVacation.remaining===1?"dia":"dies"}.</p>}
                     {previousVacation.late>0&&<p className="mt-1 text-xs text-amber-200">{previousVacation.late} {previousVacation.late===1?"dia marcat":"dies marcats"} com a vacances anteriors després del 31/03/{year}; no es descompten del saldo.</p>}
