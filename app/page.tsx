@@ -5633,9 +5633,6 @@ export default function Home() {
     });
     return () => { cancelled = true; };
   }, [year, calendarRetry]);
-  const storedPeriodPhase = typeof window !== "undefined" && !isSummer(profile)
-    ? storedCyclePhase(localStorage.getItem(`metro-cycle-phase-${year}-${profile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${year}`))
-    : undefined;
   const [screen, setScreen] = useState<"year" | "month">("year"),
     [uploadMode, setUploadMode] = useState<"annual" | "monthly">("annual");
   const [annualFile, setAnnualFile] = useState<File | null>(null),
@@ -5669,6 +5666,9 @@ export default function Home() {
     [profileDraft, setProfileDraft] = useState<UserProfile>(DEFAULT_PROFILE),
     [profileOpen, setProfileOpen] = useState(true),
     [profileLoaded, setProfileLoaded] = useState(false);
+  const storedPeriodPhase = typeof window !== "undefined" && !isSummer(profile)
+    ? storedCyclePhase(localStorage.getItem(`metro-cycle-phase-${year}-${profile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${year}`))
+    : undefined;
   async function migrateSavedPeriodAssignments(activeProfile: UserProfile) {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
       .filter((key): key is string => !!key && /^metro-year-20\\d{2}$/.test(key));
