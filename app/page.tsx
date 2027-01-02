@@ -5669,13 +5669,13 @@ export default function Home() {
   const storedPeriodPhase = typeof window !== "undefined" && !isSummer(profile)
     ? storedCyclePhase(localStorage.getItem(`metro-cycle-phase-${year}-${profile.fiestaLetter}`) ?? localStorage.getItem(`metro-cycle-phase-${year}`))
     : undefined;
-  async function migrateSavedPeriodAssignments(activeProfile: UserProfile) {
+  async function migrateSavedPeriodAssignments(activeProfile: UserProfile, skipYear?: number) {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
       .filter((key): key is string => !!key && /^metro-year-20\d{2}$/.test(key));
     const migrated: { year: number; days: number }[] = [];
     for (const key of keys) {
       const year = Number(key.slice(-4)), raw = localStorage.getItem(key);
-      if (!raw) continue;
+      if (!raw || year === skipYear) continue;
       try {
         const parsed = JSON.parse(raw) as YearPlan;
         const phase = isSummer(activeProfile) ? undefined : storedCyclePhase(
