@@ -75,3 +75,64 @@ test('2027 projected festive rates preserve units and historical 2026 rates',asy
  const r=calculateEntitlement('official-holiday-e',{facts,profile:{percent:85.81},period:facts.period});
  assert.equal(r.labour.value,1);assert.equal(r.expected,94.05);assert.match(r.message,/4,5 %/);
 });
+
+test("daily official holiday entitlement is attributed to the originating shift date",()=>{
+  const facts=month(2026,9);
+  const eve=facts.days[9],holiday=facts.days[10];
+  eve.schedule="18:46–26:50";
+  eve.activity={...eve.activity,working:true,ordinary:true,weeklyRest:false,scheduleResolved:true,status:"AGCG"};
+  holiday.activity={...holiday.activity,working:false,ordinary:false,weeklyRest:true,scheduleResolved:true,status:"FEST"};
+  facts.days[19].activity.working=null; // An unrelated unresolved day must not hide this row's result.
+  const source=calculateEntitlement("official-holiday",{
+    facts,profile:facts.profile,period:facts.period,history:[facts],targetDate:"2026-09-10"
+  });
+  assert.equal(source.state,"component");
+  assert.deepEqual(source.dates,["2026-09-10"]);
+  const event=calculateEntitlement("official-holiday",{
+    facts,profile:facts.profile,period:facts.period,history:[facts],targetDate:"2026-09-11"
+  });
+  assert.equal(event.dates.includes("2026-09-11"),false);
+});
+
+test("daily Sunday worked-holiday entitlement is shown on the qualifying Sunday",()=>{
+  const facts=month(2026,9),sunday=facts.days[12];
+  sunday.schedule="18:46–26:50";
+  sunday.activity={...sunday.activity,working:true,ordinary:true,weeklyRest:false,scheduleResolved:true,status:"AGCG"};
+  const result=calculateEntitlement("worked-holiday-e",{
+    facts,profile:facts.profile,period:facts.period,history:[facts],targetDate:"2026-09-13"
+  });
+  assert.equal(result.state,"component");
+  assert.deepEqual(result.dates,["2026-09-13"]);
+});
+
+test("daily official holiday calculation includes the next month and next year",()=>{
+  const december=month(2026,12),january=month(2027,1);
+  const eve=december.days[30],holiday=january.days[0];
+  eve.schedule="18:46–26:50";
+  eve.activity={...eve.activity,working:true,ordinary:true,weeklyRest:false,scheduleResolved:true,status:"AGCG"};
+  holiday.activity={...holiday.activity,working:false,ordinary:false,weeklyRest:true,scheduleResolved:true,status:"FEST"};
+  const result=calculateEntitlement("official-holiday",{
+    facts:december,profile:december.profile,period:december.period,history:[december,january],targetDate:"2026-12-31"
+  });
+  assert.equal(result.state,"component");
+  assert.deepEqual(result.dates,["2026-12-31"]);
+});
+
+test("daily table has fourteen columns, shows zeros, and removes obsolete month confirmation",()=>{
+  const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+  const monthStart=page.indexOf("function MonthView(");
+  const tableStart=page.indexOf('<Table className="min-w-[1650px]">',monthStart);
+  const headerEnd=page.indexOf("</TableHeader>",tableStart);
+  const header=page.slice(tableStart,headerEnd);
+  assert.equal((header.match(/<TableHead/g)||[]).length,14);
+  assert.doesNotMatch(header,/Hores ordinàries/);
+  for(const label of ["Plus Conveni","Diumenges treballats (Plus Festiu)","Plus Festivo Oficial","P. Festivo Oficial E","P. Festivo Trabajado E","Plus día Especial","Primas en Vacaciones"])
+    assert.ok(header.includes(label),label);
+  assert.match(page,/function dailyConceptValueLabel\(value:number\|null\|undefined\)/);
+  assert.match(page,/value==null\|\|!Number\.isFinite\(value\)\?"—":value\.toLocaleString/);
+  assert.match(page,/showMonthlyConcept\(monthPlusFestiu\)/);
+  const annual=page.slice(page.indexOf("function AnnualView("),page.indexOf("function AnnualStat("));
+  assert.doesNotMatch(annual,/Confirmat|Previst|Checkbox/);
+  assert.doesNotMatch(page,/label="Mesos confirmats"|Pendents en començar|id="prior-entitlement"/);
+  assert.match(page,/Saldos anteriors/);
+});
