@@ -12,6 +12,7 @@ import {decideSapCloudSync,minimalSapRecord,readSapCloudPayload,sapCloudByteSize
 import {privateAnnualSnapshot,restoreAnnualSnapshot,buildSapCalendarProposal,compareCalendarDays,resolveSapReviewDays} from "../lib/sap-calendar-import.js";
 import {prepareLocalSapExport,prepareManualSapImport} from "../lib/sap-local-export.js";
 import {compactSapStatus} from "../lib/sap-compact-status.js";
+import {vacationQuotaEvidence} from "../lib/vacation-balances.js";
 
 type ValueRow = {Date:string;LongText:string;Number:string;Wagetype?:string;Tmtype?:string};
 type SapAnnualData = {
@@ -290,8 +291,8 @@ function CalendarComparison({rows}:{rows:ComparisonDay[]}){
   </section>;
 }
 type CalendarChangeChoice={key:string;before:string;stamp?:string;resolvedCount?:number};
-type SapReviewPanelProps={onNavigateYear?:(year:number)=>void;calendarReady?:boolean;proposalContext?:string;onImported?:(target:{plan:unknown;periods:unknown})=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
-export default function SapReviewPanel({year,facts,calendarReady=true,proposalContext="",currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot,onImported,onNavigateYear}:SapReviewPanelProps){
+type SapReviewPanelProps={onVacationEvidence?:(value:{selectedYear:number;quotas:Record<number,ReturnType<typeof vacationQuotaEvidence>>})=>void;onNavigateYear?:(year:number)=>void;calendarReady?:boolean;proposalContext?:string;onImported?:(target:{plan:unknown;periods:unknown})=>void;year:number;facts?:unknown;currentPlan?:unknown;autumnShift?:(year:number,month:number,day:number)=>{start:string;end:string;minutes:number}|undefined;calendarExists?:boolean;currentPeriods:unknown;onPilot:(enabled:boolean)=>void};
+export default function SapReviewPanel({year,facts,calendarReady=true,proposalContext="",currentPlan,autumnShift,calendarExists=false,currentPeriods,onPilot,onImported,onNavigateYear,onVacationEvidence}:SapReviewPanelProps){
   const [auth,setAuth]=useState<"checking"|"owner"|"hidden">("checking");
   const [adminPilot,setAdminPilot]=useState(false);
   const [uid,setUid]=useState("");
@@ -320,6 +321,24 @@ export default function SapReviewPanel({year,facts,calendarReady=true,proposalCo
     return()=>{active=false;};
   },[auth,uid,year,onPilot]);
   const [saved,setSaved]=useState<StoredDoc|null>(null);
+  useEffect(()=>{
+    let active=true;
+    if(!onVacationEvidence)return;
+    if(auth!=="owner"||!uid){onVacationEvidence({selectedYear:year,quotas:{}});return;}
+    void (async()=>{
+      const records=await Promise.all([year-1,year,year+1].map(async y=>{
+        try{
+          const record=saved?.key===uid+":"+y&&saved.doc.ano===y?saved:await getSaved(uid,y);
+          if(!record||record.key!==uid+":"+y||record.doc.ano!==y)return null;
+          if(record.doc.anuales)return record;
+          const anuales=await annualTransfer(uid,record.doc);
+          return anuales?{...record,doc:{...record.doc,anuales}}:null;
+        }catch{return null;}
+      }));
+      if(active)onVacationEvidence({selectedYear:year,quotas:{[year-1]:vacationQuotaEvidence(records,year-1),[year]:vacationQuotaEvidence(records,year)}});
+    })();
+    return()=>{active=false;};
+  },[auth,uid,year,saved,onVacationEvidence]);
   const [octoberResult,setOctoberResult]=useState<null|{uid:string;records:number;extracted:string}>(null);
   useEffect(()=>{
     if(auth!=="owner"||!uid||!adminPilot||bridgePlatform!=="android")return;

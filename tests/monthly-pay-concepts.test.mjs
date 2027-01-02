@@ -75,3 +75,66 @@ test('2027 projected festive rates preserve units and historical 2026 rates',asy
  const r=calculateEntitlement('official-holiday-e',{facts,profile:{percent:85.81},period:facts.period});
  assert.equal(r.labour.value,1);assert.equal(r.expected,94.05);assert.match(r.message,/4,5 %/);
 });
+
+
+import {vacationQuotaEvidence,vacationYearSummary,previousCreditWindow,previousPositiveSummary} from "../lib/vacation-balances.js";
+const vacationPlan=year=>Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,{days:Array.from({length:new Date(Date.UTC(year,i+1,0)).getUTCDate()},(_,j)=>({day:j+1,status:"AGCG",baseStatus:"AGCG"}))}]));
+const priorLeave=(d)=>Object.assign(d,{status:"VAC_ANTERIOR",priorOrigin:"VACACIONES"});
+const quotaDoc=(year,extraido,rows)=>({ano:year,extraido,anuales:{contingentes:rows,calendario:[],actividades:[]}});
+const quota=(year,entitlement,assigned,remaining)=>({Quotatext:"Vacaciones ("+year+")",Entitle:String(entitlement),Deduct:String(assigned),Rest:String(remaining)});
+test("vacation quota matches origin, not extraction year or first row; no unidentified quota",()=>{
+ const doc=quotaDoc(2026,"2026-12-31T12:00:00Z",[quota(2025,22,22,0),quota(2026,23,22,1),quota(2027,22,0,22)]);
+ const result=vacationQuotaEvidence([doc],2026);
+ assert.equal(result.remaining,1);assert.equal(result.entitlement,23);assert.equal(result.assigned,22);
+ assert.equal(vacationQuotaEvidence([quotaDoc(2026,doc.extraido,[{...quota(2026,23,22,1),Quotatext:"Vacaciones"}])],2026),null);
+ assert.equal(vacationQuotaEvidence([quotaDoc(2026,doc.extraido,[quota(2026,23,22,1),quota(2026,23,21,2)])],2026),null);
+});
+test("vacation balance respects SAP discrepancy and consumes only valid previous vacation days",()=>{
+ const origin=vacationPlan(2026),next=vacationPlan(2027);
+ for(let i=0;i<21;i++)origin[7].days[i].status="VACACIONES";
+ const q=vacationQuotaEvidence([quotaDoc(2026,"2026-12-31T12:00:00Z",[quota(2026,23,22,1)])],2026);
+ assert.equal(vacationYearSummary(2026,origin,next,q,"2027-01-02").remaining,1);
+ priorLeave(next[1].days[2]);next[1].days[2].priorOrigin="RJ";
+ priorLeave(next[2].days[0]);next[2].days[0].baseStatus="FEST";
+ priorLeave(next[4].days[0]);
+ assert.equal(vacationYearSummary(2026,origin,next,q,"2027-01-02").remaining,1);
+ priorLeave(next[3].days[30]);
+ const resolved=vacationYearSummary(2026,origin,next,q,"2027-03-31");
+ assert.equal(resolved.remaining,0);assert.equal(resolved.usedFollowing,1);assert.equal(resolved.late,1);
+ next[3].days[30].status="AGCG";
+ assert.equal(vacationYearSummary(2026,origin,next,q,"2027-03-31").available,1);
+ const expired=vacationYearSummary(2026,origin,next,q,"2027-04-01");
+ assert.equal(expired.available,0);assert.equal(expired.remaining,1);
+});
+test("SAP-recorded previous vacation is not subtracted twice; absent source is not zero",()=>{
+ const origin=vacationPlan(2026),next=vacationPlan(2027);
+ priorLeave(next[1].days[9]);
+ const doc=quotaDoc(2027,"2027-01-15T12:00:00Z",[quota(2026,23,23,0)]);
+ doc.anuales.calendario=[{Date:"2027-01-10",Phtd:"AGCG"}];
+ doc.anuales.actividades=[{Campo1:"10.01.2027",Campo4:"Vacación Period. ante."}];
+ const q=vacationQuotaEvidence([doc],2026);
+ assert.deepEqual(q.priorDates,["2027-01-10"]);
+ assert.equal(vacationYearSummary(2026,origin,next,q,"2027-01-15").remaining,0);
+ assert.equal(vacationYearSummary(2026,{},next,null,"2027-01-15").available,null);
+});
+test("positive credit uses April 30 inclusive, signed minutes and independent expiry",()=>{
+ const plan=vacationPlan(2027);
+ plan[4].days[29].status="COMPUTO_POSITIVO_ANTERIOR";
+ plan[5].days[0].status="COMPUTO_POSITIVO_ANTERIOR";
+ priorLeave(plan[3].days[0]);
+ const result=previousCreditWindow(plan,2027,()=>-364);
+ assert.deepEqual(result,{credit:-364,late:1,pending:false});
+ assert.equal(previousPositiveSummary(14,result,2027,"2027-04-30").available,7.93);
+ assert.equal(previousPositiveSummary(14,result,2027,"2027-05-01").available,0);
+ assert.equal(previousPositiveSummary(NaN,result,2027,"2027-01-01").available,null);
+});
+test("daily table retains its seven columns and adds seven always-present payroll cells",()=>{
+ const page=readFileSync(new URL("../app/page.tsx",import.meta.url),"utf8");
+ const table=page.slice(page.indexOf('<TabsContent value="table"'),page.indexOf('<TabsContent value="weeks"'));
+ assert.equal((table.match(/<TableHead(?:\s|>)/g)||[]).length,8); // seven original heads and one mapped head
+ assert.match(table,/DAILY_PAY_COLUMNS\.map\(\(\[id, label\]\)/);
+ assert.match(table,/value === null \? "Pendent" : value/);
+ assert.match(page,/showMonthlyConcept\(monthPlusFestiu\)/);
+ assert.doesNotMatch(page,/<Stat label="Mesos confirmats"/);
+ assert.doesNotMatch(page,/id="prior-entitlement"/);
+});
