@@ -54,3 +54,18 @@ test("unknown original schedule is not guessed or counted as a working day", () 
   assert.equal(repaired.unresolved, 1);
   assert.deepEqual(countPeriodAssignments(repaired.plan, "vac", () => null), {count:0,pending:1});
 });
+
+
+test("manually edited period dates are preserved and reported for verification", () => {
+  const plan = {
+    1: {
+      original: [{day:1,baseStatus:"FEST",status:"FEST"}],
+      days: [{day:1,baseStatus:"AGCG",status:"MINI",periodId:"mini",manualEdited:true}],
+    },
+  };
+  const repaired = reconcilePeriodAssignments(plan, resolveOriginal);
+  assert.equal(repaired.restored, 0);
+  assert.equal(repaired.unresolved, 1);
+  assert.equal(repaired.plan[1].days[0].status, "MINI");
+  assert.deepEqual(countPeriodAssignments(repaired.plan, "mini", resolveOriginal), {count:0,pending:1});
+});
