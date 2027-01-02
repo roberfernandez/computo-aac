@@ -5760,6 +5760,19 @@ export default function Home() {
           repairedPlan = repairStoredPlan(parsed, y, activeProfile, storedPhaseForYear),
           normalized = repairedPlan.plan;
         readable = normalized;
+        if (repairedPlan.restoredPeriodDays > 0) {
+          const backupKey = `metro-calendar-backup-${y}-period-workdays-v1`;
+          if (!localStorage.getItem(backupKey)) {
+            try {
+              localStorage.setItem(backupKey, raw);
+              markStorageKeyPending(backupKey);
+              void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
+            } catch (error) {
+              if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
+              if (!await pushCalendarBackupSnapshot(backupKey, raw)) throw new Error("No backup available for period repair");
+            }
+          }
+        }
         const generatedByLetter = Object.values(normalized).some((monthPlan) =>
           [...monthPlan.days, ...monthPlan.original].some((day) =>
             day.note.startsWith("Previsión automática · continuidad de la letra "),
@@ -5813,19 +5826,6 @@ export default function Home() {
           }
         }
         if (JSON.stringify(normalized) !== JSON.stringify(parsed)) {
-          if (repairedPlan.restoredPeriodDays > 0) {
-            const backupKey = `metro-calendar-backup-${y}-period-workdays-v1`;
-            if (!localStorage.getItem(backupKey)) {
-              try {
-                localStorage.setItem(backupKey, raw);
-                markStorageKeyPending(backupKey);
-                void pushStorageKey(backupKey).catch(() => setSyncState(navigator.onLine ? "error" : "offline"));
-              } catch (error) {
-                if (!(error instanceof DOMException && error.name === "QuotaExceededError")) throw error;
-                if (!await pushCalendarBackupSnapshot(backupKey, raw)) throw new Error("No backup available for period repair");
-              }
-            }
-          }
           const storing = storeCalendarYearSnapshot(y, JSON.stringify(normalized));
           if (storing) await storing;
           void pushStorageKey(`metro-year-${y}`).catch(() =>
